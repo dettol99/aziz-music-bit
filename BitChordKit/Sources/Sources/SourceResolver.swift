@@ -105,7 +105,9 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// A reachable copy can still work when a lossless lookup or the usual quality upgrade
     /// threshold ruled it out. Only consider sources enabled for this request.
     private func recoveryCopy(_ target: TrackMatcher.Target, request: StreamRequest) async throws -> ResolvedStream? {
-        guard !target.isVideo, target.title.nonBlank != nil, target.artist.nonBlank != nil,
+        // Video tracks too: when YouTube itself cannot serve the video, a strictly
+        // matched audio copy from another source is better than silence.
+        guard target.title.nonBlank != nil, target.artist.nonBlank != nil,
               let duration = target.durationSec, duration > 0, request.maxKbps == nil else { return nil }
         let download = request.purpose == .download
         let eligible = registry.active().filter {

@@ -115,6 +115,24 @@ struct RootTabView: View {
             }
         }
         #if DEBUG
+        .task {
+            // Screenshot seed: `-azizDemoPlayer YES -nowPlayingOrientation landscape`
+            // plays a video track and opens the player, so CI can photograph the
+            // landscape card (square sleeve, artwork backdrop, lyrics) actually playing.
+            guard UserDefaults.standard.bool(forKey: "azizDemoPlayer") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            let song = Song(
+                videoId: "dQw4w9WgXcQ",
+                title: "Never Gonna Give You Up",
+                artist: "Rick Astley",
+                thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                durationText: "3:33",
+                isVideo: true
+            )
+            _ = player.play([song])
+            try? await Task.sleep(for: .seconds(3))
+            router.nowPlaying.open()
+        }
         .task { await openAccountDebugTarget() }
         .dockProbe()
         #endif

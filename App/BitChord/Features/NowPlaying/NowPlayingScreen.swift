@@ -524,6 +524,7 @@ private struct PortraitPlayer: View {
                     PlayerMeshBackdrop(
                         mesh: model.mesh.currentMesh(for: url),
                         url: url,
+                        fallbackImage: model.artwork.image,
                         seam: seam,
                         reduceBlur: settings.reduceDynamicBlur,
                         reduceMotion: reduceAnimation
@@ -533,7 +534,7 @@ private struct PortraitPlayer: View {
                 }
             }
             // Wide portrait windows keep the same blur behind the centered sleeve, lyrics and queue.
-            PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes)
+            PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes, fallbackImage: model.artwork.image)
                 .opacity(main && fillsWindow && settings.playerTheme != .simple ? 0 : 1)
                 .animation(.easeInOut(duration: 0.36), value: main)
 

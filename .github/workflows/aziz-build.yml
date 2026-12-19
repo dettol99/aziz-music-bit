@@ -72,8 +72,13 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 15
           xcrun simctl io "$UDID" screenshot screenshots/home.png
-          sleep 5
-          xcrun simctl io "$UDID" screenshot screenshots/home-t5.png
+          xcrun simctl terminate "$UDID" "$BID" || true
+          sleep 2
+          xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -nowPlayingOrientation landscape || true
+          sleep 30
+          xcrun simctl io "$UDID" screenshot screenshots/player-landscape.png
+          sleep 10
+          xcrun simctl io "$UDID" screenshot screenshots/player-landscape-t10.png
           ls -lh screenshots
       - uses: actions/upload-artifact@v4
         if: always()

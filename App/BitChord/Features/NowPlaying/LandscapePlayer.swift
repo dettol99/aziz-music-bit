@@ -37,7 +37,7 @@ struct LandscapePlayer: View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
         let gutter: CGFloat = compact ? 20 : NowPlayingLayout.gutter
         ZStack(alignment: .top) {
-            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes)
+            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image)
                 .dockFade()
             if model.panes.lyricsOpen, let canvas = model.canvas.canvas, !settings.reduceDynamicBlur {
                 PlayerCanvasBlurBackdrop(
@@ -140,8 +140,10 @@ struct LandscapePlayer: View {
     /// vertical drags dismiss: here only, because the right column is full of horizontal sliders.
     private func sleeve(side: CGFloat) -> some View {
         let panelOpen = model.panes.panelOpen
+        // Octave card: always a big square sleeve filling the column, even for video
+        // tracks whose thumbnail is 16:9 (the sleeve centre-crops it).
         return Color.clear
-            .frame(width: side, height: side / settings.thumbnailAspect(isVideo: song.isVideo))
+            .frame(width: side, height: side)
             .artworkSlot(.landscape)
             .contentShape(Rectangle())
             .onTapGesture {

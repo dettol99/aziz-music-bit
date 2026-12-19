@@ -66,8 +66,20 @@ struct YouTubeStreamResolving: StreamResolving {
             } catch StreamResolutionError.permanentlyUnplayable(let reason) {
                 throw RestrictedAudio(verdict: reason)
             } catch StreamResolutionError.noPlayableStream(let detail) {
-                TrackLog.w("Player", detail, about: song.videoId)
-                throw AudioSourcesExhausted(L10n.tr("track_audio_unavailable"))
+                // Guest-only since sign-in was removed: a burned visitor id or clients
+                // benched/excluded under the old session can exhaust the whole walk.
+                // Clear every verdict and the visitor id, then walk once more fresh
+                // before telling the listener the audio is unavailable.
+                TrackLog.w("Player", "first walk exhausted (\(detail)); retrying with a fresh session", about: song.videoId)
+                await resolver.onSessionChanged()
+                do {
+                    return Self.resolved(try await resolver.resolve(song.videoId))
+                } catch StreamResolutionError.permanentlyUnplayable(let reason) {
+                    throw RestrictedAudio(verdict: reason)
+                } catch StreamResolutionError.noPlayableStream(let detail) {
+                    TrackLog.w("Player", detail, about: song.videoId)
+                    throw AudioSourcesExhausted(L10n.tr("track_audio_unavailable"))
+                }
             }
         }
     }

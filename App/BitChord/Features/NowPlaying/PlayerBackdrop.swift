@@ -22,8 +22,13 @@ import UIKit
 /// saturation 1.0. The calm comes from the veils and the shrink, not from desaturating.
 struct OctaveBackdrop: View {
     let url: URL?
+    /// The cover the player already loaded. Shown at once and kept if the backdrop's own
+    /// fetch fails, so the background is always this song's artwork, never a grey floor.
+    var fallbackImage: UIImage? = nil
     @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
+
+    private var shown: UIImage? { image ?? fallbackImage }
 
     var body: some View {
         GeometryReader { proxy in
@@ -31,23 +36,37 @@ struct OctaveBackdrop: View {
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Color(red: 0.32, green: 0.38, blue: 0.42)
-                    if let image {
-                        layer(image, size: proxy.size, scale: 1.0 / 1.45,
-                              rotation: t * 360.0 / 240.0, offset: .zero, opacity: 1)
-                        layer(image, size: proxy.size, scale: 1.0 / 0.7,
+                    if let shown {
+                        // Base: the artwork itself across the whole surface, heavily blurred.
+                        // This is what makes the backdrop the song's colours edge to edge.
+                        Image(uiImage: shown)
+                            .resizable()
+                            .interpolation(.medium)
+                            .scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .blur(radius: 60)
+                            .saturation(1.1)
+                            .clipped()
+                        // Shrunk drifting copies on top: colours move slowly, and a small
+                        // contrasting patch (the pink dress) stays small and low.
+                        layer(shown, size: proxy.size, scale: 1.0 / 1.45,
+                              rotation: t * 360.0 / 240.0, offset: .zero, opacity: 0.5)
+                        layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: -t * 360.0 / 70.0,
                               offset: CGSize(width: -0.175 * proxy.size.width, height: 0.105 * proxy.size.height),
-                              opacity: 0.55)
-                        layer(image, size: proxy.size, scale: 1.0 / 0.7,
+                              opacity: 0.35)
+                        layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: t * 360.0 / 120.0,
                               offset: CGSize(width: 0.49 * proxy.size.width * cos(t * 2 * .pi / 90.0) * 0.25,
                                              height: 0.49 * proxy.size.height * sin(t * 2 * .pi / 90.0) * 0.25),
-                              opacity: 0.45)
+                              opacity: 0.3)
                     }
-                    Color.black.opacity(colorScheme == .dark ? 0.5 : 0.35)
-                    Color.white.opacity(0.1)
+                    // Light veils only: the earlier 0.5 black + 0.1 white stack washed the
+                    // artwork out to uniform grey on dark covers.
+                    Color.black.opacity(colorScheme == .dark ? 0.22 : 0.10)
+                    Color.white.opacity(0.06)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.4), location: 1)],
+                                           .init(color: .black.opacity(0.25), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -90,11 +109,16 @@ struct OctaveBackdrop: View {
         guard let fetchURL = URL(string: small),
               let (data, _) = try? await URLSession.shared.data(from: fetchURL),
               let raw = UIImage(data: data) else { return }
-        // Pre-blur once at radius 28 on a 300x300 canvas.
+        // Pre-blur once at radius 28 on a 300x300 canvas, centre-cropped square so a 16:9
+        // video thumbnail is not stretched.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: format)
-        let squared = renderer.image { _ in raw.draw(in: CGRect(x: 0, y: 0, width: 300, height: 300)) }
+        let squared = renderer.image { _ in
+            let scale = max(300 / raw.size.width, 300 / raw.size.height)
+            let w = raw.size.width * scale, h = raw.size.height * scale
+            raw.draw(in: CGRect(x: (300 - w) / 2, y: (300 - h) / 2, width: w, height: h))
+        }
         if let ci = CIImage(image: squared),
            let filter = CIFilter(name: "CIGaussianBlur") {
             filter.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
@@ -122,6 +146,7 @@ struct OctaveBackdrop: View {
 struct PlayerMeshBackdrop: View {
     let mesh: ArtworkMesh?
     var url: URL? = nil
+    var fallbackImage: UIImage? = nil
     /// How far down the surface the artwork's bottom edge sits, in points; 0 puts the whole mesh
     /// on screen.
     var seam: CGFloat = 0
@@ -132,7 +157,7 @@ struct PlayerMeshBackdrop: View {
 
     var body: some View {
         if let url {
-            OctaveBackdrop(url: url)
+            OctaveBackdrop(url: url, fallbackImage: fallbackImage)
         } else {
             meshBody
         }
@@ -230,22 +255,24 @@ struct PlayerScrimGradient: View {
 struct PlayerArtworkBlurBackdrop: View {
     let url: URL?
     let palettes: ArtworkPaletteCache
+    var fallbackImage: UIImage? = nil
 
     @State private var image: CGImage?
     @State private var shownURL: URL?
 
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
-    init(url: URL?, palettes: ArtworkPaletteCache) {
+    init(url: URL?, palettes: ArtworkPaletteCache, fallbackImage: UIImage? = nil) {
         self.url = url
         self.palettes = palettes
+        self.fallbackImage = fallbackImage
         let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
         _image = State(initialValue: cached)
         _shownURL = State(initialValue: cached == nil ? nil : url)
     }
 
     var body: some View {
-        OctaveBackdrop(url: url)
+        OctaveBackdrop(url: url, fallbackImage: fallbackImage)
     }
 }
 
