@@ -374,9 +374,9 @@ final class LyricLineUIView: UIView, LyricClockListener {
         // a wide soft shadow, then a tight darker one. The ink is opaque white, so the
         // second pass only deepens the halo, never the letters.
         drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 16, shadowAlpha: 0.5)
+                     shadowBlur: 24, shadowAlpha: 0.68)
         drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 5, shadowAlpha: 0.55)
+                     shadowBlur: 7, shadowAlpha: 0.72)
     }
 
     private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
