@@ -504,7 +504,7 @@ actor InnerTubeStreamExtractor {
             "clientName": profile.clientName,
             "clientVersion": clientVersion,
             "hl": language,
-            "gl": "US",
+            "gl": Locale.current.region?.identifier ?? "US", // device region: MENA-rights tracks can be refused under a fixed US gl
             "utcOffsetMinutes": 0,
         ]
         if let value = profile.clientScreen { client["clientScreen"] = value }
