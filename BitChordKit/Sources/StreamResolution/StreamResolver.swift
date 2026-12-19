@@ -407,6 +407,16 @@ public actor StreamResolver {
 
     static let logCategory = "StreamResolution"
 
+    /// Whether an HLS manifest actually answers with a playlist right now.
+    private static func manifestServes(_ stream: ExtractedStream) async -> Bool {
+        var request = URLRequest(url: stream.url)
+        request.timeoutInterval = 10
+        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
+        guard let (data, response) = try? await BitChordHTTP.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        return String(decoding: data.prefix(64), as: UTF8.self).contains("#EXTM3U")
+    }
+
     /// How long the embedded player's fresh URLs are waited out: up to 5 × 1.5 s.
     static let embeddedWarmUpRetries = 5
     static let embeddedWarmUpInterval: TimeInterval = 1.5
@@ -465,6 +475,15 @@ public actor StreamResolver {
             case .exhausted(let permanent, let offered, let detail):
                 if let warmingUp, let stream = await waitOut(warmingUp, videoId: videoId, started: started) { return stream }
                 try Task.checkCancellation()
+                // Every direct URL was refused (guest-session googlevideo enforcement) or no
+                // client offered a usable format, but a playable answer carried an HLS
+                // manifest: AVPlayer can play that even when range fetches are refused.
+                if let hls = await extractor.hlsFallback(for: videoId),
+                   await Self.manifestServes(hls) {
+                    TrackLog.d(Self.logCategory, "YouTube: direct URLs refused; playing HLS manifest via \(hls.profileId)",
+                               about: videoId)
+                    return hls.resolved
+                }
                 if let permanent, checks.supports(permanent, offered: sawStream || offered) {
                     let reason = await restrictionMessage(permanent)
                     TrackLog.w(Self.logCategory, "YouTube: \(reason)", about: videoId)

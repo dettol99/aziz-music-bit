@@ -58,6 +58,10 @@ actor InnerTubeStreamExtractor {
     private var minted: [URL: ExtractedStream] = [:]
     /// Clients refused a track mid-playback, by videoId, and until when.
     private var excluded: [String: [String: Date]] = [:]
+    /// Last HLS manifest a playable answer offered, by videoId. Direct googlevideo URLs can
+    /// all be probe-refused for a guest session while the manifest (and its segments) still
+    /// serve; AVPlayer speaks HLS natively, so this is the playback fallback of last resort.
+    private var hlsFallbacks: [String: ExtractedStream] = [:]
     /// Clients whose URLs keep failing the probe across tracks, and until when. See `noteProbe`.
     private var benchedUntil: [String: Date] = [:]
     private var consecutiveProbeFailures: [String: Int] = [:]
@@ -180,6 +184,16 @@ actor InnerTubeStreamExtractor {
                 }
             case .playable:
                 if authSession != nil, profile.sendsAuth { signedInPlayable = true }
+                if let manifest = response.streamingData?.hlsManifestUrl, let url = URL(string: manifest) {
+                    if hlsFallbacks.count >= Self.maxRemembered { hlsFallbacks.removeAll() }
+                    hlsFallbacks[videoId] = ExtractedStream(
+                        videoId: videoId, url: url, itag: 0, kbps: 0,
+                        mimeType: "application/x-mpegURL", loudnessDb: nil, contentLength: nil,
+                        approxDurationMs: response.videoDetails?.lengthSeconds.flatMap(Int64.init).map { $0 * 1000 },
+                        clientName: profile.clientName, profileId: profile.id,
+                        headers: profile.mediaHeaders, expiresAt: nil
+                    )
+                }
                 let formats = response.audioFormats
                 if selection.offersContainer(formats) { offered = true }
                 guard let preferred = selection.pick(from: formats) else {
@@ -295,8 +309,12 @@ actor InnerTubeStreamExtractor {
     }
 
     /// A new cookie or visitor means a new hearing for every client.
+    /// The HLS manifest a playable answer offered for this track, if any.
+    func hlsFallback(for videoId: String) -> ExtractedStream? { hlsFallbacks[videoId] }
+
     func onSessionChanged() {
         excluded.removeAll()
+        hlsFallbacks.removeAll()
         minted.removeAll()
         benchedUntil.removeAll()
         consecutiveProbeFailures.removeAll()
