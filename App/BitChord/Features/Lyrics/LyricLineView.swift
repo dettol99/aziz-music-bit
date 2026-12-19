@@ -370,10 +370,21 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// clipped to the first `revealed` characters (the sweep). Pieces with nothing happening to
     /// them go down as one run.
     private func drawText(_ layout: LyricTextLayout, in context: CGContext, position: Int, revealed: Float?) {
+        // Octave's dark halo, drawn as two passes so it actually reads around the letters:
+        // a wide soft shadow, then a tight darker one. The ink is opaque white, so the
+        // second pass only deepens the halo, never the letters.
+        drawTextPass(layout, in: context, position: position, revealed: revealed,
+                     shadowBlur: 16, shadowAlpha: 0.5)
+        drawTextPass(layout, in: context, position: position, revealed: revealed,
+                     shadowBlur: 5, shadowAlpha: 0.55)
+    }
+
+    private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
+                              revealed: Float?, shadowBlur: CGFloat, shadowAlpha: CGFloat) {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
-        // Octave's soft dark glow around the letters (two-layer halo, blur 9 + 3 in spirit).
-        context.setShadow(offset: .zero, blur: 9, color: UIColor.black.withAlphaComponent(0.38).cgColor)
+        context.setShadow(offset: .zero, blur: shadowBlur,
+                          color: UIColor.black.withAlphaComponent(shadowAlpha).cgColor)
         let lifted = style.rises && !line.words.isEmpty && line.isLifted(position)
         let em = layout.typeface.size
         for (rowIndex, row) in layout.rows.enumerated() {
@@ -383,7 +394,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 clipToSweep(layout, row: rowIndex, revealed: revealed, in: context)
             } else {
                 // Each row keeps to its own band, so a lifted piece never redraws the one above.
-                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - wordRise * growHeadroom, width: bounds.width * 3, height: row.bottom - row.top + wordRise * growHeadroom))
+                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - wordRise * growHeadroom - 18, width: bounds.width * 3, height: row.bottom - row.top + wordRise * growHeadroom + 36))
             }
             guard lifted else {
                 layout.draw(row.glyphs, at: origin)
