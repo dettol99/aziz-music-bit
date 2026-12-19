@@ -192,7 +192,8 @@ struct NowPlayingScreen: View {
                     controller = next.presentedViewController
                 }
             }
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+            UIDevice.current.setValue(UIInterfaceOrientation.landscapeRight.rawValue, forKey: "orientation")
         }
         #endif
     }
@@ -591,8 +592,9 @@ private struct PortraitPlayer: View {
 
     /// The card's place in the layout. The artwork itself is drawn by ``artworkOverlay``.
     private func sleeve(side: CGFloat) -> some View {
+        // Always a big square sleeve, even for 16:9 video thumbnails (centre-cropped).
         Color.clear
-            .frame(width: side, height: side / settings.thumbnailAspect(isVideo: song.isVideo))
+            .frame(width: side, height: side)
             .artworkSlot(.card)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }) { frame in
                 if frame != sleeveFrame { sleeveFrame = frame }

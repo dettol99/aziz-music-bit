@@ -45,7 +45,8 @@ struct OctaveBackdrop: View {
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
                             .blur(radius: 60)
-                            .saturation(1.1)
+                            .saturation(1.25)
+                            .brightness(0.05)
                             .clipped()
                         // Shrunk drifting copies on top: colours move slowly, and a small
                         // contrasting patch (the pink dress) stays small and low.
@@ -63,7 +64,7 @@ struct OctaveBackdrop: View {
                     }
                     // Light veils only: the earlier 0.5 black + 0.1 white stack washed the
                     // artwork out to uniform grey on dark covers.
-                    Color.black.opacity(colorScheme == .dark ? 0.22 : 0.10)
+                    Color.black.opacity(colorScheme == .dark ? 0.12 : 0.05)
                     Color.white.opacity(0.06)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
                                            .init(color: .black.opacity(0.25), location: 1)],
