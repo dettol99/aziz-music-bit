@@ -52,35 +52,6 @@ final class AccountOfflineURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-/// Two Google logins — the first with a Personal and a Brand profile — as the account store holds
-/// them.
-func makeAccountTestSessions() -> [GoogleAccountSession] {
-    let personal = YouTubeProfile(profileId: "p-personal", name: "Maya", handle: "@maya", dataSyncId: "ds-personal")
-    let brand = YouTubeProfile(profileId: "p-brand", name: "Night Drive", pageId: "page-brand", dataSyncId: "page-brand",
-                               isBrandAccount: true)
-    let work = YouTubeProfile(profileId: "p-work", name: "Maya Work", dataSyncId: "ds-work")
-    return [
-        GoogleAccountSession(accountId: "acct-a", cookie: "SAPISID=a; __Secure-3PAPISID=a", name: "Maya",
-                             email: "maya@example.com", profiles: [personal, brand], activeProfileId: personal.profileId),
-        GoogleAccountSession(accountId: "acct-b", cookie: "SAPISID=b; __Secure-3PAPISID=b", name: "Maya Work",
-                             email: "", profiles: [work], activeProfileId: work.profileId),
-    ]
-}
-
-/// An account manager over an in-memory store holding `sessions`, the first one active, restored.
-@MainActor
-func makeAccountTestManager(_ sessions: [GoogleAccountSession] = makeAccountTestSessions()) async -> YouTubeAccountManager {
-    let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
-    store.replaceSessions(sessions)
-    if let first = sessions.first {
-        store.select(accountId: first.accountId, profileId: first.activeProfileId)
-    }
-    let client = InnerTubeClient(session: makeAccountOfflineSession())
-    let manager = YouTubeAccountManager(client: client, repository: YTMusicRepository(client: client), store: store)
-    await manager.restore()
-    return manager
-}
-
 extension View {
     /// Everything the account screens read from the environment.
     @MainActor

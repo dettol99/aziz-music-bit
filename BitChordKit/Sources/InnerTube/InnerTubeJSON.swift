@@ -451,7 +451,7 @@ extension InnerTubeJSON {
     }
 
     /// The first string under `key` anywhere in the subtree, by name rather than by path — for a
-    /// value whose position is not promised (see ``InnerTubeParser/parseAccountChannels(_:)``).
+    /// value whose position is not promised.
     func findString(_ key: String) -> String? {
         switch self {
         case .object(let object):

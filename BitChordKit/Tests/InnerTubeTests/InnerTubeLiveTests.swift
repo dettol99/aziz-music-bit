@@ -25,7 +25,7 @@ final class InnerTubeLiveTests: XCTestCase {
         let visitor = try XCTUnwrap(minted)
         XCTAssertTrue(InnerTubeClient.visitorDataShape.matches(visitor), visitor)
 
-        var request = URLRequest(url: YouTubeWebLogin.musicURL)
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/")!)
         request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
         let (data, _) = try await BitChordHTTP.session.data(for: request)
         let shell = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: String(decoding: data, as: UTF8.self)))

@@ -50,8 +50,8 @@ final class CurrentTrackCanvasTests: XCTestCase {
 
     private struct FakeLookup: PlayerCanvasLookup {
         let clip: CanvasArtwork?
-        func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { nil }
-        func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { clip }
+        func cachedCanvas(for song: Song) async -> CanvasArtwork? { nil }
+        func lookUpCanvas(for song: Song) async -> CanvasArtwork? { clip }
     }
 
     /// Counts the network lookups, to prove the gate stops before any request.
@@ -59,8 +59,8 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let clip: CanvasArtwork?
         var lookups = 0
         init(clip: CanvasArtwork?) { self.clip = clip }
-        func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { nil }
-        func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
+        func cachedCanvas(for song: Song) async -> CanvasArtwork? { nil }
+        func lookUpCanvas(for song: Song) async -> CanvasArtwork? {
             lookups += 1
             return clip
         }
@@ -108,7 +108,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let clip = CanvasArtwork(url: "https://clips.test/blinding.mp4", title: "Blinding Lights", artist: "The Weeknd")
         let lookup = CountingLookup(clip: clip)
         let (service, sink, _) = makeService(lookup: lookup)
-        await service.update(song: song, allowed: false, spotifyFirst: false)
+        await service.update(song: song, allowed: false)
         XCTAssertTrue(sink.clips.isEmpty, "nothing is published")
         XCTAssertEqual(lookup.lookups, 0, "the lookup never started")
         XCTAssertTrue(RecordingURLProtocol.requests.isEmpty, "no download was started")
@@ -120,7 +120,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let (service, sink, _) = makeService()
         var local = song
         local.localUri = "file:///music/a.m4a"
-        await service.update(song: local, allowed: true, spotifyFirst: false)
+        await service.update(song: local, allowed: true)
         XCTAssertEqual(sink.seen, [[]], "only the drop, never a clip")
     }
 
@@ -131,7 +131,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let clip = CanvasArtwork(url: "https://clips.test/blinding.mp4", title: "Blinding Lights", artist: "The Weeknd")
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: clip))
         let stored = try XCTUnwrap(cache.store(Data([1, 2, 3]), for: try XCTUnwrap(URL(string: clip.url))))
-        await service.update(song: song, allowed: true, spotifyFirst: false)
+        await service.update(song: song, allowed: true)
         let published = try XCTUnwrap(sink.seen.last).first
         XCTAssertNotNil(published, "the square clip is published")
         XCTAssertTrue(RecordingURLProtocol.requests.isEmpty, "the clip was already local; no download")
@@ -158,7 +158,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         try XCTSkipUnless(carriesAnAnimatedCover, "this runtime takes no animated artwork")
         let clip = CanvasArtwork(url: "https://clips.test/motion.m3u8", title: "A Song", artist: "An Artist")
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: clip))
-        await service.update(song: song, allowed: true, spotifyFirst: false)
+        await service.update(song: song, allowed: true)
         XCTAssertTrue(sink.clips.isEmpty, "a stream is not publishable artwork")
         XCTAssertEqual(RecordingURLProtocol.requests, [try XCTUnwrap(URL(string: clip.url))], "the playlist was asked for; nothing after it failed")
         XCTAssertEqual(cache.currentBytes, 0)
@@ -172,8 +172,8 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: first))
         _ = cache.store(Data([1]), for: try XCTUnwrap(URL(string: first.url)))
         let next = Song(videoId: "canvas-b", title: "Next", artist: "Other")
-        await service.update(song: song, allowed: true, spotifyFirst: false)
-        await service.update(song: next, allowed: true, spotifyFirst: false)
+        await service.update(song: song, allowed: true)
+        await service.update(song: next, allowed: true)
         XCTAssertEqual(sink.seen.count, 4, "drop, clip, then the new key's drop, at most")
         XCTAssertEqual(sink.seen.suffix(2).first, [], "the last track's clip was dropped")
     }
@@ -186,8 +186,8 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let clip = CanvasArtwork(url: "https://clips.test/same.mp4", title: "Same", artist: "An Artist")
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: clip))
         _ = cache.store(Data([1]), for: try XCTUnwrap(URL(string: clip.url)))
-        await service.update(itemID: "slot-1", song: song, allowed: true, spotifyFirst: false)
-        await service.update(itemID: "slot-1#hi-res", song: song, allowed: true, spotifyFirst: false)
+        await service.update(itemID: "slot-1", song: song, allowed: true)
+        await service.update(itemID: "slot-1#hi-res", song: song, allowed: true)
         XCTAssertEqual(sink.seen.count, 4, "drop, clip, drop, clip")
         XCTAssertEqual(sink.seen[2], [], "the item change drops the first item's clip first")
         XCTAssertEqual(sink.seen.last?.count, 1, "the new item ends with the clip, not the still alone")
@@ -196,8 +196,8 @@ final class CurrentTrackCanvasTests: XCTestCase {
     /// A missed lookup on a second turn of the same key: silence, not a re-fetched nil.
     func testRepeatingTheSameKeyPublishesNothingNew() async throws {
         let (service, sink, _) = makeService()
-        await service.update(song: song, allowed: true, spotifyFirst: false)
-        await service.update(song: song, allowed: true, spotifyFirst: false)
+        await service.update(song: song, allowed: true)
+        await service.update(song: song, allowed: true)
         XCTAssertEqual(sink.seen, [[]], "the second turn changed nothing")
     }
 
@@ -222,7 +222,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
             let square = try XCTUnwrap(cache.store(Data([1]), for: try XCTUnwrap(URL(string: clip.url))))
             let tall = try XCTUnwrap(cache.store(Data([2]), for: try XCTUnwrap(URL(string: clip.tallUrl ?? ""))))
             sizes.byFile[tall] = CGSize(width: 1080, height: 1440)
-            await service.update(song: song, allowed: true, spotifyFirst: false)
+            await service.update(song: song, allowed: true)
             let label = "skip: \(skip ?? "none")"
             let files = sink.clips.map { $0.map(\.fileURL) }
             XCTAssertEqual(files, skip == nil ? [[square], [square, tall]] : [[square]], label)
@@ -237,7 +237,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let clip = CanvasArtwork(url: "https://clips.test/broken.mp4", title: "Blinding Lights", artist: "The Weeknd")
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: clip), videoSize: .zero)
         _ = cache.store(Data([1]), for: try XCTUnwrap(URL(string: clip.url)))
-        await service.update(song: song, allowed: true, spotifyFirst: false)
+        await service.update(song: song, allowed: true)
         XCTAssertTrue(sink.clips.isEmpty, "no size, no key, no publish")
     }
 }

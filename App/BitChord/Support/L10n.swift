@@ -14,7 +14,6 @@ enum L10n {
     static var aboutArtist: String { tr("about_artist") }
     /// Account & integrations
     static var accountIntegrations: String { tr("account_integrations") }
-    /// A Google account can have Personal and Brand profiles. Each has its own library, likes and history.
     static var accountProfilesHelp: String { tr("account_profiles_help") }
     /// Account & scrobbling
     static var accountScrobbling: String { tr("account_scrobbling") }
@@ -394,36 +393,8 @@ enum L10n {
     static var disableBlendEffects: String { tr("disable_blend_effects") }
     /// Keep player text, icons and dark menus neutral as artwork changes.
     static var disableBlendEffectsSubtitle: String { tr("disable_blend_effects_subtitle") }
-    /// Disable Spotify Canvas
-    static var disableSpotifyCanvas: String { tr("disable_spotify_canvas") }
-    /// Use animated artwork from Apple Music, Tidal and the community. Your Spotify login stays saved.
-    static var disableSpotifyCanvasSubtitle: String { tr("disable_spotify_canvas_subtitle") }
     /// Disconnect
     static var disconnect: String { tr("disconnect") }
-    /// Discord
-    static var discord: String { tr("discord") }
-    /// Discord account
-    static var discordAccount: String { tr("discord_account") }
-    /// {song_name}, {artist_name} and {album_name} are replaced with the current track.
-    static var discordButtonVariables: String { tr("discord_button_variables") }
-    /// {song_name}, {artist_name} and {album_name} are replaced with the track. The first button opens the 
-    static var discordButtonsFooter: String { tr("discord_buttons_footer") }
-    /// The card updates when the track, position or playback state changes. It clears when playback stops.
-    static var discordPresenceFooter: String { tr("discord_presence_footer") }
-    /// Show audio quality
-    static var discordShowAudioQuality: String { tr("discord_show_audio_quality") }
-    /// Hi-Res, lossless and Dolby specs on the presence card
-    static var discordShowAudioQualitySubtitle: String { tr("discord_show_audio_quality_subtitle") }
-    /// Signing in opens Discord's login page. Nothing is typed into BitChord.
-    static var discordSignInFooter: String { tr("discord_sign_in_footer") }
-    /// Discord token
-    static var discordToken: String { tr("discord_token") }
-    /// Paste your Discord account token. It stays encrypted on this device and is sent only to Discord.
-    static var discordTokenDescription: String { tr("discord_token_description") }
-    /// Discord rejected that token.
-    static var discordTokenRejected: String { tr("discord_token_rejected") }
-    /// Discord does not offer an API that lets apps set your presence, so this feature signs in as your acc
-    static var discordTokenWarning: String { tr("discord_token_warning") }
     /// Dislike
     static var dislike: String { tr("dislike") }
     /// Dolby Atmos
@@ -490,21 +461,6 @@ enum L10n {
     static func downloadsProgress(_ a1: Int) -> String { String(format: tr("downloads_progress"), locale: LanguageBundle.locale, a1) }
     /// Drag to reorder
     static var dragToReorder: String { tr("drag_to_reorder") }
-    static var driveChooseDevice: String { tr("drive_choose_device") }
-    static var driveChooseDeviceSubtitle: String { tr("drive_choose_device_subtitle") }
-    static var driveDevicesChecking: String { tr("drive_devices_checking") }
-    static func driveDevicesFailed(_ value: String) -> String { String(format: tr("drive_devices_failed"), locale: LanguageBundle.locale, value) }
-    static var driveDevicesNoneOther: String { tr("drive_devices_none_other") }
-    static var driveDevicesTitle: String { tr("drive_devices_title") }
-    static var driveNewDevice: String { tr("drive_new_device") }
-    static var driveNewDeviceFooter: String { tr("drive_new_device_footer") }
-    static var driveRestoreAction: String { tr("drive_restore_action") }
-    static var driveRestoreAsHeader: String { tr("drive_restore_as_header") }
-    static var driveRestoreAsSubtitle: String { tr("drive_restore_as_subtitle") }
-    static var driveRestoreAsTitle: String { tr("drive_restore_as_title") }
-    static func driveRestoreConfirmBody(_ value: String) -> String { String(format: tr("drive_restore_confirm_body"), locale: LanguageBundle.locale, value) }
-    static func driveRestoreConfirmTitle(_ value: String) -> String { String(format: tr("drive_restore_confirm_title"), locale: LanguageBundle.locale, value) }
-    static var driveRestoreFirst: String { tr("drive_restore_first") }
     /// Enable
     static var enable: String { tr("enable") }
     /// Enable anyway
@@ -778,8 +734,6 @@ enum L10n {
     static var installNow: String { tr("install_now") }
     /// Instrumental
     static var instrumental: String { tr("instrumental") }
-    /// Set up Spotify Canvas
-    static var integrateSpotifyCanvas: String { tr("integrate_spotify_canvas") }
     /// Italian
     static var italian: String { tr("italian") }
     /// Japanese
@@ -1229,10 +1183,6 @@ enum L10n {
     static var presence: String { tr("presence") }
     /// Preview
     static var preview: String { tr("preview") }
-    /// Prioritize Spotify Canvas
-    static var prioritizeSpotifyCanvas: String { tr("prioritize_spotify_canvas") }
-    /// Try Spotify before Apple Music and other animated cover providers
-    static var prioritizeSpotifyCanvasSubtitle: String { tr("prioritize_spotify_canvas_subtitle") }
     /// Prioritize syllable lyrics
     static var prioritizeSyllableLyrics: String { tr("prioritize_syllable_lyrics") }
     /// Keep searching past a line-synced match for word-by-word lyrics
@@ -1367,10 +1317,6 @@ enum L10n {
     static var retry: String { tr("retry") }
     /// Revert to original
     static var revertToOriginal: String { tr("revert_to_original") }
-    /// Rich presence
-    static var richPresence: String { tr("rich_presence") }
-    /// Show what you are playing on your Discord profile.
-    static var richPresenceFooter: String { tr("rich_presence_footer") }
     /// Romanize lyrics
     static var romanizeLyrics: String { tr("romanize_lyrics") }
     /// Romanizing lyrics…
@@ -1571,8 +1517,6 @@ enum L10n {
     static var shuffleOn: String { tr("shuffle_on") }
     /// Sign in
     static var signIn: String { tr("sign_in") }
-    /// Sign in to Discord
-    static var signInDiscord: String { tr("sign_in_discord") }
     /// Sign in to YouTube Music
     static var signInYoutubeMusic: String { tr("sign_in_youtube_music") }
     /// Sign out
@@ -1601,26 +1545,6 @@ enum L10n {
     static var smartVersionAlignment: String { tr("smart_version_alignment") }
     /// Analyze audio waveforms to match the exact corresponding playback moment
     static var smartVersionAlignmentSubtitle: String { tr("smart_version_alignment_subtitle") }
-    /// SMB
-    static var smb: String { tr("smb") }
-    /// Point BitChord at a shared music folder — a NAS or Windows share speaking SMB.
-    static var smbDescription: String { tr("smb_description") }
-    /// Disconnect
-    static var smbDisconnect: String { tr("smb_disconnect") }
-    /// No audio files found on the SMB share. Check the server in Sources.
-    static var smbEmpty: String { tr("smb_empty") }
-    /// Folder inside the share, e.g. media/music (optional)
-    static var smbFolderHint: String { tr("smb_folder_hint") }
-    /// Connect a share under Sources
-    static var smbNotConfigured: String { tr("smb_not_configured") }
-    /// nas.local or 192.168.1.10:4445
-    static var smbServerHint: String { tr("smb_server_hint") }
-    /// Share name, e.g. Music
-    static var smbShareHint: String { tr("smb_share_hint") }
-    /// Music on a file share
-    static var smbSubtitle: String { tr("smb_subtitle") }
-    /// Couldn’t reach it: %1$s
-    static func smbTestFailed(_ a1: String) -> String { String(format: tr("smb_test_failed"), locale: LanguageBundle.locale, a1) }
     /// Software Update
     static var softwareUpdate: String { tr("software_update") }
     /// Something went wrong
@@ -1713,8 +1637,6 @@ enum L10n {
     static var spatialAudioAtmosSubtitle: String { tr("spatial_audio_atmos_subtitle") }
     /// Widens stereo tracks for a more immersive feel
     static var spatialAudioSubtitle: String { tr("spatial_audio_subtitle") }
-    /// sp_dc token
-    static var spdcToken: String { tr("spdc_token") }
     /// Speed dial
     static var speedDial: String { tr("speed_dial") }
     /// Show YouTube's Listen again as a grid at the top of Home
@@ -1727,19 +1649,10 @@ enum L10n {
     static var betterLyricsVerifying: String { tr("better_lyrics_verifying") }
     static var spicyLyricsUploaded: String { tr("spicy_lyrics_uploaded") }
     static var spicyLyricsMade: String { tr("spicy_lyrics_made") }
-    /// Auto-hide player controls
-    static var spotifyCanvasAutoHide: String { tr("spotify_canvas_auto_hide") }
-    /// Collapse the half-player after 5 seconds while Spotify Canvas is playing
-    static var spotifyCanvasAutoHideSubtitle: String { tr("spotify_canvas_auto_hide_subtitle") }
     /// Saved to this device
     static var savedToDevice: String { tr("saved_to_device") }
-    /// Spotify
     static var spotify: String { tr("spotify") }
     static var spotifyAccessRestricted: String { tr("spotify_access_restricted") }
-    static var spotifyBrowserSignIn: String { tr("spotify_browser_sign_in") }
-    /// Spotify Canvas setup
-    static var spotifyCanvasSetup: String { tr("spotify_canvas_setup") }
-    static var spotifyConfigurationError: String { tr("spotify_configuration_error") }
     /// Import
     static var spotifyImportButton: String { tr("spotify_import_button") }
     /// Paste a Spotify playlist link to match its tracks on YouTube Music and save it to your account.
@@ -1762,25 +1675,10 @@ enum L10n {
     static var spotifyImportTitle: String { tr("spotify_import_title") }
     /// YouTube Music didn’t confirm these tracks. Check the playlist before adding them again.
     static var spotifyImportUnconfirmed: String { tr("spotify_import_unconfirmed") }
-    static var spotifyLibraryLoading: String { tr("spotify_library_loading") }
-    /// Liked Songs
-    static var spotifyLikedSongs: String { tr("spotify_liked_songs") }
     /// Matching tracks on YouTube Music…
     static var spotifyMatchingTracks: String { tr("spotify_matching_tracks") }
-    /// No Spotify playlists yet
-    static var spotifyNoPlaylists: String { tr("spotify_no_playlists") }
-    /// Read-only access to your playlists and Liked Songs.
-    static var spotifyReadAccess: String { tr("spotify_read_access") }
-    /// Sign in with Spotify
-    static var spotifySignIn: String { tr("spotify_sign_in") }
     /// No matching track found on YouTube Music
     static var spotifyTrackUnavailable: String { tr("spotify_track_unavailable") }
-    /// Use sp_dc token
-    static var spotifyUseSpdcToken: String { tr("spotify_use_spdc_token") }
-    /// To use Spotify Canvas, provide your Spotify sp_dc cookie.
-    static var spotifyCanvasSetupDescription: String { tr("spotify_canvas_setup_description") }
-    /// 1. Sign in at open.spotify.com in a browser.
-    static var spotifyCanvasSetupSteps: String { tr("spotify_canvas_setup_steps") }
     /// Square video thumbnails
     static var squareVideoThumbnails: String { tr("square_video_thumbnails") }
     /// Crop music video artwork to a square throughout the app, including the player.
@@ -1861,10 +1759,6 @@ enum L10n {
     static var tapToConnect: String { tr("tap_to_connect") }
     /// Tap to sign in
     static var tapToSignIn: String { tr("tap_to_sign_in") }
-    /// Tap to sign in with Discord
-    static var tapToSignInDiscord: String { tr("tap_to_sign_in_discord") }
-    /// Tap to sign in with Google
-    static var tapToSignInGoogle: String { tr("tap_to_sign_in_google") }
     /// Test
     static var test: String { tr("test") }
     /// Testing…
@@ -1953,16 +1847,6 @@ enum L10n {
     static var upgradeQuality: String { tr("upgrade_quality") }
     /// Upgrading quality
     static var upgradingQuality: String { tr("upgrading_quality") }
-    /// Songs being sent to your WebDAV server
-    static var uploadChannelDescription: String { tr("upload_channel_description") }
-    /// Uploads
-    static var uploadChannelName: String { tr("upload_channel_name") }
-    /// %1$s · %2$d more queued
-    static func uploadNotificationQueued(_ a1: String, _ a2: Int) -> String { String(format: tr("upload_notification_queued"), locale: LanguageBundle.locale, a1, a2) }
-    /// Uploading
-    static var uploadNotificationTitle: String { tr("upload_notification_title") }
-    /// Upload to WebDAV
-    static var uploadToWebdav: String { tr("upload_to_webdav") }
     /// USB audio
     static var usbAudio: String { tr("usb_audio") }
     /// Use all audio folders
@@ -1997,38 +1881,6 @@ enum L10n {
     static var vietnamese: String { tr("vietnamese") }
     /// waiting
     static var waiting: String { tr("waiting") }
-    /// WebDAV
-    static var webdav: String { tr("webdav") }
-    /// Apply to all
-    static var webdavApplyToAll: String { tr("webdav_apply_to_all") }
-    /// Overwrite it, or keep both copies?
-    static var webdavConflictMessage: String { tr("webdav_conflict_message") }
-    /// “%1$s” is already on the server
-    static func webdavConflictTitle(_ a1: String) -> String { String(format: tr("webdav_conflict_title"), locale: LanguageBundle.locale, a1) }
-    /// Point BitChord at a WebDAV music folder — your Nextcloud Music directory or any server speaking WebD
-    static var webdavDescription: String { tr("webdav_description") }
-    /// Disconnect
-    static var webdavDisconnect: String { tr("webdav_disconnect") }
-    /// No audio files found on the WebDAV server. Check the URL in Settings.
-    static var webdavEmpty: String { tr("webdav_empty") }
-    /// Keep both
-    static var webdavKeepBoth: String { tr("webdav_keep_both") }
-    /// Connect a server under Sources
-    static var webdavNotConfigured: String { tr("webdav_not_configured") }
-    /// Overwrite
-    static var webdavOverwrite: String { tr("webdav_overwrite") }
-    /// Server URL
-    static var webdavServerUrl: String { tr("webdav_server_url") }
-    /// https://cloud.example.com/remote.php/dav/files/user/Music
-    static var webdavServerUrlHint: String { tr("webdav_server_url_hint") }
-    /// Skip
-    static var webdavSkip: String { tr("webdav_skip") }
-    /// Music on your server
-    static var webdavSubtitle: String { tr("webdav_subtitle") }
-    /// Couldn’t reach it: %1$s
-    static func webdavTestFailed(_ a1: String) -> String { String(format: tr("webdav_test_failed"), locale: LanguageBundle.locale, a1) }
-    /// %1$d uploaded · %2$d skipped · %3$d failed
-    static func webdavUploadSummary(_ a1: Int, _ a2: Int, _ a3: Int) -> String { String(format: tr("webdav_upload_summary"), locale: LanguageBundle.locale, a1, a2, a3) }
     /// What’s new
     static var whatsNew: String { tr("whats_new") }
     /// When you listen most
@@ -2103,10 +1955,6 @@ enum L10n {
     static var youtubeAudioCodecAacSubtitle: String { tr("youtube_audio_codec_aac_subtitle") }
     /// YouTube Music account
     static var youtubeMusicAccount: String { tr("youtube_music_account") }
-    /// YouTube Premium audio
-    static var youtubePremiumAudio: String { tr("youtube_premium_audio") }
-    /// I have Premium: stream higher-quality audio when available
-    static var youtubePremiumAudioSubtitle: String { tr("youtube_premium_audio_subtitle") }
     /// YouTube Music rejected the request. Try signing in again.
     static var youtubeRequestRejected: String { tr("youtube_request_rejected") }
     /// %1$d albums

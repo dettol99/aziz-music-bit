@@ -45,14 +45,6 @@ enum AccountScrobbling {
         lastfmSignedIn(settings) ? L10n.signedInAs(settings.lastfmUsername) : L10n.tapToSignIn
     }
 
-    /// The Discord row's subtitle under "Rich presence".
-    static func discordSubtitle(_ settings: AppSettings) -> String {
-        if settings.discordToken.isEmpty { return L10n.tapToConnect }
-        if !settings.discordRpcEnabled { return L10n.connectedPresenceOff }
-        if !settings.discordUsername.isEmpty { return L10n.sharingAs(settings.discordUsername) }
-        return L10n.sharingListens
-    }
-
     /// Tapping the Last.fm row: signed in, it signs out (everything Last.fm is cleared and switched
     /// off); signed out, it asks for the login. Returns whether the login should open.
     static func tapLastfmRow(settings: AppSettings) -> Bool {

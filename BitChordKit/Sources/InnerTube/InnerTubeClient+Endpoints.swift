@@ -33,47 +33,6 @@ extension InnerTubeClient {
         try await postMusic("browse", query: continuationQuery(token), body: InnerTubeJSONObject(["continuation": .string(token)]))
     }
 
-    /// Signed-in profile: display name, email/handle and avatar.
-    public func accountMenu() async throws -> InnerTubeJSON {
-        try await postMusic("account/account_menu")
-    }
-
-    /// Every channel this session can act as, as Innertube's account switcher lists them: the
-    /// account's own channel first, then its brand channels. Each entry carries the `pageIdToken`
-    /// and `datasyncIdToken` a request needs to be made *as* that channel.
-    public func accountsList() async throws -> InnerTubeJSON {
-        try await postMusic("account/accounts_list")
-    }
-
-    /// The same list from youtube.com's own switcher, as a second route.
-    ///
-    /// `accounts_list` is the tidier call but it is not uniformly answered for every client
-    /// identity, and a listener whose music is on a brand channel is stuck with the wrong library
-    /// until *something* enumerates their channels. This endpoint is what the youtube.com avatar menu
-    /// calls, and it answers a plain signed GET. The body is JSON behind Google's XSSI guard — a
-    /// `)]}'` line that exists to make the response invalid JavaScript — trimmed before parsing.
-    public func accountSwitcher() async throws -> InnerTubeJSON {
-        try requireSession()
-        await ensureSessionScope()
-        let session = scope
-        let text = try await withRetry { () async throws -> String in
-            var request = URLRequest(url: URL(string: "\(Self.youtubeOrigin)/getAccountSwitcherEndpoint")!)
-            request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
-            request.setValue(InnerTubeLocale.acceptLanguage(for: currentLanguage), forHTTPHeaderField: "Accept-Language")
-            request.setValue(Self.youtubeOrigin, forHTTPHeaderField: "X-Origin")
-            request.setValue("\(Self.youtubeOrigin)/", forHTTPHeaderField: "Referer")
-            for (name, value) in signedHeaders(origin: Self.youtubeOrigin, session: session, includePageId: false, includeAuthUser: true) {
-                request.setValue(value, forHTTPHeaderField: name)
-            }
-            return String(decoding: try await send(request, label: "getAccountSwitcherEndpoint").0, as: UTF8.self)
-        }
-        return try Self.jsonObject(from: Data(Self.strippingXSSIGuard(text).utf8), label: "getAccountSwitcherEndpoint")
-    }
-
-    static func strippingXSSIGuard(_ text: String) -> String {
-        text.substring(after: ")]}'", missing: text).trimmedText
-    }
-
     /// The watch queue YouTube Music would play after `videoId` — the "RDAMVM" radio mix. Keeps
     /// AutoPlay going past the last track, and carries the track's own menu (rating, library tokens)
     /// and its Lyrics tab.

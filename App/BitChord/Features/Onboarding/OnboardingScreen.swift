@@ -1,45 +1,23 @@
-// Two-step first-run onboarding flow covering app highlights and Google sign-in.
+// First-run onboarding flow covering app highlights.
 
 import BitChordCore
 import SwiftUI
 
 /// First-run welcome screen shown only on initial app installation.
 struct OnboardingScreen: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @AppStorage(OnboardingScreen.doneKey) private var done = false
-
-    @State private var step = 0
-
-    var onSignInRequested: (() -> Void)?
 
     static let doneKey = "onboarding_done"
 
     var body: some View {
         VStack(spacing: 0) {
-            Group {
-                switch step {
-                case 0:
-                    welcomePage
-                default:
-                    connectPage
-                }
-            }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 28)
-            .transition(
-                .asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .move(edge: .leading).combined(with: .opacity)
-                )
-            )
-
-            pageDots
-                .padding(.bottom, 24)
+            welcomePage
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 28)
         }
         .background(backdrop)
-        .animation(.smooth(duration: 0.35), value: step)
         .interactiveDismissDisabled()
     }
 
@@ -93,42 +71,7 @@ struct OnboardingScreen: View {
             .padding(.top, 6)
 
             Spacer(minLength: 12)
-            primaryButton("Get Started") { step = 1 }
-        }
-    }
-
-    private var connectPage: some View {
-        VStack(spacing: 18) {
-            Spacer(minLength: 20)
-            Image(systemName: "music.note.house")
-                .font(.system(size: 56, weight: .light))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-
-            Text("Connect your YouTube Music account")
-                .font(.title.weight(.bold))
-                .multilineTextAlignment(.center)
-
-            Text("Bring your library, playlists, and mixes with you.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 12)
-            if model.accounts.isSignedIn {
-                primaryButton("Done") { finish() }
-            } else {
-                primaryButton("Sign In with Google") {
-                    done = true
-                    dismiss()
-                    onSignInRequested?()
-                }
-                Button("Not Now") { finish() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
-            }
-            backButton
+            primaryButton("Get Started") { finish() }
         }
     }
 
@@ -157,26 +100,6 @@ struct OnboardingScreen: View {
                 .padding(.vertical, 4)
         }
         .buttonStyle(MonochromeCapsuleButtonStyle(horizontalPadding: 20, verticalPadding: 12))
-    }
-
-    private var backButton: some View {
-        Button("Back") { step = max(0, step - 1) }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .font(.callout)
-            .padding(.bottom, 4)
-    }
-
-    private var pageDots: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<2, id: \.self) { index in
-                Capsule()
-                    .fill(index == step ? Color.primary : Color.secondary.opacity(0.35))
-                    .frame(width: index == step ? 18 : 7, height: 7)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Step \(step + 1) of 2")
     }
 
     private var backdrop: some View {

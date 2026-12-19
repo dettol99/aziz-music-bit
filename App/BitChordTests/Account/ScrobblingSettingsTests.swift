@@ -87,26 +87,6 @@ final class ScrobblingSettingsTests: XCTestCase {
         XCTAssertEqual(AccountScrobbling.secondsLabel(180), "180s")
     }
 
-    func testTheDiscordRowSaysWhetherPresenceIsShared() {
-        let settings = makeAccountTestSettings()
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.tapToConnect)
-        settings.discordToken = "t"
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.sharingListens)
-        settings.setDiscordAccount(username: "maya", name: "Maya", avatar: nil)
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.sharingAs("maya"))
-        settings.discordRpcEnabled = false
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.connectedPresenceOff)
-    }
-
-    /// Android: `account?.email?.takeIf { it.isNotBlank() }`, so a blank email reads as none.
-    func testTheAccountCardFallsBackWhenTheEmailIsBlank() {
-        let named = Account(name: "Maya", email: "maya@example.com", thumbnailUrl: nil)
-        XCTAssertEqual(AccountCard.subtitle(signedIn: true, account: named), "maya@example.com")
-        let blank = Account(name: "Maya", email: " ", thumbnailUrl: nil)
-        XCTAssertEqual(AccountCard.subtitle(signedIn: true, account: blank), L10n.youtubeMusicAccount)
-        XCTAssertEqual(AccountCard.subtitle(signedIn: false, account: nil), L10n.tapToSignInGoogle)
-    }
-
     func testTheAccountScreenRendersSignedOutAndWithEveryScrobblerOn() {
         let plain = makeAccountTestApp()
         accountHostAndLayOut(NavigationStack { AccountScreen() }.accountTestEnvironment(plain))

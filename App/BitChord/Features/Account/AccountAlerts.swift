@@ -4,7 +4,7 @@ import SwiftUI
 
 // Ports the frosted alert shell of ui/components/AccountAlerts.kt (AlertScaffold, AlertRule,
 // AlertAction, PillTextField, ChoiceRow) for the alerts the account screens open: the ListenBrainz
-// token, the Last.fm sign-in, the Discord token, a free-text presence field and a single choice.
+// token, the Last.fm sign-in, a free-text field and a single choice.
 //
 // Android drew UIAlertController by hand — a 270 pt frosted card, centred title and message, the
 // fields, then full-width stacked actions between hairlines — because Material had nothing like it.
@@ -18,16 +18,10 @@ private let alertWidth: CGFloat = 270
 /// Android `ACTION_HEIGHT`.
 private let actionHeight: CGFloat = 44
 
-/// Which account alert is open. One slot per screen, like MainActivity's `discordDialog`.
+/// Which account alert is open. One slot per screen.
 enum AccountAlert: String, Identifiable, Hashable {
     case listenBrainzToken
     case lastfmLogin
-    case discordToken
-    case discordStatus
-    case discordActivityType
-    case discordActivityName
-    case discordButton1
-    case discordButton2
 
     var id: String { rawValue }
 }
@@ -417,68 +411,7 @@ struct LastfmLoginAlert: View {
     }
 }
 
-/// Manual Discord token entry (Android `DiscordTokenAlert` hosted by `DiscordDialogHost`): the
-/// token is verified with Discord before it is saved, because one that doesn't work fails silently
-/// later — the presence simply never appears.
-struct DiscordTokenAlert: View {
-    let onDismiss: () -> Void
-    var fetchUser: (String) async -> DiscordUserInfo?
-
-    @Environment(AppSettings.self) private var settings
-    @State private var token = ""
-    @State private var error: String?
-    @State private var checking = false
-
-    var body: some View {
-        let canSave = !checking && !token.isBlankText
-        FrostedAlertCard(dismissible: !checking, onDismiss: onDismiss) {
-            AlertBody {
-                AlertHeader(title: L10n.discordToken, message: error ?? L10n.discordTokenDescription, isError: error != nil)
-                    .padding(.bottom, 14)
-                AlertTextField(placeholder: L10n.token, text: $token, isSecure: true, enabled: !checking) {
-                    if canSave { save() }
-                }
-            }
-            AlertRule()
-            AlertAction(label: checking ? L10n.checking : L10n.save, emphasised: true, enabled: canSave, action: save)
-            AlertRule()
-            AlertAction(label: L10n.cancel, enabled: !checking, action: onDismiss)
-        }
-    }
-
-    private func save() {
-        checking = true
-        error = nil
-        Task {
-            if await DiscordTokenCheck.verifyAndSave(token, settings: settings, fetchUser: fetchUser) {
-                onDismiss()
-            } else {
-                error = L10n.discordTokenRejected
-                checking = false
-            }
-        }
-    }
-}
-
-/// A pasted Discord token, checked with Discord before anything is stored.
-@MainActor
-enum DiscordTokenCheck {
-    nonisolated static let liveFetchUser: @Sendable (String) async -> DiscordUserInfo? = { token in
-        await DiscordAccountService.fetchUserInfo(session: BitChordHTTP.session, token: token)
-    }
-
-    /// Stores the trimmed token and who it belongs to if Discord accepts it; returns whether it did.
-    static func verifyAndSave(_ token: String, settings: AppSettings,
-                              fetchUser: (String) async -> DiscordUserInfo?) async -> Bool {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let info = await fetchUser(trimmed) else { return false }
-        settings.setDiscordAccount(username: info.username, name: info.name, avatar: info.avatar)
-        settings.discordToken = trimmed
-        return true
-    }
-}
-
-/// One free-text presence field (Android `TextValueAlert`): an activity name or a button label.
+/// One free-text field (Android `TextValueAlert`): an activity name or a button label.
 struct TextValueAlert: View {
     let title: String
     let message: String

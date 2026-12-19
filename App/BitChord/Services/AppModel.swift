@@ -11,7 +11,6 @@ import InnerTube
 import Integrations
 import Lyrics
 import MediaPlayer
-import NetworkLibrary
 import Observation
 import Playback
 import PlaybackPolicy
@@ -21,7 +20,6 @@ import SwiftUI
 import Sources
 import StreamResolution
 import Theming
-import WebKit
 
 // Ports BitChordApplication.kt (process-wide setup) and the service graph MainActivity.kt and
 // PlaybackService.kt reached through singletons: one container, created at launch and handed to
@@ -70,8 +68,6 @@ final class AppModel {
     let searchHistory: SearchHistory
     let router: AppRouter
     let player: PlayerController
-    let accounts: YouTubeAccountManager
-    let spotifyAccount = SpotifyAccount()
     let sourceRegistry: SourceRegistry
     /// Whether the app is on screen (ui/ForegroundState.kt): work that only feeds the screen
     /// (position polling, canvas video) stops while it isn't.
@@ -106,7 +102,7 @@ final class AppModel {
 
     /// Coordinates automatic offline downloads for liked songs and selected auto-synced playlists.
     @ObservationIgnored let offlineSync = OfflineSyncController()
-    /// Lyrics from the sixteen providers, with InnerTube's signed-in client behind the two YouTube ones.
+    /// Lyrics from the sixteen providers, with InnerTube's client behind the two YouTube ones.
     @ObservationIgnored private(set) lazy var lyrics = LyricsRepository(
         session: BitChordHTTP.session,
         innerTube: InnerTubeLyricsClient(client: innerTube),
@@ -275,25 +271,6 @@ final class AppModel {
         )
     }()
 
-    @ObservationIgnored private(set) lazy var spotifyTokens = CanvasSpotifyTokenStore(
-        session: BitChordHTTP.session,
-        isEnabled: { [settings] in await !settings.disableSpotifyCanvas },
-        cookie: { [settings] in await settings.spotifySpdcToken },
-        harvester: SpotifyTokenHarvester()
-    )
-
-    @ObservationIgnored private lazy var savedSpotifyLibrary = SpotifyLibraryClient(
-        tokens: spotifyTokens,
-        session: BitChordHTTP.session
-    )
-
-    var spotifyLibrary: any SpotifyLibraryReading {
-        guard let id = spotifyAccount.sessionID else { return savedSpotifyLibrary }
-        return SpotifyWebAPILibrary { [spotifyAccount] path, offset in
-            try await spotifyAccount.libraryPage(path: path, offset: offset, sessionID: id)
-        }
-    }
-
     @ObservationIgnored private(set) lazy var localPlaylists: LocalPlaylistStore = {
         let store = LocalPlaylistStore()
         store.onDeviceLikesChanged = { [weak player] ids in
@@ -302,11 +279,8 @@ final class AppModel {
         return store
     }()
 
-    /// Animated cover art (Apple Music, Tidal, community, Spotify).
-    @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
-        session: BitChordHTTP.session,
-        tokens: spotifyTokens
-    )
+    /// Animated cover art (Apple Music, Tidal, community).
+    @ObservationIgnored private(set) lazy var canvas = CanvasRepository(session: BitChordHTTP.session)
 
     // MARK: Automix, versions, upgrades
 
@@ -322,7 +296,7 @@ final class AppModel {
     @ObservationIgnored private let automixStopped: AtomicFlag
     @ObservationIgnored private let automixBudget: LockedValue<AutomixAnalysisBudget>
 
-    /// Play-history pings, so plays show in the account's YouTube Music history.
+    /// Play-history pings for YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
         let resolver = streamResolver
         let network = self.network
@@ -369,13 +343,6 @@ final class AppModel {
             LanguageBundle.override ?? Locale.preferredLanguages.first
         })
         self.repository = repository
-        accounts = YouTubeAccountManager(
-            client: innerTube,
-            repository: repository,
-            store: YouTubeAuthStore(credentials: ResilientCredentialStore()),
-            clearBrowserCookies: { await YouTubeBrowserCookies.clearGoogleCookies(in: WKWebsiteDataStore.default().httpCookieStore) }
-        )
-
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
         qualityCeiling = ceiling
         streamResolver = StreamResolver.standard(
@@ -419,7 +386,6 @@ final class AppModel {
             facts: facts,
             request: { ceiling.currentRequest },
             atmosAllowed: { DeviceCodecs.shared.playsDolbyAtmos && Self.atmosSetting.value },
-            youtubePremiumAllowed: { Self.premiumAudioSetting.value },
             youtubeAudioCodec: { Self.youtubeCodecSetting.value },
             onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }
         )
@@ -489,12 +455,12 @@ final class AppModel {
         // One pass that also drops records whose file is gone, so those tracks stay in the backup.
         offlineBackup.savedSongs = { [weak self] in self?.downloadLibrary.songs(includeImported: false) ?? [] }
         offlineBackup.atmosAllowed = sources.atmosAllowed
-        sources.networkSource = { [weak self] song in self?.networkSource(for: song) }
         sources.canSubstitute = { [sourceResolver] request in sourceResolver.canSubstituteForYouTube(request) }
         player.localPlaylistStore = { [weak self] in self?.localPlaylists }
         player.rate = { [weak self] videoId, status in
-            guard let self, await self.innerTube.isSignedIn else { return }
-            try await self.repository.rate(videoId: videoId, status: status)
+            guard let self else { return }
+            _ = self
+            return
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
         engine.transitionPlanner = automix
@@ -544,7 +510,7 @@ final class AppModel {
         var configuration = StreamResolver.Configuration()
         configuration.catalog = streamCatalog
         configuration.playbackCeilingKbps = { ceiling.effectiveQuality.maxKbps ?? Int.max }
-        configuration.preferAuthenticatedClients = { Self.premiumAudioSetting.value }
+        configuration.preferAuthenticatedClients = { false }
         configuration.ageRestrictionMessage = { signedIn in
             L10n.tr(signedIn ? "age_restricted_account" : "age_restricted_sign_in")
         }
@@ -560,23 +526,13 @@ final class AppModel {
 
     // MARK: - Startup
 
-    /// Everything that can wait until the first frame: restoring the signed-in session and last
-    /// session's queue, the cache following its size setting, playback observers.
+    /// Everything that can wait until the first frame: restoring last session's queue, the cache
+    /// following its size setting, playback observers.
     func start() {
         guard !started else { return }
         started = true
-        spotifyAccount.refreshIfNeeded()
         Self.atmosSetting.value = settings.dolbyAtmos
         trackers.append(ChangeTracker.track({ [settings] in settings.dolbyAtmos }) { on in Self.atmosSetting.value = on })
-        Self.premiumAudioSetting.value = settings.youtubePremiumAudio && accounts.isSignedIn
-        trackers.append(ChangeTracker.track({ [settings, accounts] in settings.youtubePremiumAudio && accounts.isSignedIn }, initial: false) { [weak self] on in
-            Self.premiumAudioSetting.value = on
-            guard let self else { return }
-            self.player.sources.invalidateReadAhead()
-            self.player.refreshPrefetch()
-            let resolver = self.streamResolver
-            Task { await resolver.forgetResolved() }
-        })
         Self.youtubeCodecSetting.value = settings.youtubeAudioCodec
         trackers.append(ChangeTracker.track({ [settings] in settings.youtubeAudioCodec }, initial: false) { [weak self] codec in
             Self.youtubeCodecSetting.value = codec
@@ -586,10 +542,6 @@ final class AppModel {
             let resolver = self.streamResolver
             Task { await resolver.forgetResolved() }
         })
-        // A renewed sign-in may have the same listener key. Reset only after the session is active.
-        accounts.onIdentityChange = { [weak self] _ in
-            Task { [weak self] in await self?.refreshStreamSession() }
-        }
         if let audioCache { _ = audioCache.followLimit(of: settings) }
         // The settings switch: off deletes the log file, on starts a fresh one.
         trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { on in
@@ -617,7 +569,7 @@ final class AppModel {
             automixBudget.value = AutomixAnalysisBudget(mode)
         })
         offlineSync.start(in: self)
-        // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
+        // Keep the audio output route snapshot fresh even while Now Playing is closed.
         outputRouteTask?.cancel()
         outputRouteTask = AudioOutputStatus.shared.followAudioSession()
         // What Replay already knows about each artist, and whether it may ask Last.fm for genres.
@@ -675,17 +627,6 @@ final class AppModel {
         })
         let observers: [PlaybackEventObserver] = [
             ScrobblingObserver(settings: settings, network: network),
-            DiscordPresenceObserver(
-                settings: settings,
-                speed: { [weak self] in self?.player.speed ?? 1 },
-                stats: { [weak self] song in
-                    // Only the figures measured on this row's own copy: after a track change the
-                    // engine still reports the outgoing one's until the sampler runs again.
-                    guard let player = self?.player, let stats = player.stats,
-                          stats.itemID == player.sources.engineItemID(for: song) else { return nil }
-                    return stats
-                }
-            ),
             ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment),
             YouTubeHistoryObserver(tracker: historyTracker),
             widgetSnapshotObserver,
@@ -737,11 +678,6 @@ final class AppModel {
         }
         Task { [weak self] in
             guard let self else { return }
-            await self.accounts.restore()
-            if self.accounts.isSignedIn {
-                await self.refreshStreamSession()
-                Task { await self.accounts.loadChannels() }
-            }
             // Downloads re-attach to their background session soon after launch, off the first frame.
             try? await Task.sleep(for: .seconds(2))
             _ = self.downloads
@@ -750,17 +686,6 @@ final class AppModel {
         }
         Task.detached(priority: .utility) { [streamResolver] in
             await streamResolver.prewarm()
-        }
-    }
-
-    private func refreshStreamSession() async {
-        do {
-            player.sources.invalidateReadAhead()
-            await streamResolver.onSessionChanged()
-            try Task.checkCancellation()
-            player.refreshPrefetch()
-        } catch {
-            DebugLog.d("Playback", "Session refresh interrupted")
         }
     }
 
@@ -835,15 +760,14 @@ final class AppModel {
     func scenePhaseChanged(_ phase: ScenePhase) {
         isInForeground = phase == .active
         if phase == .active {
-            spotifyAccount.refreshIfNeeded()
-            if downloadsInitialized {
+                if downloadsInitialized {
                 downloads.appDidBecomeActive()
             }
             Task { @MainActor [weak self] in
                 await self?.syncLocalMusicOnWake()
             }
             // Activation diagnostics. One cheap line per activation so a user's pasted log can answer:
-            // which build, which kind of in-app page was on top (for example the sign-in web view),
+            // which build, which kind of in-app page was on top,
             // whether the app published anything to the system, and where the audio is
             // routed. It is kept in Release builds, so it carries no titles, ids or device names.
             let top = router.path(for: router.selectedTab).last.map { route in
@@ -913,34 +837,6 @@ final class AppModel {
         return SavedAudioFile(url: url, isYouTubeOrigin: isYouTube)
     }
 
-    private func networkSource(for song: Song) -> (any AudioRangeDataSource)? {
-        if SmbConfig.isSmbId(song.videoId), let stream = song.localUri, SmbConfig.isSmbUrl(stream), settings.isSMBConfigured {
-            let credentials = SmbCredentials(host: settings.smbHost, share: settings.smbShare, basePath: settings.smbBasePath,
-                                             username: settings.smbUsername, password: settings.smbPassword)
-            let client = SmbClient(credentials: credentials, pool: smbPool(for: credentials))
-            let source = SmbAudioSource(streamURL: stream, client: client)
-            return NetworkShareAudioSource(contentInfo: { try await source.contentInfo() }, read: { try await source.read($0) })
-        }
-        if WebDavConfig.isWebDavId(song.videoId), let file = WebDavConfig.fileUrlOf(song.videoId), settings.isWebDAVConfigured {
-            let credentials = WebDavCredentials(url: settings.webdavUrl, username: settings.webdavUsername, password: settings.webdavPassword)
-            let source = WebDavAudioSource(fileURL: file, client: WebDavClient(), credentials: credentials)
-            return NetworkShareAudioSource(contentInfo: { try await source.contentInfo() }, read: { try await source.read($0) })
-        }
-        return nil
-    }
-
-    @ObservationIgnored private var smbPools: [SmbCredentials: SmbConnectionPool] = [:]
-    /// What dials a share; tests stand in a share held in memory. Set before the first read.
-    @ObservationIgnored var smbSessionFactory: any SmbSessionFactory = AmSmbSessionFactory()
-
-    /// One pooled SMB session per credentials set, as NetworkLibrary expects.
-    func smbPool(for credentials: SmbCredentials) -> SmbConnectionPool {
-        if let pool = smbPools[credentials] { return pool }
-        let pool = SmbConnectionPool(credentials: credentials, factory: smbSessionFactory)
-        smbPools[credentials] = pool
-        return pool
-    }
-
     // MARK: - Versions
 
     /// The music video for a song, or the song for a music video (InnerTube's resolveAudio /
@@ -955,8 +851,6 @@ final class AppModel {
 
     /// The Dolby Atmos switch, readable from the stream factory's background closures.
     nonisolated static let atmosSetting = AtomicFlag(true)
-    /// Whether YouTube Premium audio is enabled while signed in, readable off the main actor.
-    nonisolated static let premiumAudioSetting = AtomicFlag(false)
     /// Preferred YouTube audio codec (`auto`, `opus`, or `aac`), readable off the main actor.
     nonisolated static let youtubeCodecSetting = LockedValue<YouTubeAudioCodec>(.auto)
 }
@@ -984,27 +878,6 @@ final class LockedValue<Value: Sendable>: @unchecked Sendable {
     var value: Value {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
-    }
-}
-
-/// NetworkLibrary's SMB and WebDAV byte sources behind AudioCache's protocol ("the app adapts in
-/// one line" — NetworkLibrary report): the module can't import AudioCache, so the shapes meet here.
-struct NetworkShareAudioSource: AudioRangeDataSource {
-    let contentInfoProvider: @Sendable () async throws -> RemoteContentInfo
-    let reader: @Sendable (Range<Int64>) async throws -> Data
-
-    init(contentInfo: @escaping @Sendable () async throws -> RemoteContentInfo, read: @escaping @Sendable (Range<Int64>) async throws -> Data) {
-        contentInfoProvider = contentInfo
-        reader = read
-    }
-
-    func contentInfo() async throws -> AudioContentInfo {
-        let info = try await contentInfoProvider()
-        return AudioContentInfo(contentLength: info.contentLength, mimeType: info.mimeType ?? RemoteMimeTypes.mimeType(forExtension: info.fileExtension))
-    }
-
-    func read(_ range: Range<Int64>) async throws -> Data {
-        try await reader(range)
     }
 }
 

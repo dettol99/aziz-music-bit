@@ -1,6 +1,5 @@
 import BitChordCore
 import Downloads
-import NetworkLibrary
 import OSLog
 import SwiftUI
 
@@ -19,16 +18,14 @@ private struct RemoteArtworkResolverKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Resolves covers the shared image loader can't fetch (SMB, WebDAV, embedded pictures). Set by
-    /// the pages that list remote tracks.
+    /// Resolves covers the shared image loader can't fetch (embedded pictures).
     var remoteArtworkResolver: (@MainActor (Song) async -> URL?)? {
         get { self[RemoteArtworkResolverKey.self] }
         set { self[RemoteArtworkResolverKey.self] = newValue }
     }
 }
 
-/// A track's cover: the row's own artwork, or for a remote track whatever the resolver finds
-/// (Android's `rememberRemoteArtworkUrl`).
+/// A track's cover: the row's own artwork, or whatever the resolver finds.
 struct LocalArtwork: View {
     let song: Song?
     var pixels = ArtworkSize.row
@@ -44,9 +41,7 @@ struct LocalArtwork: View {
     /// and its answer replaces this one.
     @MainActor private static var known: [String: URL] = [:]
 
-    static func needsResolver(_ song: Song) -> Bool {
-        SmbConfig.isSmbId(song.videoId) || WebDavConfig.isWebDavId(song.videoId)
-    }
+    static func needsResolver(_ song: Song) -> Bool { false }
 
     var body: some View {
         Group {
@@ -462,9 +457,7 @@ struct CollectionArtwork: View {
         .accessibilityHidden(true)
     }
 
-    private func isRemote(_ song: Song) -> Bool {
-        SmbConfig.isSmbId(song.videoId) || WebDavConfig.isWebDavId(song.videoId)
-    }
+    private func isRemote(_ song: Song) -> Bool { false }
 }
 
 struct LocalAlbumRow: View {

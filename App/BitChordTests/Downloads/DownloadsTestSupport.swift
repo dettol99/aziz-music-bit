@@ -2,7 +2,6 @@ import BitChordCore
 import Downloads
 import Foundation
 import InnerTube
-import NetworkLibrary
 import SwiftUI
 import XCTest
 @testable import BitChord
@@ -15,13 +14,8 @@ import XCTest
 final class FakeDownloadsService: DownloadsService {
     let library: DownloadLibrary
     let session = DownloadSession()
-    var remote: [NetworkLibraryKind: LoadState<[Song]>] = [:]
-    var webDAVConfigured = true
-    var conflictOnUpload = false
     private(set) var cancelled: [String] = []
     private(set) var retried: [String] = []
-    private(set) var uploaded: [[Song]] = []
-    private(set) var listed: [NetworkLibraryKind] = []
     /// Every folder read, so a render test can tell the page loaded itself.
     private(set) var folderReads: [LocalFolder] = []
 
@@ -56,31 +50,6 @@ final class FakeDownloadsService: DownloadsService {
     }
     var isWaitingForWiFi = false
 
-    var canUploadToWebDAV: Bool { webDAVConfigured }
-
-    func uploadToWebDAV(
-        _ songs: [Song],
-        onConflict: @escaping @Sendable (WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution
-    ) async -> WebDavUploads.Summary {
-        uploaded.append(songs)
-        var skipped = 0
-        if conflictOnUpload, let first = songs.first, let file = URL(string: first.localUri ?? "file:///x.m4a") {
-            let item = WebDavUploads.UploadItem(id: first.videoId, fileURL: file, title: first.title, artist: first.artist)
-            let answer = await onConflict(WebDavUploads.ConflictRequest(item: item, fileName: "\(first.title).m4a",
-                                                                       remaining: songs.count - 1))
-            if answer.choice == .skip { skipped = 1 }
-        }
-        return WebDavUploads.Summary(uploaded: songs.count - skipped, skipped: skipped, failed: 0)
-    }
-
-    func networkSettingsKey(_ kind: NetworkLibraryKind) -> String { kind.rawValue }
-
-    func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]> {
-        listed.append(kind)
-        return remote[kind] ?? .error(kind == .smb ? L10n.smbEmpty : L10n.webdavEmpty)
-    }
-
-    func remoteArtwork(for song: Song) async -> URL? { nil }
 }
 
 /// A library on a fresh store under the temporary directory.
@@ -137,43 +106,6 @@ enum DownloadsFixtures {
                      added: Int64? = nil) -> Song {
         Song(videoId: id, title: title, artist: artist, durationText: "3:30", albumName: album,
              localUri: "file:///tmp/\(id).m4a", localDateAddedSeconds: added, localDateModifiedSeconds: added)
-    }
-}
-
-/// An SMB share held in memory: display path → bytes.
-struct MemorySmbShare: SmbShareSession {
-    let files: [String: Data]
-
-    func listDirectory(_ path: String) async throws -> [SmbDirectoryEntry] {
-        let prefix = path.isEmpty ? "" : path + "/"
-        var seen: [String: SmbDirectoryEntry] = [:]
-        for (file, data) in files where file.hasPrefix(prefix) {
-            let rest = file.dropFirst(prefix.count)
-            let parts = rest.split(separator: "/", maxSplits: 1)
-            guard let name = parts.first.map(String.init) else { continue }
-            seen[name] = SmbDirectoryEntry(name: name, isDirectory: parts.count > 1, size: parts.count > 1 ? 0 : Int64(data.count))
-        }
-        return Array(seen.values)
-    }
-
-    func fileSize(_ path: String) async throws -> Int64 { Int64(files[path]?.count ?? 0) }
-
-    func readFile(_ path: String, range: Range<Int64>) async throws -> Data {
-        guard let data = files[path] else { throw SmbError.notAFile(path) }
-        let upper = min(Int(range.upperBound), data.count)
-        return data.subdata(in: Int(range.lowerBound)..<upper)
-    }
-
-    func close() async {}
-}
-
-struct MemorySmbFactory: SmbSessionFactory {
-    var share: MemorySmbShare?
-    var failure: Error?
-
-    func connect(_ credentials: SmbCredentials) async throws -> any SmbShareSession {
-        if let failure { throw failure }
-        return share ?? MemorySmbShare(files: [:])
     }
 }
 

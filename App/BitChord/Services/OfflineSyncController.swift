@@ -41,13 +41,6 @@ final class OfflineSyncController {
             self?.scheduleSync(includeLiked: false, includePlaylists: true, requireAllowedNetwork: false)
         })
 
-        trackers.append(ChangeTracker.track({ [accounts = app.accounts] in
-            accounts.listenerKey
-        }, initial: false) { [weak self] key in
-            guard key != nil else { return }
-            self?.scheduleSync(includeLiked: true, includePlaylists: true, requireAllowedNetwork: true)
-        })
-
         let network = app.network
         networkTask = Task { [weak self, weak app] in
             for await status in network.statusUpdates() {
@@ -62,7 +55,7 @@ final class OfflineSyncController {
         }
     }
 
-    /// Runs the startup pass once accounts and background downloads have attached off the first frame.
+    /// Runs the startup pass once background downloads have attached off the first frame.
     func scheduleInitialSync() {
         scheduleSync(includeLiked: true, includePlaylists: true, requireAllowedNetwork: true)
     }
@@ -117,7 +110,7 @@ final class OfflineSyncController {
         _ = app.downloads.download(songs.withArtwork(artwork), as: target)
     }
 
-    /// Runs a full offline sync for enabled rules (triggered manually from Settings or after sign-in/Wi-Fi).
+    /// Runs a full offline sync for enabled rules (triggered manually from Settings or after Wi-Fi).
     func syncNow() async {
         await performSync(includeLiked: true, includePlaylists: true, requireAllowedNetwork: false, showNotice: true)
     }
@@ -126,7 +119,7 @@ final class OfflineSyncController {
     func syncPlaylistIfEnabled(browseId: String, knownTitle: String? = nil, knownArtwork: String? = nil) async {
         guard let app else { return }
         let settings = app.settings
-        guard settings.autoSyncPlaylists, settings.isPlaylistSynced(browseId), app.accounts.isSignedIn else { return }
+        guard settings.autoSyncPlaylists, settings.isPlaylistSynced(browseId) else { return }
         let normalizedId = AppSettings.normalizedSyncedPlaylistId(browseId)
         guard !normalizedId.isEmpty else { return }
         do {
@@ -162,7 +155,7 @@ final class OfflineSyncController {
         requireAllowedNetwork: Bool,
         showNotice: Bool
     ) async {
-        guard let app, app.accounts.isSignedIn else { return }
+        guard let app else { return }
         let settings = app.settings
         let shouldSyncLiked = includeLiked && settings.keepLikedDownloaded
         let playlistIds = includePlaylists && settings.autoSyncPlaylists ? settings.syncedPlaylistIds : []

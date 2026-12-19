@@ -135,8 +135,6 @@ struct NowPlayingScreen: View {
             await model.canvas.load(
                 for: player.currentSong,
                 allowed: canvasAllowed,
-                spotifyFirst: settings.prioritizeSpotifyCanvas,
-                spotifyDisabled: settings.disableSpotifyCanvas,
                 saved: app.currentCanvas.saved.artwork(for: player.currentSong),
                 lookup: app.canvas
             )
@@ -219,7 +217,7 @@ struct NowPlayingScreen: View {
         switch sheet {
         case .output:
             AudioOutputSheet(
-                accountName: app.accounts.activeProfile?.name,
+                accountName: nil,
                 makePipeline: { AudioPipelineSheet.build(player: player, settings: settings) },
                 isPlaying: player.isPlaying,
                 tintWash: washTint
@@ -272,15 +270,12 @@ struct NowPlayingScreen: View {
         let id: String?
         let album: String?
         let allowed: Bool
-        let spotifyFirst: Bool
-        let spotifyDisabled: Bool
         let saved: CanvasArtwork?
     }
 
     private var canvasKey: CanvasKey {
         let song = player.currentSong
         return CanvasKey(id: song?.videoId, album: song?.albumName, allowed: canvasAllowed,
-                         spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas,
                          saved: app.currentCanvas.saved.artwork(for: song))
     }
 

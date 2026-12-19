@@ -230,12 +230,10 @@ struct LocalMusicView: View {
     var collections: [DownloadedCollection] = []
     /// Shown instead of the tabs' content when there are no songs at all.
     var emptyMessage: String?
-    /// The listing hasn't answered yet (a remote library).
+    /// The listing hasn't answered yet.
     var isLoading = false
     /// Deletes the rows selected in the Downloads folder.
     var onDelete: (([Song]) -> Void)?
-    /// Copies the selected rows to WebDAV; nil (no server) hides the action.
-    var onUpload: (([Song]) -> Void)?
     /// Opens Files importer on Local Music (`local:all`).
     var onImport: (() -> Void)? = nil
     var onLinkFolder: (() -> Void)? = nil
@@ -273,7 +271,7 @@ struct LocalMusicView: View {
     init(title: String, subtitle: String? = nil, browseId: String, songs: [Song],
          collections: [DownloadedCollection] = [], isDownloads: Bool, emptyMessage: String? = nil,
          isLoading: Bool = false, onDelete: (([Song]) -> Void)? = nil,
-         onUpload: (([Song]) -> Void)? = nil, onImport: (() -> Void)? = nil,
+         onImport: (() -> Void)? = nil,
          onLinkFolder: (() -> Void)? = nil, onSyncLinkedFolder: (() -> Void)? = nil,
          onUnlinkFolder: (() -> Void)? = nil, onToggleMediaLibrary: (() -> Void)? = nil,
          isDownloaded: @escaping (String) -> Bool = { _ in false }) {
@@ -285,7 +283,6 @@ struct LocalMusicView: View {
         self.emptyMessage = emptyMessage
         self.isLoading = isLoading
         self.onDelete = onDelete
-        self.onUpload = onUpload
         self.onImport = onImport
         self.onLinkFolder = onLinkFolder
         self.onSyncLinkedFolder = onSyncLinkedFolder
@@ -725,18 +722,6 @@ struct LocalMusicView: View {
             .disabled(count == 0)
             .accessibilityLabel(L10n.exportToFiles)
             .accessibilityIdentifier("downloads.export")
-            if let onUpload {
-                Button {
-                    onUpload(state.takeSelection(from: songs))
-                } label: {
-                    Image(systemName: "icloud.and.arrow.up")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .disabled(count == 0)
-                .accessibilityLabel(L10n.uploadToWebdav)
-                .accessibilityIdentifier("downloads.upload")
-            }
             Button(role: .destructive) {
                 confirmingDelete = true
             } label: {
@@ -771,8 +756,6 @@ struct LocalMusicView: View {
         switch browseId {
         case LocalBrowseID.downloads: return "arrow.down.to.line"
         case LocalBrowseID.all: return "folder.fill"
-        case LocalBrowseID.webDAV: return "server.rack"
-        case LocalBrowseID.smb: return "externaldrive.fill"
         default: return "music.note.list"
         }
     }
@@ -1221,7 +1204,7 @@ struct LocalMusicView: View {
 
     // MARK: - Rows
 
-    /// The cover a row draws straight from its artwork string, to load ahead of the scroll. A remote
+    /// The cover a row draws straight from its artwork string, to load ahead of the scroll.
     /// track's cover goes through the resolver instead, which a prefetch can't reach.
     private static func cover(_ song: Song) -> [String?] {
         LocalArtwork.needsResolver(song) ? [] : [song.thumbnailUrl]

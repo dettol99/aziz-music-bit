@@ -25,7 +25,7 @@ import BitChordCore
 ///
 /// **Headers.** Every request carries the stream's ``ResolvedStream/headers``: googlevideo compares
 /// the client baked into the URL with the request fetching the bytes, and throttles or refuses a
-/// mismatch; WebDAV needs its Authorization.
+/// mismatch; some servers need their Authorization.
 ///
 /// **Expired and refused URLs.** Resolved URLs expire and get re-minted. Every refused range is
 /// reported to `onRefused` with its status — the one piece of evidence a resolver needs to retire

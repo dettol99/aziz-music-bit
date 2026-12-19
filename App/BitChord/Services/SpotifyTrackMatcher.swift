@@ -26,18 +26,6 @@ enum SpotifySongMarker {
         isPending(song) || isMissing(song)
     }
 
-    static func placeholder(for track: SpotifyTrack, index: Int) -> Song {
-        Song(
-            videoId: "\(pendingPrefix)\(index):\(track.id)",
-            title: track.title,
-            artist: track.artist,
-            thumbnailUrl: track.thumbnailUrl,
-            durationText: track.durationSec.map(formatDuration),
-            albumName: track.album,
-            isExplicit: track.isExplicit ? true : nil
-        )
-    }
-
     static func markMissing(_ placeholder: Song) -> Song {
         guard isPending(placeholder) else { return placeholder }
         var copy = placeholder
@@ -63,17 +51,6 @@ enum SpotifyTrackMatcher {
         "Tamil", "Telugu", "Kannada", "Malayalam", "Hindi",
         "English", "Punjabi", "Marathi", "Bengali", "Bhojpuri", "Gujarati",
     ]
-
-    static func match(_ track: SpotifyTrack, using repository: YTMusicRepository) async -> Song? {
-        let target = TrackMatcher.Target(
-            track.title,
-            track.artist,
-            durationSec: track.durationSec,
-            album: track.album,
-            isExplicit: track.isExplicit ? true : nil
-        )
-        return await resolve(title: track.title, artist: track.artist, target: target, language: nil, using: repository)
-    }
 
     static func resolveImportedTracks(
         _ tracks: [SpotifyImportTrack],

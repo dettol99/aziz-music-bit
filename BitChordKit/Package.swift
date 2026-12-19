@@ -18,8 +18,7 @@ import PackageDescription
 //   Lyrics            data/lyrics/*
 //   Downloads         download/*
 //   Sources           data/sources/*, data/jiosaavn/*
-//   NetworkLibrary    data/smb/*, data/webdav/*, data/remote/*
-//   Integrations      data/scrobbling/*, data/discord/*
+//   Integrations      data/scrobbling/*
 //   Replay            data/stats/*, ui/replay/ReplayModel.kt
 //   Canvas            data/canvas/*
 //   Theming           ui/theme/ArtworkPalette.kt, ui/player/MeshGradient.kt (colour logic)
@@ -42,7 +41,6 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
-    ("NetworkLibrary", [core, .product(name: "AMSMB2", package: "AMSMB2")]),
     ("Integrations", [core]),
     ("Replay", [core]),
     ("Canvas", [core]),
@@ -76,10 +74,8 @@ let package = Package(
     products: [
         .library(name: "BitChordKit", targets: modules.map(\.name)),
     ],
-    // NetworkLibrary streams SMB shares through AMSMB2 (LGPL-2.1, wraps libsmb2);
     // Automix uses the local stub declared above.
     dependencies: [
-        .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
         .package(path: "../onnxruntime-stub"),
     ],
     targets: modules.map { module in

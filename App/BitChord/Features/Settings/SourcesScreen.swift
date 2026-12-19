@@ -1,10 +1,9 @@
 import BitChordCore
-import NetworkLibrary
 import Sources
 import SwiftUI
 
 // Ports ui/screens/SourcesScreen.kt and the editors MainActivity.kt raises for it (the addon
-// editor, the WebDAV and SMB server editors, the JioSaavn warning).
+// editor, the JioSaavn warning).
 //
 // Where the app may get audio from. Addons are tried first (the sources chosen on purpose), in the
 // user's drag order; then the legacy module sources, JioSaavn and YouTube Music by rank. Nothing
@@ -18,13 +17,12 @@ struct SourcesScreen: View {
     @State private var model: SourcesModel?
     @State private var metered: Bool?
     @State private var editing: SourceConfig?
-    @State private var editingLibrary: RemoteLibraryKind?
     @State private var confirmJioSaavn = false
 
     var body: some View {
         let model = model ?? SourcesModel(registry: app.sourceRegistry)
-        SourcesList(model: model, metered: metered, editing: $editing, editingLibrary: $editingLibrary,
-                    confirmJioSaavn: $confirmJioSaavn, tester: { kind, values in try await app.testRemoteLibrary(kind, values) })
+        SourcesList(model: model, metered: metered, editing: $editing,
+                    confirmJioSaavn: $confirmJioSaavn)
             .navigationTitle(L10n.source)
             .navigationBarTitleDisplayMode(.large)
             .onAppear { if self.model == nil { self.model = model } }
@@ -35,13 +33,6 @@ struct SourcesScreen: View {
             .sheet(item: $editing) { config in
                 AddonEditorSheet(model: AddonEditorModel(registry: app.sourceRegistry, config: config)) {
                     Task { await model.refreshHealth() }
-                }
-            }
-            .sheet(item: $editingLibrary) { kind in
-                ServerEditorSheet(kind: kind, fields: kind.fields(settings)) { values in
-                    try await app.testRemoteLibrary(kind, values)
-                } onSave: { values in
-                    kind.save(values, to: settings)
                 }
             }
             .alert(L10n.enableJiosaavn, isPresented: $confirmJioSaavn) {
@@ -58,9 +49,7 @@ struct SourcesList: View {
     let model: SourcesModel
     let metered: Bool?
     @Binding var editing: SourceConfig?
-    @Binding var editingLibrary: RemoteLibraryKind?
     @Binding var confirmJioSaavn: Bool
-    let tester: RemoteLibraryTester
     @Environment(AppSettings.self) private var settings
     @State private var editMode: EditMode = .inactive
     @State private var proxyTarget: ProxyTarget?
@@ -135,11 +124,6 @@ struct SourcesList: View {
                 .moveDisabled(true)
                 .deleteDisabled(true)
             }
-
-            // Personal libraries rather than catalogues: they hold the listener's own files and
-            // take no part in the ranking above.
-            RemoteLibrarySection(kind: .webDAV, tester: tester) { editingLibrary = .webDAV }
-            RemoteLibrarySection(kind: .smb, tester: tester) { editingLibrary = .smb }
 
             SettingsGroup(header: L10n.sourceMatching, footer: L10n.upgradeLengthSlackFooter) {
                 SettingsSliderRow(
@@ -320,41 +304,6 @@ private struct AddSourceRow: View {
     }
 }
 
-/// The server row, and once something is set up, Test and Disconnect. The test result lives here,
-/// so each library tracks its own.
-private struct RemoteLibrarySection: View {
-    let kind: RemoteLibraryKind
-    let tester: RemoteLibraryTester
-    let onEdit: () -> Void
-    @Environment(AppSettings.self) private var settings
-    @State private var testing = false
-    @State private var testResult: String?
-
-    var body: some View {
-        SettingsGroup(header: kind.title, footer: kind.description) {
-            SettingsRow(symbol: kind.symbol, title: kind.title, subtitle: kind.summary(settings), action: onEdit)
-            if kind.isConfigured(settings) {
-                SettingsRow(symbol: "server.rack", title: testing ? L10n.testing : (testResult ?? L10n.test),
-                            subtitle: kind.listSubtitle) {
-                    guard !testing else { return }
-                    testing = true
-                    testResult = nil
-                    Task {
-                        testResult = await remoteLibraryTestResult(kind, values: savedValues, tester: tester).message
-                        testing = false
-                    }
-                }
-                SettingsRow(symbol: "trash", title: kind.disconnectTitle) {
-                    kind.disconnect(settings)
-                    testResult = nil
-                }
-            }
-        }
-    }
-
-    private var savedValues: [String] { kind.fields(settings).map(\.value) }
-}
-
 // MARK: - Editors
 
 /// Android's frosted editor card (one field, status replacing the description in place, stacked
@@ -371,7 +320,7 @@ struct AddonEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(L10n.webdavServerUrl, text: $model.url)
+                    TextField("Server URL", text: $model.url)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -443,96 +392,6 @@ struct AddonEditorSheet: View {
     }
 }
 
-/// The WebDAV / SMB server editor (MainActivity.kt's `ServerEditorHost`): fields opening on the
-/// saved values, Test against what is typed, Save stores it.
-struct ServerEditorSheet: View {
-    let kind: RemoteLibraryKind
-    @State var fields: [ServerField]
-    let test: RemoteLibraryTester?
-    let onSave: ([String]) -> Void
-    @State private var testing = false
-    @State private var status: String?
-    @State private var statusIsGood = false
-    @Environment(\.dismiss) private var dismiss
-
-    init(kind: RemoteLibraryKind, fields: [ServerField],
-         test: @escaping @MainActor ([String]) async throws -> Void, onSave: @escaping ([String]) -> Void) {
-        self.kind = kind
-        _fields = State(initialValue: fields)
-        self.test = { _, values in try await test(values) }
-        self.onSave = onSave
-    }
-
-    private var values: [String] { fields.map(\.value) }
-    private var canSubmit: Bool { kind.canSubmit(values) && !testing }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    ForEach(fields.indices, id: \.self) { index in
-                        field(index)
-                    }
-                } footer: {
-                    EditorStatus(status: status, isGood: statusIsGood, description: kind.description)
-                }
-                Section {
-                    Button(testing ? L10n.testing : L10n.test) {
-                        guard let test else { return }
-                        testing = true
-                        status = nil
-                        Task {
-                            let result = await remoteLibraryTestResult(kind, values: values, tester: test)
-                            status = result.message
-                            statusIsGood = result.ok
-                            testing = false
-                        }
-                    }
-                    .disabled(!canSubmit)
-                }
-            }
-            .navigationTitle(kind.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }.disabled(testing)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.save) {
-                        onSave(values)
-                        dismiss()
-                    }
-                    .disabled(!canSubmit)
-                }
-            }
-            .interactiveDismissDisabled(testing)
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    @ViewBuilder
-    private func field(_ index: Int) -> some View {
-        let binding = Binding(get: { fields[index].value }, set: { fields[index].value = $0; status = nil })
-        switch fields[index].kind {
-        case .password:
-            SecureField(fields[index].placeholder, text: binding)
-                .textContentType(.password)
-                .disabled(testing)
-        case .url:
-            TextField(fields[index].placeholder, text: binding)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .disabled(testing)
-        case .text:
-            TextField(fields[index].placeholder, text: binding)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .disabled(testing)
-        }
-    }
-}
-
 /// The description under an editor's fields, replaced by the last result, coloured by outcome.
 private struct EditorStatus: View {
     let status: String?
@@ -543,24 +402,6 @@ private struct EditorStatus: View {
         Text(status ?? description)
             .foregroundStyle(status == nil ? Color.secondary : (isGood ? Color.green : Color.red))
             .animation(.default, value: status)
-    }
-}
-
-// MARK: - Live connection tests
-
-extension AppModel {
-    /// Tests a WebDAV server or SMB share with the given editor values (in `RemoteLibraryKind.fields`
-    /// order), through the same clients the libraries use.
-    func testRemoteLibrary(_ kind: RemoteLibraryKind, _ values: [String]) async throws {
-        let v = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        switch kind {
-        case .webDAV:
-            let credentials = WebDavCredentials(url: v[0], username: v[1], password: values[2])
-            try await WebDavRepository(credentials: credentials, client: WebDavClient()).testConnection()
-        case .smb:
-            let credentials = SmbCredentials(host: v[0], share: v[1], basePath: v[2], username: v[3], password: values[4])
-            try await SmbClient(credentials: credentials, pool: smbPool(for: credentials)).testConnection()
-        }
     }
 }
 
@@ -654,7 +495,7 @@ private struct AddonProxyEditor: View {
                         Text(L10n.tr("proxy_credentials_hint"))
                     }
                     Section {
-                        TextField(L10n.webdavServerUrl, text: $address)
+                        TextField("Server URL", text: $address)
                             .keyboardType(.URL)
                         Button(action: testConnection) {
                             HStack {
@@ -664,7 +505,7 @@ private struct AddonProxyEditor: View {
                         }
                         .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } header: {
-                        Text(L10n.webdavServerUrl)
+                        Text("Server URL")
                     } footer: {
                         if connected { Label(L10n.connected, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     }

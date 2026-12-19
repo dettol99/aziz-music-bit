@@ -8,8 +8,8 @@ import SwiftUI
 ///
 /// Top to bottom, as on Android: the page title; Replay — its headline cards once there is
 /// listening to show, a single banner before that; the On device shelf (Downloads, Local music,
-/// WebDAV, SMB, then every playlist downloaded whole); and then, signed out, the sign-in prompt —
-/// or, signed in, the account's shelves: Playlists (always drawn, led by the New playlist tile,
+/// then every playlist downloaded whole); and the Spotify import button. The app is always
+/// signed out, so no account shelves or sign-in prompt remain (the demo service aside): Playlists (always drawn, led by the New playlist tile,
 /// pinned playlists first — Liked Music is one of its cards), Albums, Artists, Subscriptions… Each
 /// row stops at five cards with "Show all" opening the rest as a grid. Holding a card opens its
 /// menu; pull to refresh fetches the feed again. The History button, the download manager and the
@@ -46,9 +46,6 @@ struct LibraryScreen: View {
                     }
                 }
                 if !store.service.isSignedIn {
-                    MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
-                        model.router.present(.googleSignIn)
-                    }
                     Button {
                         Haptics.shared.play(.tap)
                         model.router.present(.spotifyImport)
@@ -173,17 +170,11 @@ enum LibraryShelves {
         return HomeShelf(title: L10n.downloadedPlaylist, items: playlists)
     }
 
-    /// The On device shelf (LibraryScreen.kt): the two device folders, the two network shares
-    /// (saying whether they are set up), then each playlist downloaded whole — billed with the
-    /// credit it was downloaded with, which is also what its page reads its header from.
+    /// The On device shelf (LibraryScreen.kt): the device folders, then each playlist
+    /// downloaded whole — billed with the credit it was downloaded with, which is also what
+    /// its page reads its header from.
     @MainActor
     static func onDevice(settings: AppSettings, downloadedPlaylists: [SavedCollection]) -> HomeShelf {
-        let remotes: [ShelfItem] = [
-            ShelfItem(title: L10n.webdav, subtitle: settings.webdavUrl.isEmpty ? L10n.webdavNotConfigured : L10n.webdavSubtitle,
-                      thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.webDAV),
-            ShelfItem(title: L10n.smb, subtitle: settings.smbHost.isEmpty || settings.smbShare.isEmpty ? L10n.smbNotConfigured : L10n.smbSubtitle,
-                      thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.smb),
-        ]
         let playlists = downloadedPlaylists.map { playlist in
             ShelfItem(title: playlist.title, subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
                       thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
@@ -193,7 +184,7 @@ enum LibraryShelves {
             ShelfItem(title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.all),
             ShelfItem(title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle, thumbnailUrl: nil, videoId: nil,
                       browseId: LocalBrowseID.offlineBackup),
-        ] + remotes + playlists)
+        ] + playlists)
     }
 }
 
@@ -262,7 +253,7 @@ extension LibraryGridShelf where Trailing == EmptyView {
     }
 }
 
-/// Clean Apple Music / Android-style Library rows for Downloads, Local Music, and configured network shares.
+/// Clean Apple Music / Android-style Library rows for Downloads and Local Music.
 private struct LibraryOnDeviceList: View {
     let settings: AppSettings
     let onOpenRoute: (AppRoute) -> Void
@@ -278,17 +269,9 @@ private struct LibraryOnDeviceList: View {
         var list: [RowItem] = [
             RowItem(id: "downloads", symbol: "arrow.down.to.line", title: L10n.downloads, route: .downloads),
             RowItem(id: "localMusic", symbol: "folder.fill", title: L10n.localMusic, route: .localMusic),
-            RowItem(id: "spotify", symbol: "music.note.list", title: L10n.spotify, route: .spotify),
         ]
         if settings.showCacheFolder {
             list.append(RowItem(id: "cachedSongs", symbol: nil, title: DownloadsText.offlineBackup, route: .offlineBackup))
-        }
-        if !settings.webdavUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            list.append(RowItem(id: "webdav", symbol: "server.rack", title: L10n.webdav, route: .networkLibrary(.webDAV)))
-        }
-        if !settings.smbHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           !settings.smbShare.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            list.append(RowItem(id: "smb", symbol: "externaldrive.fill", title: L10n.smb, route: .networkLibrary(.smb)))
         }
         return list
     }

@@ -4,7 +4,7 @@ import XCTest
 
 // Two ways for an app test to answer HTTP: a URLProtocol session for the clients that take a
 // `URLSession` (InnerTube, the scrobblers), and a loopback server for the ones that build their
-// own (WebDAV, the Last.fm login whose endpoint the user can set). Both record what was asked.
+// own (the Last.fm login whose endpoint the user can set). Both record what was asked.
 
 /// One request as the server saw it.
 struct RecordedHTTPRequest: Sendable {

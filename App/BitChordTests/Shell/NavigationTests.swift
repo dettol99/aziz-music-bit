@@ -144,14 +144,14 @@ final class TabNavigationTests: XCTestCase {
             .album(browseId: "MPREb", seed: nil), .playlist(browseId: "VLPL", seed: nil), .artist(browseId: "UC", seed: nil),
             .moodGenre(MoodGenre(title: "Chill", browseId: "FEmusic_moods", params: "p", thumbnailUrl: nil)), .history, .downloads,
             .localMusic,
-            .networkLibrary(.smb), .networkLibrary(.webDAV), .settings, .equalizer, .sources, .account, .discord,
+            .settings, .equalizer, .sources, .account,
             .replay, .libraryShowAll(browseId: "FE", title: "All"),
         ]
         for route in routes { _ = RouteDestination(route: route).body }
         let song = Song(videoId: "v", title: "t", artist: "a")
         let item = BrowseItem(browseId: "MPREb", title: "t", subtitle: "s", thumbnailUrl: nil, type: .album)
         let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .downloadManager, .lyricsSources,
-                                  .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn]
+                                  .lyricsProvider, .lyricsOffset, .translationLanguage]
         for sheet in sheets { _ = SheetDestination(sheet: sheet).body }
         XCTAssertEqual(Set(sheets.map(\.id)).count, sheets.count, "sheet ids are distinct")
     }
@@ -160,7 +160,6 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(AppRoute.browse("MPREb_1"), .album(browseId: "MPREb_1", seed: nil))
         XCTAssertEqual(AppRoute.browse("UC1"), .artist(browseId: "UC1", seed: nil))
         XCTAssertEqual(AppRoute.browse("VLPL1"), .playlist(browseId: "VLPL1", seed: nil))
-        XCTAssertEqual(AppRoute.browse(LocalBrowseID.smb), .networkLibrary(.smb))
         XCTAssertEqual(AppRoute.browse(LocalBrowseID.downloads), .downloads)
     }
 

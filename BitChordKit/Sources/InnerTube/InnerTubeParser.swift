@@ -1024,55 +1024,6 @@ public enum InnerTubeParser {
         return nil
     }
 
-    // MARK: - Account
-
-    /// The account header buried in the `account_menu` popup. Not every client gets an `email` back
-    /// — some return only the @handle — so whichever is present is used as the secondary line.
-    static func parseAccount(_ response: InnerTubeJSON) -> Account? {
-        guard let header = collectRenderers(response, "activeAccountHeaderRenderer").first else { return nil }
-        let name = header.o("accountName").runs()
-        if name.isBlankText { return nil }
-        var email = header.o("email").runs()
-        if email.isBlankText { email = header.o("email").s("simpleText") ?? "" }
-        if email.isBlankText { email = header.o("channelHandle").runs() }
-        return Account(name: name, email: email, thumbnailUrl: header.o("accountPhoto").a("thumbnails").bestThumbnail())
-    }
-
-    /// The channels a switcher response offers, in the order YouTube lists them.
-    ///
-    /// Read by scanning for `accountItem` rather than by walking a fixed path: the two endpoints that
-    /// produce this list (`account/accounts_list` and `getAccountSwitcherEndpoint`) wrap the same
-    /// item renderer in different envelopes.
-    ///
-    /// The two tokens are likewise found by name anywhere inside the item. They arrive as a list of
-    /// single-key objects under `supportedTokens`, in no promised order and alongside tokens meant
-    /// for other purposes, so a positional read of that list would be a guess.
-    ///
-    /// An entry with neither token is dropped: there would be nothing to send for it, and offering a
-    /// channel that silently keeps the current one is worse than not listing it.
-    static func parseAccountChannels(_ root: InnerTubeJSON) -> [AccountChannel] {
-        collectRenderers(root, "accountItem").compactMap { item -> AccountChannel? in
-            var name = item.o("accountName").runs()
-            if name.isBlankText { name = item.o("accountName").s("simpleText") ?? "" }
-            if name.isBlankText { return nil }
-            let pageId = item.findString("pageId")
-            let dataSyncId = YouTubeWebLogin.normalizeDataSyncId(item.findString("datasyncIdToken"))
-            if pageId == nil && dataSyncId == nil { return nil }
-            var subtitle = item.o("channelHandle").runs()
-            if subtitle.isBlankText { subtitle = item.o("channelHandle").s("simpleText") ?? "" }
-            if subtitle.isBlankText { subtitle = item.o("accountByline").runs() }
-            if subtitle.isBlankText { subtitle = item.o("accountByline").s("simpleText") ?? "" }
-            return AccountChannel(
-                name: name,
-                subtitle: subtitle,
-                thumbnailUrl: item.o("accountPhoto").a("thumbnails").bestThumbnail(),
-                pageId: pageId,
-                dataSyncId: dataSyncId,
-                activeOnWeb: item["isSelected"]?.primitiveContent == "true"
-            )
-        }.distinct(by: \.key)
-    }
-
     // MARK: - Watch queue
 
     private static func linksToPodcast(_ runs: [InnerTubeJSON]) -> Bool {

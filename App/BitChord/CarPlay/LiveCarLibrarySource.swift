@@ -12,11 +12,9 @@ final class LiveCarLibrarySource: CarLibrarySource {
         self.model = model
     }
 
-    func isSignedIn() async -> Bool {
-        await model.innerTube.isSignedIn
-    }
+    func isSignedIn() async -> Bool { false }
 
-    var accountKey: String? { model.accounts.listenerKey }
+    var accountKey: String? { nil }
 
     func recents() async throws -> [Song] {
         try await model.repository.recents()

@@ -13,7 +13,7 @@ extension AddonAddress.Failure {
 }
 
 // The state and rules of ui/screens/SourcesScreen.kt and its editors (SourceEditorAlert,
-// ServerEditorHost as MainActivity.kt configured it for WebDAV and SMB), apart from the views.
+// apart from the views.
 
 /// The Sources screen's list: the order sources are tried in, their switches, and what each row's
 /// second line says.
@@ -213,104 +213,5 @@ final class AddonEditorModel {
 
     func remove() {
         registry.remove(original.id)
-    }
-}
-
-/// One personal library behind a server: WebDAV or SMB.
-@MainActor
-enum RemoteLibraryKind: String, Identifiable {
-    case webDAV, smb
-    nonisolated var id: String { rawValue }
-
-    var title: String { self == .webDAV ? L10n.webdav : L10n.smb }
-    var description: String { self == .webDAV ? L10n.webdavDescription : L10n.smbDescription }
-    var symbol: String { self == .webDAV ? "cloud" : "externaldrive.connected.to.line.below" }
-    var listSubtitle: String { self == .webDAV ? L10n.webdavSubtitle : L10n.smbSubtitle }
-    var disconnectTitle: String { self == .webDAV ? L10n.webdavDisconnect : L10n.smbDisconnect }
-
-    func testFailed(_ reason: String) -> String {
-        self == .webDAV ? L10n.webdavTestFailed(reason) : L10n.smbTestFailed(reason)
-    }
-
-    func isConfigured(_ settings: AppSettings) -> Bool {
-        self == .webDAV ? settings.isWebDAVConfigured : settings.isSMBConfigured
-    }
-
-    /// "server · user", "host · share · user", or "not set up".
-    func summary(_ settings: AppSettings) -> String {
-        switch self {
-        case .webDAV:
-            if settings.webdavUrl.isEmpty { return L10n.webdavNotConfigured }
-            return settings.webdavUsername.isEmpty ? settings.webdavUrl : "\(settings.webdavUrl) · \(settings.webdavUsername)"
-        case .smb:
-            if !settings.isSMBConfigured { return L10n.smbNotConfigured }
-            let base = "\(settings.smbHost) · \(settings.smbShare)"
-            return settings.smbUsername.isEmpty ? base : "\(base) · \(settings.smbUsername)"
-        }
-    }
-
-    /// The editor's fields, opening on the saved values.
-    func fields(_ settings: AppSettings) -> [ServerField] {
-        switch self {
-        case .webDAV:
-            return [
-                ServerField(placeholder: L10n.webdavServerUrlHint, value: settings.webdavUrl, kind: .url),
-                ServerField(placeholder: L10n.username, value: settings.webdavUsername),
-                ServerField(placeholder: L10n.password, value: settings.webdavPassword, kind: .password),
-            ]
-        case .smb:
-            return [
-                ServerField(placeholder: L10n.smbServerHint, value: settings.smbHost, kind: .url),
-                ServerField(placeholder: L10n.smbShareHint, value: settings.smbShare),
-                ServerField(placeholder: L10n.smbFolderHint, value: settings.smbBasePath),
-                ServerField(placeholder: L10n.username, value: settings.smbUsername),
-                ServerField(placeholder: L10n.password, value: settings.smbPassword, kind: .password),
-            ]
-        }
-    }
-
-    /// WebDAV needs its URL; SMB its host and share.
-    func canSubmit(_ values: [String]) -> Bool {
-        let filled = values.map { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        return self == .webDAV ? filled.first == true : filled.count >= 2 && filled[0] && filled[1]
-    }
-
-    /// Stores the fields, trimmed (passwords as typed).
-    func save(_ values: [String], to settings: AppSettings) {
-        let v = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        switch self {
-        case .webDAV:
-            settings.configureWebDAV(url: v[0], username: v[1], password: values[2])
-        case .smb:
-            settings.configureSMB(host: v[0], share: v[1], basePath: v[2], username: v[3], password: values[4])
-        }
-    }
-
-    func disconnect(_ settings: AppSettings) {
-        self == .webDAV ? settings.clearWebDAV() : settings.clearSMB()
-    }
-}
-
-/// One field of a server editor.
-struct ServerField: Hashable {
-    enum Kind { case text, url, password }
-    let placeholder: String
-    var value: String
-    var kind: Kind = .text
-}
-
-/// Runs a connection test against the values in an editor or the saved ones. Injected so tests
-/// don't need a server.
-typealias RemoteLibraryTester = @MainActor (RemoteLibraryKind, [String]) async throws -> Void
-
-/// The result line of a Test action: "Connected" or "<kind> test failed: <reason>".
-@MainActor
-func remoteLibraryTestResult(_ kind: RemoteLibraryKind, values: [String], tester: RemoteLibraryTester) async -> (message: String, ok: Bool) {
-    do {
-        try await tester(kind, values)
-        return (L10n.connected, true)
-    } catch {
-        let reason = error.localizedDescription
-        return (kind.testFailed(reason.isEmpty ? L10n.failed : reason), false)
     }
 }

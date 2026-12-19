@@ -12,7 +12,6 @@ extension AppSettings {
         case audioQualityCellular = "audio_quality_cellular"
         case upgradeLengthSlackSeconds = "upgrade_length_slack_seconds"
         case downloadQuality = "audio_quality_download"
-        case youtubePremiumAudio = "youtube_premium_audio"
         case youtubeAudioCodec = "youtube_audio_codec"
         case wifiOnlyDownloads = "wifi_only_downloads"
         case downloadCanvas = "download_canvas"
@@ -93,9 +92,6 @@ extension AppSettings {
         case signatureAPIEnabled = "signature_api_enabled"
         case signatureAPIURL = "signature_api_url"
         case canvasOverCellular = "canvas_over_cellular"
-        case spotifyCanvasAutoHide = "spotify_canvas_auto_hide"
-        case prioritizeSpotifyCanvas = "prioritize_spotify_canvas"
-        case disableSpotifyCanvas = "disable_spotify_canvas"
 
         // Lyrics
         case syncedLyrics = "synced_lyrics"
@@ -128,14 +124,6 @@ extension AppSettings {
         case searchVideoIDs = "search_video_ids"
         case addonSearchHistory = "addon_search_history"
 
-        // Network libraries (passwords are credentials, not here)
-        case webdavUrl = "webdav_url"
-        case webdavUsername = "webdav_username"
-        case smbHost = "smb_host"
-        case smbShare = "smb_share"
-        case smbBasePath = "smb_base_path"
-        case smbUsername = "smb_username"
-
         // Scrobbling (keys and tokens are credentials, not here)
         case lastfmEnabled = "lastfm_enabled"
         case lastfmUsername = "lastfm_username"
@@ -148,23 +136,6 @@ extension AppSettings {
         case scrobbleDelaySeconds = "scrobble_delay_seconds"
         case listenBrainzEnabled = "listenbrainz_enabled"
         case listenBrainzPrimaryArtistOnly = "listenbrainz_primary_artist_only"
-
-        // Discord Rich Presence (the token is a credential, not here)
-        case discordUsername = "discord_username"
-        case discordName = "discord_name"
-        case discordAvatar = "discord_avatar"
-        case discordRpcEnabled = "discord_rpc_enabled"
-        case discordUseDetails = "discord_use_details"
-        case discordShowAudioQuality = "discord_show_audio_quality"
-        case discordAdvancedMode = "discord_advanced_mode"
-        case discordStatus = "discord_status"
-        case discordActivityType = "discord_activity_type"
-        case discordActivityName = "discord_activity_name"
-        case discordButton1Text = "discord_button_1_text"
-        case discordButton1Visible = "discord_button_1_visible"
-        case discordButton2Text = "discord_button_2_text"
-        case discordButton2Visible = "discord_button_2_visible"
-        case discordInfoDismissed = "discord_info_dismissed"
 
         // Device-local
         case appAnalyticsChoice = "app_analytics_choice"
@@ -199,11 +170,6 @@ extension AppSettings {
                  .downloadedMusicOrder, .cachedMusicSort, .cachedMusicOrder, .cachedMusicViewType, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
                  .homeLayout, .homeRecentsViewType, .pinnedPlaylists, .syncedPlaylistIds, .searchHistory,
-                 .searchVideoIDs, .addonSearchHistory, .webdavUrl, .signatureAPIURL,
-                 .webdavUsername, .smbHost, .smbShare, .smbBasePath, .smbUsername, .lastfmUsername,
-                 .lastfmEndpoint, .discordUsername, .discordName, .discordAvatar, .discordStatus,
-                 .discordActivityType, .discordActivityName, .discordButton1Text,
-                 .discordButton2Text, .localMusicFolderBookmark, .localMusicFolderName:
                 return .string
             default:
                 return .bool
@@ -231,11 +197,7 @@ extension AppSettings {
         case lastfmApiKey = "lastfm_api_key"
         case lastfmSecret = "lastfm_secret"
         case listenBrainzToken = "listenbrainz_token"
-        case spotifySpdcToken = "spotify_spdc_token"
         case paxSenixApiKey = "paxsenix_api_key"
-        case discordToken = "discord_token"
-        case webdavPassword = "webdav_password"
-        case smbPassword = "smb_password"
     }
 }
 

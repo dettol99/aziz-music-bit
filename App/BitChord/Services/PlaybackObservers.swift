@@ -8,7 +8,7 @@ import StreamResolution
 import UIKit
 import WidgetKit
 
-// What PlaybackService.kt did alongside playing: scrobbling, Discord presence, the Replay listening
+// What PlaybackService.kt did alongside playing: scrobbling, the Replay listening
 // record, YouTube Music history pings and the widget. Each one listens to PlayerController.
 
 /// Last.fm and ListenBrainz: "now playing", then a scrobble once enough of the track has played
@@ -316,113 +316,6 @@ private final class ScrobbleGate: Sendable {
                 listenBrainzToken: settings.listenBrainzToken
             )
         }
-    }
-}
-
-/// Discord Rich Presence while playing (only while audio keeps the app alive: iOS suspends the
-/// gateway socket otherwise, PORTING.md §4).
-@MainActor
-final class DiscordPresenceObserver: PlaybackEventObserver {
-    private let settings: AppSettings
-    private var client: DiscordPresenceClient?
-    private var clientToken: String?
-    private let speed: () -> Float
-    /// What the decoder measured for a track, once it has; nil while the figures on hand would be
-    /// another track's (Android's `NerdStats.current`).
-    private let stats: (Song) -> PlaybackStats?
-
-    init(settings: AppSettings, speed: @escaping () -> Float, stats: @escaping (Song) -> PlaybackStats?) {
-        self.settings = settings
-        self.speed = speed
-        self.stats = stats
-    }
-
-    private func activeClient() -> DiscordPresenceClient? {
-        guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
-            if let client {
-                Task { await client.clear(); await client.close() }
-                self.client = nil
-                clientToken = nil
-            }
-            return nil
-        }
-        if client == nil || clientToken != settings.discordToken {
-            client = DiscordPresenceClient(token: settings.discordToken)
-            clientToken = settings.discordToken
-        }
-        return client
-    }
-
-    /// The sleeve's hover line: a premium format, when "Show audio quality" is on (Android
-    /// `discordAudioQualityLine(NerdStats.current.value)` behind the same switch).
-    private func qualityLine(for song: Song) -> String? {
-        DiscordCard.audioQualityLine(stats(song), enabled: settings.discordShowAudioQuality)
-    }
-
-    private func options(for song: Song) -> DiscordPresenceOptions {
-        DiscordPresenceOptions(
-            useDetails: settings.discordUseDetails,
-            status: settings.discordStatus,
-            button1Text: settings.discordButton1Text,
-            button1Visible: settings.discordButton1Visible,
-            button2Text: settings.discordButton2Text,
-            button2Visible: settings.discordButton2Visible,
-            activityType: settings.discordActivityType,
-            activityName: settings.discordActivityName,
-            audioQuality: qualityLine(for: song)
-        )
-    }
-
-    /// The track (under which token) the card was last set for, so a progress tick can tell that
-    /// Discord was switched on, or signed into, mid-song and publish then rather than at the next
-    /// track change.
-    private var publishedKey: String?
-    /// The quality line that card carried, so a stats sample arriving after the track started (or
-    /// the switch being flipped) can send it again — but only when the line actually differs, since
-    /// Discord rate-limits presence updates (Android re-pushes on a changed line alone).
-    private var publishedLine: String?
-
-    private func publish(_ song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
-        guard let client = activeClient() else {
-            publishedKey = nil
-            publishedLine = nil
-            return
-        }
-        let options = self.options(for: song)
-        publishedKey = isPlaying ? "\(clientToken ?? "")\u{1F}\(song.videoId)" : nil
-        publishedLine = isPlaying ? options.audioQuality : nil
-        let rate = Double(speed())
-        Task {
-            if isPlaying {
-                await client.updateSong(song, currentPositionMs: positionMs, durationMs: durationMs, playbackSpeed: rate, options: options)
-            } else {
-                await client.clear()
-            }
-        }
-    }
-
-    func playback(didStart song: Song, durationMs: Int64, isPlaying: Bool, previous: Song?, previousListened: Bool, previousPositionMs: Int64) {
-        publish(song, positionMs: 0, durationMs: durationMs, isPlaying: isPlaying)
-    }
-
-    func playback(didChangePlaying isPlaying: Bool, song: Song, positionMs: Int64, durationMs: Int64) {
-        publish(song, positionMs: positionMs, durationMs: durationMs, isPlaying: isPlaying)
-    }
-
-    func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
-        // Cheap on every tick: only a card that isn't up for this track under this token, or whose
-        // quality line has changed since it went out, is sent.
-        guard isPlaying, settings.discordRpcEnabled, !settings.discordToken.isEmpty,
-              publishedKey != "\(settings.discordToken)\u{1F}\(song.videoId)"
-                || publishedLine != qualityLine(for: song) else { return }
-        publish(song, positionMs: positionMs, durationMs: durationMs, isPlaying: true)
-    }
-
-    func playbackDidStop() {
-        publishedKey = nil
-        publishedLine = nil
-        guard let client else { return }
-        Task { await client.clear() }
     }
 }
 

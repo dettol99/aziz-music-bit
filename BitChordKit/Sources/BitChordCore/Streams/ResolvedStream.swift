@@ -1,6 +1,6 @@
 import Foundation
 
-// The contract between the modules that *find* audio (StreamResolution, Sources, NetworkLibrary,
+// The contract between the modules that *find* audio (StreamResolution, Sources,
 // Downloads for local files) and the ones that *consume* it (Playback, Downloads). Distilled from
 // StreamResolver.Stream, SourceStream (data/sources/MusicSource.kt), StreamRequest and
 // SourceResolver.requestForNow/requestForDownload. The app wires a concrete StreamResolving in.
@@ -29,7 +29,7 @@ public enum StreamOrigin: String, Codable, Hashable, Sendable, CaseIterable {
     case jioSaavn
     /// A file on this device: a download or a Files import.
     case local
-    /// A WebDAV or SMB share.
+    /// A remote share.
     case networkShare
 
     /// The registry kind that serves this origin, when it is one.
@@ -55,7 +55,7 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// Codec, bitrate, sample rate, bit depth — as far as the source says.
     public var format: StreamFormat
     /// HTTP headers the media fetch must carry. Some sources bind the URL to the request that
-    /// minted it (User-Agent, Referer, Authorization for WebDAV). Pass these to
+    /// minted it (User-Agent, Referer, Authorization). Pass these to
     /// `AVURLAsset(url:options: ["AVURLAssetHTTPHeaderFieldsKey": headers])` or the download request.
     public var headers: [String: String]
     /// YouTube's per-track loudness (dB relative to its reference); drives loudness normalization.

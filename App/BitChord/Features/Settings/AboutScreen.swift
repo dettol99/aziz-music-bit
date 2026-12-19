@@ -120,9 +120,8 @@ private struct CreditsAndLicenses: View {
                 document("Third-party notices", "Project credits and attributions", "THIRD-PARTY-NOTICES.md")
                 document("GPL v3", "BitChord for iOS", "LICENSE")
                 document("AGPL v3", "Orchard by SFG545", "LICENSES/AGPL-3.0.txt")
-                document("LGPL v2.1", "AMSMB2 and libsmb2", "LICENSES/LGPL-2.1.txt")
                 document("Apache License 2.0", "AndroidX Core and Palette", "LICENSES/Apache-2.0.txt")
-                document("MIT License", "Beat This!, beat_this_cpp, Open-Unmix and AMSMB2", "LICENSES/MIT.txt")
+                document("MIT License", "Beat This!, beat_this_cpp and Open-Unmix", "LICENSES/MIT.txt")
                 document("MD4 notices", "RSA Data Security, Inc.", "LICENSES/MD4.txt")
             }
         }

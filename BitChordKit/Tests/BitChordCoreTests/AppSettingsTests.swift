@@ -61,8 +61,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.lastPlayerScreen, .main)
         XCTAssertTrue(s.animatedCanvas)
         XCTAssertFalse(s.canvasOverCellular)
-        XCTAssertTrue(s.spotifyCanvasAutoHide)
-        XCTAssertFalse(s.prioritizeSpotifyCanvas)
         XCTAssertEqual(s.directSourceStream, .off)
         XCTAssertTrue(s.syncedLyrics)
         XCTAssertTrue(s.lyricsBlur)
@@ -81,8 +79,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.librarySort, .default)
         XCTAssertTrue(s.detailSongSorts.isEmpty)
         XCTAssertTrue(s.pinnedPlaylists.isEmpty)
-        XCTAssertFalse(s.isWebDAVConfigured)
-        XCTAssertFalse(s.isSMBConfigured)
         XCTAssertFalse(s.lastfmEnabled)
         XCTAssertFalse(s.lastfmScrobbleEnabled)
         XCTAssertFalse(s.lastfmNowPlaying)
@@ -90,15 +86,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.scrobbleDelayPercent, 0.5)
         XCTAssertEqual(s.scrobbleDelaySeconds, 180)
         XCTAssertFalse(s.listenBrainzEnabled)
-        XCTAssertEqual(s.discordToken, "")
-        XCTAssertTrue(s.discordRpcEnabled)
-        XCTAssertFalse(s.discordUseDetails)
-        XCTAssertTrue(s.discordShowAudioQuality)
-        XCTAssertEqual(s.discordStatus, "online")
-        XCTAssertEqual(s.discordActivityType, "listening")
-        XCTAssertTrue(s.discordButton1Visible)
-        XCTAssertTrue(s.discordButton2Visible)
-        XCTAssertFalse(s.discordInfoDismissed)
     }
 
     func testAFreshInstallRecordsTheDownloadQualityItWasAlreadyUsing() {
@@ -157,8 +144,6 @@ final class AppSettingsTests: XCTestCase {
         s.lastPlayerScreen = .lyrics
         s.animatedCanvas = false
         s.canvasOverCellular = true
-        s.spotifyCanvasAutoHide = false
-        s.prioritizeSpotifyCanvas = true
         s.directSourceStream = .queueOnly
         s.syncedLyrics = false
         s.lyricsBlur = false
@@ -177,8 +162,6 @@ final class AppSettingsTests: XCTestCase {
         s.librarySort = .titleAsc
         s.setDetailSongSort(.dateAddedDesc, for: "VLPL1")
         s.togglePinnedPlaylist("VLPL1")
-        s.configureWebDAV(url: "https://dav.example.com/music", username: "me", password: "pw")
-        s.configureSMB(host: "nas.local", share: "music", basePath: "flac", username: "me", password: "pw2")
         s.lastfmEnabled = true
         s.lastfmUsername = "user"
         s.lastfmSessionKey = "session"
@@ -194,21 +177,6 @@ final class AppSettingsTests: XCTestCase {
         s.listenBrainzEnabled = true
         s.listenBrainzToken = "lb"
         s.listenBrainzPrimaryArtistOnly = true
-        s.spotifySpdcToken = "spdc"
-        s.discordToken = "discord"
-        s.setDiscordAccount(username: "u", name: "N", avatar: "a")
-        s.discordRpcEnabled = false
-        s.discordUseDetails = true
-        s.discordShowAudioQuality = false
-        s.discordAdvancedMode = true
-        s.discordStatus = "idle"
-        s.discordActivityType = "playing"
-        s.discordActivityName = "Music"
-        s.discordButton1Text = "Listen"
-        s.discordButton1Visible = false
-        s.discordButton2Text = "App"
-        s.discordButton2Visible = false
-        s.discordInfoDismissed = true
 
         let r = makeSettings()
         XCTAssertEqual(r.audioQualityWifi, .high)
@@ -251,8 +219,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.lastPlayerScreen, .lyrics)
         XCTAssertFalse(r.animatedCanvas)
         XCTAssertTrue(r.canvasOverCellular)
-        XCTAssertFalse(r.spotifyCanvasAutoHide)
-        XCTAssertTrue(r.prioritizeSpotifyCanvas)
         XCTAssertEqual(r.directSourceStream, .queueOnly)
         XCTAssertFalse(r.syncedLyrics)
         XCTAssertFalse(r.lyricsBlur)
@@ -273,14 +239,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.detailSongSort(for: "VLPL1"), .dateAddedDesc)
         XCTAssertEqual(r.detailSongSort(for: "never-touched"), .default)
         XCTAssertEqual(r.pinnedPlaylists, ["VLPL1"])
-        XCTAssertEqual(r.webdavUrl, "https://dav.example.com/music")
-        XCTAssertEqual(r.webdavUsername, "me")
-        XCTAssertEqual(r.webdavPassword, "pw")
-        XCTAssertEqual(r.smbHost, "nas.local")
-        XCTAssertEqual(r.smbShare, "music")
-        XCTAssertEqual(r.smbBasePath, "flac")
-        XCTAssertEqual(r.smbUsername, "me")
-        XCTAssertEqual(r.smbPassword, "pw2")
         XCTAssertTrue(r.lastfmEnabled)
         XCTAssertEqual(r.lastfmUsername, "user")
         XCTAssertEqual(r.lastfmSessionKey, "session")
@@ -296,23 +254,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(r.listenBrainzEnabled)
         XCTAssertEqual(r.listenBrainzToken, "lb")
         XCTAssertTrue(r.listenBrainzPrimaryArtistOnly)
-        XCTAssertEqual(r.spotifySpdcToken, "spdc")
-        XCTAssertEqual(r.discordToken, "discord")
-        XCTAssertEqual(r.discordUsername, "u")
-        XCTAssertEqual(r.discordName, "N")
-        XCTAssertEqual(r.discordAvatar, "a")
-        XCTAssertFalse(r.discordRpcEnabled)
-        XCTAssertTrue(r.discordUseDetails)
-        XCTAssertFalse(r.discordShowAudioQuality)
-        XCTAssertTrue(r.discordAdvancedMode)
-        XCTAssertEqual(r.discordStatus, "idle")
-        XCTAssertEqual(r.discordActivityType, "playing")
-        XCTAssertEqual(r.discordActivityName, "Music")
-        XCTAssertEqual(r.discordButton1Text, "Listen")
-        XCTAssertFalse(r.discordButton1Visible)
-        XCTAssertEqual(r.discordButton2Text, "App")
-        XCTAssertFalse(r.discordButton2Visible)
-        XCTAssertTrue(r.discordInfoDismissed)
     }
 
     func testValuesAreStoredUnderAndroidsKeysAndTypes() {
@@ -333,21 +274,13 @@ final class AppSettingsTests: XCTestCase {
         s.lastfmApiKey = "secret-api-key"
         s.lastfmSecret = "secret-lastfm-secret"
         s.listenBrainzToken = "secret-token"
-        s.spotifySpdcToken = "secret-spdc"
         s.setPaxSenixApiKey("secret-paxsenix")
-        s.discordToken = "secret-discord"
-        s.configureWebDAV(url: "https://x", username: "u", password: "secret-webdav")
-        s.configureSMB(host: "nas", share: "music", basePath: "", username: "u", password: "secret-smb")
         let expected = [
             "lastfm_session_key": "secret-session",
             "lastfm_api_key": "secret-api-key",
             "lastfm_secret": "secret-lastfm-secret",
             "listenbrainz_token": "secret-token",
-            "spotify_spdc_token": "secret-spdc",
             "paxsenix_api_key": "secret-paxsenix",
-            "discord_token": "secret-discord",
-            "webdav_password": "secret-webdav",
-            "smb_password": "secret-smb",
         ]
         XCTAssertEqual(expected.count, AppSettings.CredentialKey.allCases.count, "every credential key is covered")
         for (key, value) in expected {
@@ -357,8 +290,8 @@ final class AppSettingsTests: XCTestCase {
         for secret in expected.values {
             XCTAssertFalse(stored.values.contains { ($0 as? String) == secret }, "\(secret) leaked into UserDefaults")
         }
-        s.discordToken = ""
-        XCTAssertNil(try credentials.string(forKey: "discord_token"), "an empty value forgets the credential")
+        s.listenBrainzToken = ""
+        XCTAssertNil(try credentials.string(forKey: "listenbrainz_token"), "an empty value forgets the credential")
     }
 
     func testBundledLastfmKeysApplyUntilTheUserSetsTheirOwn() {
@@ -420,23 +353,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(makeSettings().lastfmNowPlaying)
     }
 
-    func testNetworkLibraryFieldsAreNormalised() {
-        let s = makeSettings()
-        s.configureWebDAV(url: "  https://dav.example.com/music///  ", username: " me ", password: " secret ")
-        XCTAssertEqual(s.webdavUrl, "https://dav.example.com/music")
-        XCTAssertEqual(s.webdavUsername, "me")
-        XCTAssertEqual(s.webdavPassword, " secret ", "passwords are kept as typed")
-        XCTAssertTrue(s.isWebDAVConfigured)
-        s.configureSMB(host: " nas.local ", share: " /music/ ", basePath: "/a/b/", username: " me ", password: "pw")
-        XCTAssertEqual([s.smbHost, s.smbShare, s.smbBasePath, s.smbUsername], ["nas.local", "music", "a/b", "me"])
-        XCTAssertTrue(s.isSMBConfigured)
-        s.clearWebDAV()
-        s.clearSMB()
-        XCTAssertFalse(s.isWebDAVConfigured)
-        XCTAssertFalse(s.isSMBConfigured)
-        XCTAssertEqual(s.smbPassword, "")
-    }
-
     func testPaxSenixKeyDropsAPastedBearerPrefix() {
         let s = makeSettings()
         s.setPaxSenixApiKey("  Bearer abc123 ")
@@ -445,14 +361,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.paxSenixApiKey, "xyz")
         s.setPaxSenixApiKey("plain")
         XCTAssertEqual(s.paxSenixApiKey, "plain")
-    }
-
-    func testClearingDiscordForgetsTokenAndProfile() {
-        let s = makeSettings()
-        s.discordToken = "t"
-        s.setDiscordAccount(username: "u", name: "n", avatar: nil)
-        s.clearDiscordAccount()
-        XCTAssertEqual([s.discordToken, s.discordUsername, s.discordName, s.discordAvatar], ["", "", "", ""])
     }
 
     // MARK: Pins and sorts

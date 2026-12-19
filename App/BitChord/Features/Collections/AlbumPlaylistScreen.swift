@@ -73,9 +73,6 @@ struct AlbumPlaylistScreen: View {
         .modifier(DetailBar(state: bar, title: page.title, showsSystemBackground: false))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: page.thumbnailUrl) { failedCover = nil }
-        .onChange(of: SpotifyBrowse.playlistId(from: browseId) == nil ? nil : model.spotifyAccount.sessionID) {
-            dismiss()
-        }
         .onDisappear {
             if reordering { model.router.detailReorderingBrowseId = nil }
             if model.router.detailSearchingBrowseId == browseId {
@@ -93,8 +90,7 @@ struct AlbumPlaylistScreen: View {
             loadedListener = listener
             await Task { await store.openPage(browseId, seed: seed, type: type) }.value
         }
-        .task(id: CanvasQuery(type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
-                              spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas)) {
+        .task(id: CanvasQuery(type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed)) {
             await loadCanvas(page: page)
         }
         .accessibilityElement(children: .contain)
@@ -316,7 +312,7 @@ struct AlbumPlaylistScreen: View {
     /// or `[Wide White ▶ Play | Glass Shuffle]` when the release is already local on-device.
     private func actionRow(page: DetailPage, songs: [Song]) -> some View {
         let library = store.service.isSignedIn ? page.library : nil
-        let isLocal = LocalBrowseID.isLocal(browseId) || SpotifyBrowse.playlistId(from: browseId) != nil
+        let isLocal = LocalBrowseID.isLocal(browseId)
         let playable = SpotifySongMarker.playableSongs(in: songs)
         return HStack(spacing: 14) {
             if isLocal {
@@ -364,13 +360,7 @@ struct AlbumPlaylistScreen: View {
         case .loading:
             ForEach(0..<8, id: \.self) { _ in SongRowSkeleton() }
         case .error(let message):
-            if SpotifyBrowse.playlistId(from: browseId) != nil {
-                MessageState(message: message, actionLabel: L10n.retry, action: {
-                    Task { await store.openPage(browseId, seed: seed, type: type) }
-                }, textColor: palette.onBackgroundVariantColor)
-            } else {
-                MessageState(message: message, textColor: palette.onBackgroundVariantColor)
-            }
+            MessageState(message: message, textColor: palette.onBackgroundVariantColor)
         case .success(let all):
             // Every row on an album carries the same sleeve, so an album numbers its rows instead.
             let numbered = page.type == .album
@@ -428,8 +418,6 @@ struct AlbumPlaylistScreen: View {
         let title: String
         let credit: String
         let enabled: Bool
-        let spotifyFirst: Bool
-        let spotifyDisabled: Bool
     }
 
     /// The animated-canvas switch, with the player's Wi-Fi-only rule (Settings' "over cellular"
@@ -449,7 +437,6 @@ struct AlbumPlaylistScreen: View {
     /// playlist's artwork is a collage, and nobody publishes a clip for one. Runs again when the
     /// credit fills in with the tracks, keeping a clip already playing if that pass finds nothing.
     private func loadCanvas(page: DetailPage) async {
-        if settings.disableSpotifyCanvas, canvas?.source == .spotify { canvas = nil }
         guard canvasAllowed, page.type == .album else {
             canvas = nil
             return
@@ -457,7 +444,7 @@ struct AlbumPlaylistScreen: View {
         let credit = credit(of: page)
         // Nothing to search by until the header or the tracks have said whose album this is.
         guard !page.title.isEmpty, !credit.isEmpty else { return }
-        let found = await store.service.albumCanvas(page.title, artist: credit, spotifyFirst: settings.prioritizeSpotifyCanvas)
+        let found = await store.service.albumCanvas(page.title, artist: credit)
         guard !Task.isCancelled else { return }
         if let found { canvas = found }
     }

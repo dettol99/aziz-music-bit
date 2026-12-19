@@ -1,16 +1,12 @@
 import Foundation
 
-/// Which provider a clip came from — read by the player UI to decide whether the backdrop
-/// should keep re-tinting itself off the clip as it loops rather than settling on its first
-/// frame. Spotify's Canvas gets the periodic re-tint; the other three don't (Android:
-/// `CanvasSource` in `data/canvas/CanvasArtwork.kt`).
+/// Which provider a clip came from (Android: `CanvasSource` in `data/canvas/CanvasArtwork.kt`).
+/// Only the non-Spotify providers remain.
 public enum CanvasSource: String, Codable, Hashable, Sendable {
-    case spotify = "SPOTIFY"
     case other = "OTHER"
 }
 
-/// A looping video that stands in for a track's cover art — what Spotify calls a Canvas
-/// and Apple calls motion artwork (Android: `CanvasArtwork` in `data/canvas/CanvasArtwork.kt`).
+/// A looping video that stands in for a track's cover art — what Apple calls motion artwork (Android: `CanvasArtwork` in `data/canvas/CanvasArtwork.kt`).
 ///
 /// `url` is what the player mounts; `fallbackUrl` is tried once if that errors, which is how
 /// the Apple provider hands over a second rendition of the same clip when the preferred one
@@ -22,8 +18,7 @@ public enum CanvasSource: String, Codable, Hashable, Sendable {
 /// Mount `playbackURLs[0]` in an `AVPlayerLayer` and loop it (`AVPlayerLooper` for MP4, or a
 /// boundary-time observer seeking back to zero for HLS); fall to `playbackURLs[1]` on error.
 public struct CanvasArtwork: Codable, Hashable, Sendable {
-    /// Companion clip from a secondary provider when a track has both a Spotify Canvas and an
-    /// animated square/tall cover (e.g. Apple Music / Tidal), so Lock Screen 1x1 + 3x4 and
+    /// Companion clip from a secondary provider, so Lock Screen 1x1 + 3x4 and
     /// Fullscreen Lyrics can use both simultaneously.
     public struct Companion: Codable, Hashable, Sendable {
         public var url: String
@@ -90,21 +85,11 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
         )
     }
 
-    /// Preferred clip for the fullscreen lyrics backdrop: favors the portrait Spotify Canvas when
-    /// available so square cover animations stay dedicated to the cover sleeve.
-    public var lyricsBackdropCanvas: CanvasArtwork {
-        if source == .spotify { return self }
-        if let companion = companionArtwork, companion.source == .spotify { return companion }
-        return self
-    }
+    /// Preferred clip for the fullscreen lyrics backdrop.
+    public var lyricsBackdropCanvas: CanvasArtwork { self }
 
-    /// Animated square/album cover clip when one exists alongside (or instead of) a vertical
-    /// Spotify Canvas.
-    public var squareCoverArtwork: CanvasArtwork? {
-        if source != .spotify { return self }
-        if let companion = companionArtwork, companion.source != .spotify { return companion }
-        return nil
-    }
+    /// Animated square/album cover clip.
+    public var squareCoverArtwork: CanvasArtwork? { self }
 
     /// Whether this clip really belongs to the track we asked about.
     ///
@@ -130,7 +115,7 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
         return titleOk && artistOk && albumOk
     }
 
-    /// Apple serves motion artwork as HLS; Spotify, Tidal and the community index serve MP4.
+    /// Apple serves motion artwork as HLS; Tidal and the community index serve MP4.
     public var isHLS: Bool {
         url.lowercased().contains(".m3u8")
     }

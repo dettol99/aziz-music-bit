@@ -70,7 +70,7 @@ struct TopBarPlacement: Equatable {
 
     private var isLocalFolderRoute: Bool {
         switch route {
-        case .folder, .networkLibrary, .offlineBackup: return true
+        case .folder, .offlineBackup: return true
         default: return false
         }
     }
@@ -301,90 +301,28 @@ private struct DetailTopBarMoreButton: View {
 
 // MARK: - Account photo
 
-/// The account affordance at the end of the bar (Android `TopBarAccountButton`): the signed-in
-/// profile's own photo — or a person glyph on a filled circle while signed out or before the photo
-/// is known, so the target never disappears.
-///
-/// Tapping it signed in opens the account/profile selector; signed out it opens Settings, where the
-/// account lives. A vertical swipe on it steps to the next (down) or previous (up) profile; at
-/// either end it nudges and springs back. VoiceOver reaches the same through adjustable actions.
+/// The account affordance at the end of the bar: a fixed person glyph (the app is always
+/// signed out), opening Settings where scrobbling lives.
 struct TopBarAccountButton: View {
-    @Environment(AppModel.self) private var model
     @Environment(AppRouter.self) private var router
-    @State private var nudge: CGFloat = 0
 
     /// Android `AVATAR_SIZE`.
     static let avatarSize: CGFloat = 28
 
     var body: some View {
-        let identity = AccountIdentity(model.accounts)
         Button {
-            tap(signedIn: identity.signedIn)
+            router.open(.settings)
         } label: {
-            AccountAvatar(url: identity.signedIn ? identity.account?.thumbnailUrl : nil, size: Self.avatarSize)
+            AccountAvatar(url: nil, size: Self.avatarSize)
                 .frame(width: 34, height: 34)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .fixedSize()
-        .offset(y: nudge)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onEnded { value in
-                    guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else { return }
-                    step(forward: forward)
-                }
-        )
-        .accessibilityElement()
-        .accessibilityLabel(L10n.switchAccount)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { tap(signedIn: identity.signedIn) }
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(forward: true)
-            case .decrement: step(forward: false)
-            @unknown default: break
-            }
-        }
+        .accessibilityLabel(L10n.accountScrobbling)
         .accessibilityIdentifier("topBar.account")
     }
-
-    private func tap(signedIn: Bool) {
-        if signedIn {
-            Task { await model.accounts.loadChannels() }
-            router.present(.profileSwitcher)
-        } else {
-            router.open(.settings)
-        }
-    }
-
-    private func step(forward: Bool) {
-        Task {
-            let moved = await model.accounts.stepProfile(forward: forward)
-            if moved {
-                Haptics.shared.play(.select)
-            } else {
-                // The elastic cue at an end: a short jolt the way it was pushed, sprung back.
-                nudge = AvatarSwipe.edgeNudge(forward: forward)
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { nudge = 0 }
-            }
-        }
-    }
-}
-
-/// The avatar swipe's rules (Android `TopBarAccountButton`'s drag handler).
-enum AvatarSwipe {
-    /// A drag shorter than this is not a swipe.
-    static let threshold: CGFloat = 28
-
-    /// Down steps forward, up steps back; nil for a drag too short to count.
-    static func direction(forVerticalDrag height: CGFloat) -> Bool? {
-        guard abs(height) >= threshold else { return nil }
-        return height > 0
-    }
-
-    static func edgeNudge(forward: Bool) -> CGFloat { forward ? 9 : -9 }
 }
 
 // MARK: - Download batch

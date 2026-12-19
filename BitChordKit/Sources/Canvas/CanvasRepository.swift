@@ -15,26 +15,16 @@ public enum CanvasPolicy: Sendable {
     }
 }
 
-/// Finds the looping video that belongs behind a track's or a release's cover art — Spotify's
-/// Canvas, Apple's motion artwork (Android: `CanvasRepository` in
+/// Finds the looping video that belongs behind a track's or a release's cover art — Apple's
+/// motion artwork, Tidal's and the community index's clips (Android: `CanvasRepository` in
 /// `data/canvas/CanvasRepository.kt`).
 ///
-/// Four sources, asked in turn until one answers. They cover genuinely different ground rather
-/// than being four routes to the same catalogue: Apple has the most, Tidal has square covers
-/// on a lot of what Apple misses, the community index is the only one that reaches back
-/// catalogue, and Spotify has the original Canvas but needs the listener's own session cookie
-/// to reach (see `CanvasSpotifyTokenStore`) and is a free no-op without one. Spotify goes
-/// last by default even once it's set up: it's the heaviest of the four to reach (a web-view
-/// harvest, not just a request) and the other three between them already cover most of what
-/// it would have answered. Pass `spotifyFirst: true` (the Spotify integration setting) to put
-/// it first when its original Canvas matters more than that lookup cost.
-///
-/// Every source is a public endpoint belonging to someone else, reached without an account,
-/// and all of them will confidently answer a search with the wrong record. So the shape of
-/// this is: ask, then re-check the answer against what was asked for
-/// (`CanvasArtwork.matches`), and treat any failure — network, parse, mismatch — as simply
-/// no canvas. The still art is always underneath, so nothing here can break the player or the
-/// album page.
+/// Three sources, asked in turn until one answers. Every source is a public endpoint belonging
+/// to someone else, reached without an account, and all of them will confidently answer a
+/// search with the wrong record. So the shape of this is: ask, then re-check the answer against
+/// what was asked for (`CanvasArtwork.matches`), and treat any failure — network, parse,
+/// mismatch — as simply no canvas. The still art is always underneath, so nothing here can
+/// break the player or the album page.
 ///
 /// Results are cached, misses included: nothing having a canvas is the common case, and
 /// without negative caching every revisit would pay for three lookups again to learn the same
@@ -70,7 +60,6 @@ public actor CanvasRepository {
     private let apple: AppleMusicCanvas
     private let tidal: TidalCanvas
     private let community: CommunityCanvas
-    private let spotify: SpotifyCanvas
 
     private var cache: [String: Entry] = [:]
     private var recency: [String] = []
@@ -87,7 +76,6 @@ public actor CanvasRepository {
 
     public init(
         session: URLSession = BitChordHTTP.session,
-        tokens: CanvasSpotifyTokenStore? = nil,
         appleTokens: CanvasAppleTokenStore? = nil,
         storefront: String? = nil,
         countryCode: String? = nil
@@ -96,22 +84,17 @@ public actor CanvasRepository {
         apple = AppleMusicCanvas(session: session, storefront: storefront, tokens: appleTokens)
         tidal = TidalCanvas(session: session, countryCode: countryCode)
         community = CommunityCanvas(session: session)
-        spotify = SpotifyCanvas(
-            session: session,
-            tokens: tokens ?? CanvasSpotifyTokenStore(session: session))
     }
 
     /// Test seam: fixed answers per source instead of the network.
     init(
         apple: AppleMusicCanvas,
         tidal: TidalCanvas,
-        community: CommunityCanvas,
-        spotify: SpotifyCanvas
+        community: CommunityCanvas
     ) {
         self.apple = apple
         self.tidal = tidal
         self.community = community
-        self.spotify = spotify
     }
 
     /// The canvas for `song`, or nil when there isn't one. Never throws.
@@ -121,51 +104,20 @@ public actor CanvasRepository {
     /// and full metadata, so they get the same canvas lookup as streaming ones; the
     /// Wi-Fi-only guard lives in the caller (see `CanvasPolicy`), which checks it before
     /// asking.
-    public func canvasFor(_ song: Song, spotifyFirst: Bool = false) async -> CanvasArtwork? {
-        // Only skip when there is no catalogue identity to search on.
+    public func canvasFor(_ song: Song) async -> CanvasArtwork? {
         if song.videoId.isBlankForCanvas, song.localUri != nil || song.localPath != nil { return nil }
-
         let title = CanvasText.cleanedTrackText(song.title)
         let artist = CanvasText.cleanedTrackText(song.artist)
         if title.isBlankForCanvas || artist.isBlankForCanvas { return nil }
-
-        // Keyed on the track alone. The album is deliberately not part of this: it arrives
-        // after the player opens, and keying on it made the late arrival look like a different
-        // question and run the whole chain a second time. `Entry.isReusable` decides when the
-        // earlier answer still stands instead.
         let album = song.albumName
-        let enabled = await spotify.isEnabled()
-        let key = Self.cacheKey(base: "song|\(song.videoId)", spotifyFirst: spotifyFirst, spotifyEnabled: enabled)
-        return await resolve(key: key, withAlbum: album != nil, spotifyEnabled: enabled) {
-            async let spotifyTask = self.firstHit(
-                {
-                    guard enabled, await self.spotify.isEnabled() else { return nil }
-                    return await self.spotify.search(title: title, artist: artist, album: album)
-                },
-                accept: { $0.matches(title: title, artist: artist, album: album) }
-            )
-            async let otherTask = self.firstHit(
+        let key = "song|\(song.videoId)"
+        return await resolve(key: key, withAlbum: album != nil) {
+            await self.firstHit(
                 { await self.apple.search(title: title, artist: artist, album: album) },
                 { await self.tidal.search(title: title, artist: artist, album: album) },
                 { await self.community.search(title: title, artist: artist, album: album) },
                 accept: { $0.matches(title: title, artist: artist, album: album) }
             )
-            let (spotifyHit, otherHit) = await (spotifyTask, otherTask)
-            let ordered = spotifyFirst
-                ? (primary: spotifyHit, secondary: otherHit)
-                : (primary: otherHit, secondary: spotifyHit)
-            if var primary = ordered.primary {
-                if let secondary = ordered.secondary {
-                    primary.companion = CanvasArtwork.Companion(
-                        url: secondary.url,
-                        fallbackUrl: secondary.fallbackUrl,
-                        tallUrl: secondary.tallUrl,
-                        source: secondary.source
-                    )
-                }
-                return primary
-            }
-            return ordered.secondary
         }
     }
 
@@ -174,16 +126,8 @@ public actor CanvasRepository {
     /// Lets a caller paint what it knows before it starts waiting on anything — reopening the
     /// player on a track resolved a minute ago should not go through the settling delay again
     /// to arrive back at the same clip.
-    public func cached(_ song: Song, spotifyFirst: Bool = false) async -> CanvasArtwork? {
-        do {
-            let enabled = await spotify.isEnabled()
-            try Task.checkCancellation()
-            let key = Self.cacheKey(base: "song|\(song.videoId)", spotifyFirst: spotifyFirst, spotifyEnabled: enabled)
-            return cache[key]?.artwork
-        } catch {
-            canvasLogDebug("CanvasRepository: cache read cancelled: \(error.localizedDescription)")
-            return nil
-        }
+    public func cached(_ song: Song) async -> CanvasArtwork? {
+        cache["song|\(song.videoId)"]?.artwork
     }
 
     /// The canvas for a release, for the album page's header artwork.
@@ -191,43 +135,22 @@ public actor CanvasRepository {
     /// A separate lookup rather than the first track's: the services hang motion artwork off
     /// the album, so asking for it directly is both fewer requests and a better match than
     /// picking a song and hoping it sits on the right edition.
-    public func canvasForAlbum(_ album: String, artist: String, spotifyFirst: Bool = false) async -> CanvasArtwork? {
+    public func canvasForAlbum(_ album: String, artist: String) async -> CanvasArtwork? {
         let name = CanvasText.cleanedTrackText(album)
         let credit = CanvasText.cleanedTrackText(artist)
         if name.isBlankForCanvas || credit.isBlankForCanvas { return nil }
-
-        let enabled = await spotify.isEnabled()
-        let key = Self.cacheKey(base: "album|\(name)|\(credit)", spotifyFirst: spotifyFirst, spotifyEnabled: enabled)
-        return await resolve(key: key, withAlbum: true, spotifyEnabled: enabled) {
-            let spotifyLookup: @Sendable () async -> CanvasArtwork? = {
-                guard enabled, await self.spotify.isEnabled() else { return nil }
-                return await self.spotify.searchAlbum(album: name, artist: credit)
-            }
-            if spotifyFirst {
-                return await self.firstHit(
-                    spotifyLookup,
-                    { await self.apple.searchAlbum(album: name, artist: credit) },
-                    { await self.tidal.searchAlbum(album: name, artist: credit) },
-                    { await self.community.searchAlbum(album: name, artist: credit) },
-                    accept: { $0.matches(title: name, artist: credit, album: name) })
-            } else {
-                return await self.firstHit(
-                    { await self.apple.searchAlbum(album: name, artist: credit) },
-                    { await self.tidal.searchAlbum(album: name, artist: credit) },
-                    { await self.community.searchAlbum(album: name, artist: credit) },
-                    spotifyLookup,
-                    accept: { $0.matches(title: name, artist: credit, album: name) })
-            }
+        let key = "album|\(name)|\(credit)"
+        return await resolve(key: key, withAlbum: true) {
+            await self.firstHit(
+                { await self.apple.searchAlbum(album: name, artist: credit) },
+                { await self.tidal.searchAlbum(album: name, artist: credit) },
+                { await self.community.searchAlbum(album: name, artist: credit) },
+                accept: { $0.matches(title: name, artist: credit, album: name) })
         }
     }
 
-    /// Separate cached and in-flight results, including Spotify companion clips, by provider policy.
-    static func cacheKey(base: String, spotifyFirst: Bool, spotifyEnabled: Bool = true) -> String {
-        spotifyEnabled ? "\(base)|spotifyFirst=\(spotifyFirst)" : "\(base)|spotifyDisabled"
-    }
-
     private func resolve(
-        key: String, withAlbum: Bool, spotifyEnabled: Bool, lookUp: @escaping @Sendable () async -> CanvasArtwork?
+        key: String, withAlbum: Bool, lookUp: @escaping @Sendable () async -> CanvasArtwork?
     ) async -> CanvasArtwork? {
         if let entry = cache[key], entry.isReusable(nowWithAlbum: withAlbum) {
             touch(key)
@@ -240,12 +163,6 @@ public actor CanvasRepository {
         let id = UUID()
         let task = Task { () -> CanvasArtwork? in
             let found = await lookUp()
-            // A policy change can interrupt a fallback. Don't cache that partial result
-            // as a miss, or a later opt-in would keep skipping Spotify for this track.
-            guard await self.spotify.isEnabled() == spotifyEnabled else {
-                if self.inFlight[key]?.id == id { self.inFlight[key] = nil }
-                return nil
-            }
             self.settle(key: key, id: id, entry: Entry(artwork: found, withAlbum: withAlbum))
             return found
         }

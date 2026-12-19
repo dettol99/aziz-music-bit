@@ -383,30 +383,6 @@ final class YTMusicRepositoryTests: XCTestCase {
 
     // MARK: - Session rejection
 
-    func testARejectedSessionIsRefreshedOnceAndRetried() async throws {
-        try await signIn()
-        let calls = LockedCounter()
-        stub.stub.register(host: "music.youtube.com", path: "/youtubei/v1/account/account_menu") { _ in
-            calls.increment() == 1 ? .status(401) : .json(try Fixtures.text("signed_in/account_menu.json"))
-        }
-        let account = try await repository.account()
-        XCTAssertEqual(account.name, "Analytical Engine Radio")
-        XCTAssertEqual(calls.value, 2)
-        XCTAssertEqual(stub.stub.requests(toPath: "/").count, 2, "the session scope was reread before the retry")
-    }
-
-    func testARejectionIsRetriedOnlyOnce() async throws {
-        try await signIn()
-        stub.on("account/account_menu", "{}", status: 403)
-        do {
-            _ = try await repository.account()
-            XCTFail("expected a failure")
-        } catch let error as InnerTubeError {
-            XCTAssertEqual(error, .httpStatus(403, endpoint: "account/account_menu"))
-        }
-        XCTAssertEqual(stub.requests(to: "account/account_menu").count, 2)
-    }
-
     func testARejectionSignedOutIsNotRetried() async {
         stub.on("browse", "{}", status: 401)
         do {
@@ -414,39 +390,6 @@ final class YTMusicRepositoryTests: XCTestCase {
             XCTFail("expected a failure")
         } catch {}
         XCTAssertEqual(stub.requests(to: "browse").count, 1)
-    }
-
-    // MARK: - Accounts
-
-    func testChannelsComeFromAccountsListFirst() async throws {
-        try await signIn()
-        try stub.on("account/accounts_list", fixture: "signed_in/accounts_list.json")
-        let channels = try await repository.accountChannels()
-        XCTAssertEqual(channels.count, 2)
-        XCTAssertTrue(stub.stub.requests(toPath: "/getAccountSwitcherEndpoint").isEmpty)
-    }
-
-    func testAnEmptyOrFailedAccountsListFallsBackToTheSwitcher() async throws {
-        try await signIn()
-        stub.stub.register(host: "www.youtube.com", path: "/getAccountSwitcherEndpoint", response: .text(try Fixtures.text("signed_in/account_switcher.txt")))
-        try stub.on("account/accounts_list", fixture: "signed_in/accounts_list_empty.json")
-        let fromEmpty = try await repository.accountChannels()
-        XCTAssertEqual(fromEmpty.count, 2)
-        stub.on("account/accounts_list", "{}", status: 500)
-        let fromFailure = try await repository.accountChannels()
-        XCTAssertEqual(fromFailure.map(\.name), ["Ada Lovelace", "Analytical Engine Radio"])
-        XCTAssertEqual(stub.stub.requests(toPath: "/getAccountSwitcherEndpoint").count, 2)
-    }
-
-    func testNoAccountDetailsIsAnError() async throws {
-        try await signIn()
-        stub.on("account/account_menu", #"{"actions":[]}"#)
-        do {
-            _ = try await repository.account()
-            XCTFail("expected missing data")
-        } catch let error as InnerTubeError {
-            XCTAssertEqual(error, .missingData("No account details"))
-        }
     }
 
     // MARK: - Writes pass through

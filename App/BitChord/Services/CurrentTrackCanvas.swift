@@ -57,16 +57,14 @@ final class CurrentTrackCanvas {
         /// asked again with the album (as the player screen's canvas key does).
         var hasAlbum: Bool
         var allowed: Bool
-        var spotifyFirst: Bool
-        var spotifyDisabled: Bool = false
         var offline: CanvasArtwork?
     }
 
     /// The key for what one turn of policy and track state asks about, as the tracker reads it.
-    static func key(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false,
+    static func key(itemID: String? = nil, song: Song?, allowed: Bool,
                     offline: CanvasArtwork? = nil) -> Key {
         Key(itemID: itemID, videoId: song?.videoId, hasAlbum: song?.albumName?.isEmpty == false,
-            allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled, offline: offline)
+            allowed: allowed, offline: offline)
     }
 
     private var tracker: ChangeTracker?
@@ -109,8 +107,6 @@ final class CurrentTrackCanvas {
             Self.key(itemID: app?.player.engine.currentItem?.id,
                      song: app?.player.currentSong,
                      allowed: Self.allowed(for: app),
-                     spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false,
-                     spotifyDisabled: app?.settings.disableSpotifyCanvas ?? false,
                      offline: self?.saved.artwork(for: app?.player.currentSong))
         }) { [weak self, weak app] key in
             guard let self, let app else { return }
@@ -149,7 +145,6 @@ final class CurrentTrackCanvas {
         let song = app.player.currentSong
         let allowed = Self.allowed(for: app)
         await update(itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
-                     spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas,
                      offline: saved.artwork(for: song))
     }
 
@@ -165,10 +160,9 @@ final class CurrentTrackCanvas {
     }
 
     /// What one turn of policy and track state resolves to. Test entry point.
-    func update(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false,
+    func update(itemID: String? = nil, song: Song?, allowed: Bool,
                 offline: CanvasArtwork? = nil) async {
-        let key = Self.key(itemID: itemID, song: song, allowed: allowed,
-                           spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled, offline: offline)
+        let key = Self.key(itemID: itemID, song: song, allowed: allowed, offline: offline)
         rekey(key)
         // A saved clip requires neither the catalogue nor a network connection.
         guard let song else { diagnostic.decision = "no song"; return }
@@ -182,15 +176,15 @@ final class CurrentTrackCanvas {
         let tag = key
         let loader = Task { [weak self] in
             guard let self else { return }
-            await self.resolve(song, spotifyFirst: spotifyFirst, for: tag)
+            await self.resolve(song, for: tag)
         }
         self.loader = loader
         await loader.value
     }
 
-    private func resolve(_ song: Song, spotifyFirst: Bool, for tag: Key) async {
+    private func resolve(_ song: Song, for tag: Key) async {
         var canvas = tag.offline
-        if canvas == nil { canvas = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst) }
+        if canvas == nil { canvas = await lookup.lookUpCanvas(for: song) }
         guard stillWanted(tag) else { return }
         guard let canvas else { diagnostic.decision = "no clip for this track"; return }
 
@@ -198,7 +192,7 @@ final class CurrentTrackCanvas {
         var mainNote = "no 1x1 clip"
         var uncroppedPortraitCandidate = false
 
-        let primarySquareSource: CanvasArtwork? = canvas.source == .spotify ? canvas.companionArtwork : canvas
+        let primarySquareSource: CanvasArtwork? = canvas
         if let primarySquareSource {
             let (candidate, note) = await localClip(primarySquareSource, song: song, for: tag)
             guard stillWanted(tag) else { return }
@@ -229,24 +223,6 @@ final class CurrentTrackCanvas {
         var tallNote = "no tall clip"
         if let skip = tallSkip() {
             tallNote = skip
-        } else if canvas.source == .spotify {
-            let (tall, note) = await croppedTallClip(canvas, song: song, for: tag)
-            guard stillWanted(tag) else { return }
-            if let tall {
-                tallNote = note
-                publish([main, tall].compactMap { $0 })
-                published = true
-            } else if let fallbackTallUrl = canvas.companionArtwork?.tallUrl {
-                let (fallbackTall, fallbackNote) = await localClip(CanvasArtwork(url: fallbackTallUrl), song: song, for: tag)
-                guard stillWanted(tag) else { return }
-                tallNote = fallbackNote
-                if let fallbackTall {
-                    publish([main, fallbackTall].compactMap { $0 })
-                    published = true
-                }
-            } else {
-                tallNote = note
-            }
         } else if let tallUrl = canvas.tallUrl {
             let (tall, note) = await localClip(CanvasArtwork(url: tallUrl), song: song, for: tag)
             guard stillWanted(tag) else { return }
@@ -257,14 +233,6 @@ final class CurrentTrackCanvas {
             }
         } else if uncroppedPortraitCandidate {
             let (tall, note) = await croppedTallClip(canvas, song: song, for: tag)
-            guard stillWanted(tag) else { return }
-            tallNote = note
-            if let tall {
-                publish([main, tall].compactMap { $0 })
-                published = true
-            }
-        } else if let companionSpotify = canvas.companionArtwork, companionSpotify.source == .spotify {
-            let (tall, note) = await croppedTallClip(companionSpotify, song: song, for: tag)
             guard stillWanted(tag) else { return }
             tallNote = note
             if let tall {
@@ -387,8 +355,6 @@ final class CanvasDownloads {
     private struct Policy: Equatable {
         let enabled: Bool
         let allowed: Bool
-        let spotifyFirst: Bool
-        let spotifyDisabled: Bool
 
         @MainActor init(_ app: AppModel) {
             let settings = app.settings
@@ -396,8 +362,6 @@ final class CanvasDownloads {
             enabled = settings.downloadCanvas && settings.animatedCanvas
             allowed = enabled && network.isOnline && settings.downloadsAllowed(on: network)
                 && settings.animatedCanvasAllowed(on: network)
-            spotifyFirst = settings.prioritizeSpotifyCanvas
-            spotifyDisabled = settings.disableSpotifyCanvas
         }
     }
 
@@ -456,16 +420,9 @@ final class CanvasDownloads {
     }
 
     private static func localArtwork(_ app: AppModel, id: String) -> CanvasArtwork? {
-        guard app.settings.animatedCanvas, let files = app.downloadLibrary.canvasFiles(for: id) else { return nil }
-        let cover = files.cover.map { CanvasArtwork(url: $0.absoluteString, tallUrl: files.tall?.absoluteString) }
-        let spotify = app.settings.disableSpotifyCanvas ? nil : files.spotify.map {
-            CanvasArtwork(url: $0.absoluteString, source: .spotify)
-        }
-        guard var main = app.settings.prioritizeSpotifyCanvas ? spotify ?? cover : cover ?? spotify else { return nil }
-        if let other = main.source == .spotify ? cover : spotify {
-            main.companion = .init(url: other.url, tallUrl: other.tallUrl, source: other.source)
-        }
-        return main
+        guard app.settings.animatedCanvas, let files = app.downloadLibrary.canvasFiles(for: id),
+              let cover = files.cover else { return nil }
+        return CanvasArtwork(url: cover.absoluteString, tallUrl: files.tall?.absoluteString)
     }
 
     private func enqueue(_ song: Song) {
@@ -513,15 +470,13 @@ final class CanvasDownloads {
 
     private func save(_ song: Song, path: String, policy: Policy, app: AppModel) async {
         do {
-            guard let artwork = await app.canvas.canvasFor(song, spotifyFirst: policy.spotifyFirst) else { return }
+            guard let artwork = await app.canvas.canvasFor(song) else { return }
             let square = artwork.squareCoverArtwork
-            let vertical = artwork.lyricsBackdropCanvas
             let cover = await fetch(square)
-            let spotify = await fetch(vertical.source == .spotify && !policy.spotifyDisabled ? vertical : nil)
             let tall = await fetch(cover == nil ? nil : square?.tallUrl.map { CanvasArtwork(url: $0) })
             try Task.checkCancellation()
             guard Policy(app) == policy else { return }
-            app.downloadLibrary.saveCanvas(for: song.videoId, audioPath: path, cover: cover, tall: tall, spotify: spotify)
+            app.downloadLibrary.saveCanvas(for: song.videoId, audioPath: path, cover: cover, tall: tall)
         } catch is CancellationError {
             return
         } catch {

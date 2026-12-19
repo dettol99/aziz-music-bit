@@ -64,7 +64,7 @@ struct ReplayPage: View {
 
     private var dark: Bool { colorScheme == .dark }
     private var ink: Color { dark ? .white : .black }
-    private var holder: String { app.accounts.account?.name ?? "" }
+    private var holder: String { "" }
     private var periodLabel: String { ReplayText.label(model.period) }
 
     var body: some View {

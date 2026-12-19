@@ -19,8 +19,8 @@ import XCTest
 final class AnimatedCoverArtTests: XCTestCase {
     private struct FakeLookup: PlayerCanvasLookup {
         let clip: CanvasArtwork?
-        func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { nil }
-        func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { clip }
+        func cachedCanvas(for song: Song) async -> CanvasArtwork? { nil }
+        func lookUpCanvas(for song: Song) async -> CanvasArtwork? { clip }
     }
 
     func testTheClipIsOffWhenSwitchedOffAndWiFiOnlyKeepsItOffCellular() {
@@ -38,17 +38,17 @@ final class AnimatedCoverArtTests: XCTestCase {
         let model = PlayerCanvasModel(albumSettle: 0)
         let wifi = CanvasPolicy.isAllowed(animatedCanvas: true, canvasOverCellular: false, network: NetworkStatus(interface: .wifi))
 
-        await model.load(for: song, allowed: wifi, spotifyFirst: false, lookup: FakeLookup(clip: clip))
+        await model.load(for: song, allowed: wifi, lookup: FakeLookup(clip: clip))
         XCTAssertEqual(model.canvas, clip)
 
         // Switched off (or on cellular with Wi-Fi only): the still cover.
-        await model.load(for: song, allowed: false, spotifyFirst: false, lookup: FakeLookup(clip: clip))
+        await model.load(for: song, allowed: false, lookup: FakeLookup(clip: clip))
         XCTAssertNil(model.canvas)
 
         // A file on the device never gets one.
         var local = song
         local.localUri = "file:///music/a.m4a"
-        await model.load(for: local, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: clip))
+        await model.load(for: local, allowed: true, lookup: FakeLookup(clip: clip))
         XCTAssertNil(model.canvas)
     }
 
@@ -56,8 +56,8 @@ final class AnimatedCoverArtTests: XCTestCase {
         let song = Song(videoId: "canvas-b", title: "Song", artist: "Artist", albumName: "Album")
         let clip = CanvasArtwork(url: "https://clips.test/b.mp4", title: "Song", artist: "Artist")
         let model = PlayerCanvasModel(albumSettle: 0)
-        await model.load(for: song, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: clip))
-        await model.load(for: song, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: nil))
+        await model.load(for: song, allowed: true, lookup: FakeLookup(clip: clip))
+        await model.load(for: song, allowed: true, lookup: FakeLookup(clip: nil))
         XCTAssertEqual(model.canvas, clip)
     }
 
@@ -66,12 +66,12 @@ final class AnimatedCoverArtTests: XCTestCase {
         let clip: CanvasArtwork
         let entered: AsyncStream<Void>.Continuation
         let released: AsyncStream<Void>
-        func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
+        func cachedCanvas(for song: Song) async -> CanvasArtwork? {
             entered.yield()
             for await _ in released {}
             return clip
         }
-        func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { nil }
+        func lookUpCanvas(for song: Song) async -> CanvasArtwork? { nil }
     }
 
     func testASkipDuringTheLookupDoesNotPaintTheLastSongsClip() async {
@@ -82,13 +82,13 @@ final class AnimatedCoverArtTests: XCTestCase {
         let (released, release) = AsyncStream<Void>.makeStream()
         let model = PlayerCanvasModel(albumSettle: 0)
         let stalled = Task {
-            await model.load(for: last, allowed: true, spotifyFirst: false,
+            await model.load(for: last, allowed: true,
                              lookup: StalledLookup(clip: lastClip, entered: enter, released: released))
         }
         var waiting = entered.makeAsyncIterator()
         _ = await waiting.next()
 
-        await model.load(for: next, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: nil))
+        await model.load(for: next, allowed: true, lookup: FakeLookup(clip: nil))
         stalled.cancel()
         await stalled.value
         release.finish()

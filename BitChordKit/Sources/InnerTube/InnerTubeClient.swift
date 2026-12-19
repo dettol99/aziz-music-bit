@@ -163,31 +163,6 @@ public actor InnerTubeClient {
         DebugLog.d(Self.log, "adopted page scope: pageId=\(pageId ?? "none") authUser=\(authUser ?? "0")")
     }
 
-    /// Installs a session captured from the login web view in one step: the cookie, the identity the
-    /// page reported, and that identity as the chosen channel. One actor call so no request can slip
-    /// in between the cookie changing and the scope being adopted and start a shell fetch that would
-    /// overwrite the listener's choice.
-    public func adoptWebSession(_ captured: CapturedSession) {
-        setCookie(captured.cookie)
-        adoptSessionScope(
-            pageId: captured.pageId,
-            dataSyncId: captured.dataSyncId,
-            authUser: captured.authUser,
-            visitorData: captured.visitorData,
-            clientVersion: captured.clientVersion,
-            loggedIn: captured.loggedIn
-        )
-        selectChannel(pageId: captured.pageId, dataSyncId: captured.dataSyncId, authUser: captured.authUser)
-    }
-
-    /// Installs a stored account profile: its cookie, then its channel. In that order, never the
-    /// other: setting the cookie clears any chosen channel, so restoring the choice first would
-    /// restore it into the value about to be wiped.
-    public func activate(cookie: String?, profile: YouTubeProfile?) {
-        setCookie(cookie)
-        selectChannel(pageId: profile?.pageId, dataSyncId: profile?.dataSyncId, authUser: profile?.authUser)
-    }
-
     /// The brand channel to send, chosen one first.
     func pageId(for session: InnerTubeSessionScope?) -> String? {
         guard let channelOverride else { return session?.pageId }
@@ -297,6 +272,13 @@ public actor InnerTubeClient {
 
     /// What a music.youtube.com shell says about the session it was served to. Nil when it doesn't
     /// say it is signed in and names no client version either.
+    static func normalizeDataSyncId(_ raw: String?) -> String? {
+        guard let value = raw.nonBlank else { return nil }
+        guard value.contains("||") else { return value }
+        return value.substring(after: "||", missing: "").nonBlankString
+            ?? value.substring(before: "||").nonBlankString
+    }
+
     static func sessionScope(fromShell html: String) -> (scope: InnerTubeSessionScope, visitorData: String?, signedIn: Bool)? {
         // The one value that must not be guessed. A shell that says it is signed out either has a
         // dead cookie or was served to nobody in particular; its DATASYNC_ID belongs to no account.
@@ -309,7 +291,7 @@ public actor InnerTubeClient {
             }
         }
         let pageId = ShellConfig.pageId.firstGroup(in: html).nonBlank
-        let dataSyncId = pageId ?? YouTubeWebLogin.normalizeDataSyncId(ShellConfig.dataSyncId.firstGroup(in: html))
+        let dataSyncId = pageId ?? Self.normalizeDataSyncId(ShellConfig.dataSyncId.firstGroup(in: html))
         let authUser = ShellConfig.sessionIndex.firstGroup(in: html).nonBlank
         let visitor = ShellConfig.visitorData.firstGroup(in: html).nonBlank
         return (InnerTubeSessionScope(dataSyncId: dataSyncId, pageId: pageId, authUser: authUser ?? "0", clientVersion: clientVersion), visitor, true)

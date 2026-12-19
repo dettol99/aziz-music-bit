@@ -33,7 +33,6 @@ struct AppShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(OnboardingScreen.doneKey) private var onboardingDone = false
     @State private var onboardingPresented = false
-    @State private var pendingSignIn = false
 
 
 
@@ -61,31 +60,21 @@ struct AppShell: View {
             }
             .task { model.start() }
             .task {
-                // First run only: users upgrading with an active account or queue skip onboarding.
+                // First run only: users upgrading with a queue skip onboarding.
                 guard !onboardingDone else { return }
                 do {
                     try await Task.sleep(for: .milliseconds(700))
                 } catch {
                     return
                 }
-                if model.accounts.isSignedIn || model.player.currentSong != nil || model.player.hasNext {
+                if model.player.currentSong != nil || model.player.hasNext {
                     onboardingDone = true
                 } else {
                     onboardingPresented = true
                 }
             }
-            .fullScreenCover(
-                isPresented: $onboardingPresented,
-                onDismiss: {
-                    if pendingSignIn {
-                        pendingSignIn = false
-                        model.router.present(.googleSignIn)
-                    }
-                }
-            ) {
-                OnboardingScreen {
-                    pendingSignIn = true
-                }
+            .fullScreenCover(isPresented: $onboardingPresented) {
+                OnboardingScreen()
                 .environment(model)
                 .environment(model.router)
                 .environment(model.settings)

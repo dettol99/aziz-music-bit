@@ -61,7 +61,6 @@ final class SettingsBackupTests: XCTestCase {
         s.lyricsOffsetMs = 100
         s.playbackSpeed = 1.25
         s.audioCacheLimitBytes = 1_024 * 1_024 * 1_024
-        s.discordStatus = "dnd"
         s.hideVolumeBar = true
         let exported = s.exportPrefs()
         for key in AppSettings.Key.allCases where !key.isDeviceLocal {
@@ -75,10 +74,7 @@ final class SettingsBackupTests: XCTestCase {
         let s = makeSettings(makeEphemeralDefaults())
         s.lastfmSessionKey = "session"
         s.listenBrainzToken = "token"
-        s.spotifySpdcToken = "spdc"
         s.setPaxSenixApiKey("pax")
-        s.discordToken = "discord"
-        s.configureSMB(host: "h", share: "s", basePath: "", username: "u", password: "pw")
         _ = s.consumeVersionUpdate(currentVersionCode: 5)
         s.keepDiagnosticLog = false
         let exported = s.exportPrefs()
@@ -87,9 +83,8 @@ final class SettingsBackupTests: XCTestCase {
         }
         XCTAssertNil(exported["last_version_code"])
         XCTAssertNil(exported["keep_diagnostic_log"], "the log file belongs to this device")
-        XCTAssertEqual(exported["smb_host"], .string("h"))
         let values = exported.values.compactMap(\.stringValue)
-        XCTAssertFalse(values.contains("session") || values.contains("pw") || values.contains("discord"))
+        XCTAssertFalse(values.contains("session") || values.contains("token") || values.contains("pax"))
     }
 
     func testImportReplacesRatherThanMerges() {

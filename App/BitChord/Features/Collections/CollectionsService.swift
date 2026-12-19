@@ -51,10 +51,6 @@ protocol CollectionsService: AnyObject {
     func artistPage(_ browseId: String) async throws -> ArtistPage
     /// All pages, including an empty destination playlist. An incomplete read must throw.
     func allSongs(_ browseId: String) async throws -> [Song]
-    func spotifyPlaylists() async throws -> [SpotifyPlaylist]
-    func spotifyCover(playlistId: String) async -> String?
-    func spotifyTracks(playlistId: String, onPage: @Sendable ([SpotifyTrack]) async -> Void) async throws
-    func matchSpotifyTrack(_ track: SpotifyTrack) async -> Song?
     func fetchImportedSpotifyPlaylist(playlistId: String) async throws -> SpotifyImportPlaylist
     func resolveImportedSpotifyTracks(
         _ tracks: [SpotifyImportTrack],
@@ -93,7 +89,7 @@ protocol CollectionsService: AnyObject {
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?)
     /// The looping clip a label publishes for a release, for an album page's header; nil — the usual
     /// answer — leaves the still sleeve (DetailScreen.kt's `CanvasRepository.canvasForAlbum`).
-    func albumCanvas(_ album: String, artist: String, spotifyFirst: Bool) async -> CanvasArtwork?
+    func albumCanvas(_ album: String, artist: String) async -> CanvasArtwork?
 
     // Downloads (the song menu's Download row, the release menu's "Download all").
     func downloadState(_ videoId: String) -> DownloadState?
@@ -121,12 +117,6 @@ extension CollectionsService {
     var historyEditor: (any HistoryEditing)? { nil }
     var playlistEditor: (any PlaylistEditing)? { nil }
 
-    func spotifyPlaylists() async throws -> [SpotifyPlaylist] { throw SpotifyLibraryError.notConnected }
-    func spotifyCover(playlistId: String) async -> String? { nil }
-    func spotifyTracks(playlistId: String, onPage: @Sendable ([SpotifyTrack]) async -> Void) async throws {
-        throw SpotifyLibraryError.notConnected
-    }
-    func matchSpotifyTrack(_ track: SpotifyTrack) async -> Song? { nil }
     func fetchImportedSpotifyPlaylist(playlistId: String) async throws -> SpotifyImportPlaylist {
         throw SpotifyImportError.invalidLink
     }
@@ -147,47 +137,35 @@ extension CollectionsService {
     func deleteLocalPlaylist(_ browseId: String) throws { throw CocoaError(.featureUnsupported) }
 }
 
-/// The app's service: the shared repository, the account manager and the download library.
+/// The app's service: the shared repository and the download library. Always signed out.
 @MainActor
 final class LiveCollectionsService: CollectionsService {
     private let repository: YTMusicRepository
-    private let accounts: YouTubeAccountManager
     private let downloadLibrary: () -> DownloadLibrary
     private let replayStats: () -> ReplayListeningStats
     private let downloads: () -> DownloadManager
     private let canvas: () -> CanvasRepository
-    private let spotifyLibrary: () -> any SpotifyLibraryReading
     private let localPlaylistStore: () -> LocalPlaylistStore
 
     init(
         repository: YTMusicRepository,
-        accounts: YouTubeAccountManager,
         downloadLibrary: @escaping () -> DownloadLibrary,
         downloads: @escaping () -> DownloadManager,
         replayStats: @escaping () -> ReplayListeningStats,
         canvas: @escaping () -> CanvasRepository,
-        spotifyLibrary: @escaping () -> any SpotifyLibraryReading,
         localPlaylistStore: @escaping () -> LocalPlaylistStore
     ) {
         self.canvas = canvas
         self.repository = repository
-        self.accounts = accounts
         self.downloadLibrary = downloadLibrary
         self.downloads = downloads
         self.replayStats = replayStats
-        self.spotifyLibrary = spotifyLibrary
         self.localPlaylistStore = localPlaylistStore
     }
 
-    var isSignedIn: Bool { accounts.isSignedIn }
-    var accountName: String { accounts.account?.name ?? "" }
-
-    var listenerKey: String? {
-        guard accounts.isSignedIn else { return nil }
-        return [accounts.activeAccountId, accounts.activeProfileId, accounts.selectedChannelKey]
-            .map { $0 ?? "" }
-            .joined(separator: "|")
-    }
+    var isSignedIn: Bool { false }
+    var accountName: String { "" }
+    var listenerKey: String? { nil }
 
     func library() async throws -> LibraryPage { try await repository.library() }
     func syncLikedMusic(from token: String) async { await repository.syncLikedMusic(from: token) }
@@ -211,14 +189,6 @@ final class LiveCollectionsService: CollectionsService {
             if !(error is CancellationError) { DebugLog.w("Collections", "Could not load complete listing", error: error) }
             throw error
         }
-    }
-    func spotifyPlaylists() async throws -> [SpotifyPlaylist] { try await spotifyLibrary().playlists() }
-    func spotifyCover(playlistId: String) async -> String? { await spotifyLibrary().cover(playlistId: playlistId) }
-    func spotifyTracks(playlistId: String, onPage: @Sendable ([SpotifyTrack]) async -> Void) async throws {
-        _ = try await spotifyLibrary().tracks(playlistId: playlistId, onPage: onPage)
-    }
-    func matchSpotifyTrack(_ track: SpotifyTrack) async -> Song? {
-        await SpotifyTrackMatcher.match(track, using: repository)
     }
     func fetchImportedSpotifyPlaylist(playlistId: String) async throws -> SpotifyImportPlaylist {
         try await SpotifyImporter.fetchPlaylistTracks(playlistId: playlistId, session: BitChordHTTP.session)
@@ -338,8 +308,8 @@ final class LiveCollectionsService: CollectionsService {
 
     var downloadedPlaylists: [SavedCollection] { downloadLibrary().savedPlaylists() }
 
-    func albumCanvas(_ album: String, artist: String, spotifyFirst: Bool) async -> CanvasArtwork? {
-        await canvas().canvasForAlbum(album, artist: artist, spotifyFirst: spotifyFirst)
+    func albumCanvas(_ album: String, artist: String) async -> CanvasArtwork? {
+        await canvas().canvasForAlbum(album, artist: artist)
     }
 
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {

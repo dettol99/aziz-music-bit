@@ -137,7 +137,7 @@ enum NowPlayingInfoBuilder {
 
     /// The identifier the system hands back to this app (documented as opaque). YouTube ids (video
     /// ids, playlist slot ids, queue entry UUIDs, and the `row|video#rendition` form the engine uses:
-    /// only letters, digits, `-`, `_`, `|` and `#`) are published as they are. Anything else (WebDAV,
+    /// only letters, digits, `-`, `_`, `|` and `#`) are published as they are. Anything else (
     /// SMB, Files and media-library ids embed a URL, a server or a share name) becomes a short stable
     /// hash, since a system-visible identifier should not carry those.
     static func opaqueIdentifier(_ id: String) -> String {

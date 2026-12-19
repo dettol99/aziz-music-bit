@@ -3,7 +3,6 @@
 import BitChordCore
 import Combine
 import Downloads
-import NetworkLibrary
 import PlaybackQueue
 import Sources
 import SwiftUI
@@ -540,8 +539,7 @@ private struct CachedSongsPage: View {
 
     private func sourceName(for row: OfflineBackup.CachedSong) -> String {
         let key = row.source.key
-        if SmbConfig.isSmbId(key.trackID) { return L10n.smb }
-        if WebDavConfig.isWebDavId(key.trackID) { return L10n.webdav }
+        _ = key
         if let source = SourceRegistry.parseTrackKey(row.song.videoId) {
             if let config = model.sourceRegistry.config(source.configId) { return config.displayName }
             return row.source.origin?.sourceKind?.label ?? L10n.unknownSource

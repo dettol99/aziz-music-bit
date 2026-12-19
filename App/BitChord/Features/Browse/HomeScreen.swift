@@ -60,10 +60,6 @@ struct HomeScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 homeHeader.id("home.top")
-                if !model.accounts.isSignedIn {
-                    SignInBanner { model.router.present(.googleSignIn) }
-                        .padding(.bottom, 8)
-                }
                 if !settings.hideHomeChips, !homeFeed.chips.isEmpty {
                     HomeChipRow(chips: homeFeed.chips, selected: categoryFeed?.category, onSelect: selectCategory)
                 }
@@ -120,9 +116,8 @@ struct HomeScreen: View {
                 nextMoods.swapAt(0, 1)
             }
             homeMoods = nextMoods
-            let listener = model.accounts.listenerKey
-            await homeFeed.refresh(model.repository, listener: listener, signedIn: model.accounts.isSignedIn)
-            if listener == model.accounts.listenerKey { refreshTopPicks(force: true) }
+            await homeFeed.refresh(model.repository, listener: nil, signedIn: false)
+            refreshTopPicks(force: true)
         }
         .background {
             // Octave-style vibrant home: a rich colour wash, never plain black or white.
@@ -157,9 +152,8 @@ struct HomeScreen: View {
             }
             #endif
         }
-        .task(id: model.accounts.listenerKey) {
-            // A different listener (sign-in, profile switch, sign-out) gets their own feed.
-            if !homeFeed.isLoaded(for: model.accounts.listenerKey) {
+        .task {
+            if !homeFeed.isLoaded(for: nil) {
                 selectCategory(nil)
                 reload()
             }
@@ -222,7 +216,7 @@ struct HomeScreen: View {
                 TopPicksShelf(
                     picks: picks,
                     width: contentWidth,
-                    listenerName: model.accounts.activeProfile?.name,
+                    listenerName: nil,
                     pausedForScroll: isScrolling,
                     onTap: openTopPick,
                     onMenu: openTopPickMenu
@@ -271,8 +265,8 @@ struct HomeScreen: View {
         topPicks.loadIfNeeded(
             catalog: model.repository,
             homeShelves: homeFeed.state.value ?? [],
-            listener: model.accounts.listenerKey,
-            signedIn: model.accounts.isSignedIn,
+            listener: nil,
+            signedIn: false,
             stats: model.replayStats,
             force: force
         )
@@ -382,8 +376,8 @@ struct HomeScreen: View {
             return
         }
         let catalog = model.repository
-        let listener = model.accounts.listenerKey
-        let signedIn = model.accounts.isSignedIn
+        let listener: String? = nil
+        let signedIn = false
         onScreen.removeAll()
         // Unstructured, like Android's viewModelScope: leaving the tab mid-load must not cancel
         // the requests and strand the page on its skeleton.
@@ -426,7 +420,7 @@ struct HomeScreen: View {
             return
         }
         let catalog = model.repository
-        let signedIn = model.accounts.isSignedIn
+        let signedIn = false
         Task {
             let songs = await TopPicksModel.stationQueue(for: pick, catalog: catalog, signedIn: signedIn)
             guard !Task.isCancelled else { return }
@@ -478,47 +472,6 @@ private struct ScrollPauseTrackingModifier: ViewModifier {
 extension HomeShelf {
     /// A shelf's identity in a feed: titles are unique there (the feed de-duplicates by title).
     var feedKey: String { title.lowercased() }
-}
-
-/// Common.kt's `SignInBanner`: a rounded panel inviting the guest to sign in.
-struct SignInBanner: View {
-    let onSignIn: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        // Side by side as on Android; at the accessibility text sizes the button drops under the
-        // text, or the pair runs off the screen's edge.
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.signInYoutubeMusic)
-                    .font(BrowseFont.title)
-                    .foregroundStyle(.primary)
-                Text(L10n.personalizedRecommendations)
-                    .font(BrowseFont.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button(L10n.signIn, action: onSignIn)
-                .font(BrowseFont.label)
-                .buttonStyle(MonochromeCapsuleButtonStyle(horizontalPadding: 16, verticalPadding: 8))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture(perform: onSignIn)
-        .padding(.horizontal, BrowseMetrics.gutter)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onSignIn() }
-        .accessibilityIdentifier("home.signInBanner")
-    }
 }
 
 /// Common.kt's `MessageState`: a centred line of text and, optionally, one action under it.

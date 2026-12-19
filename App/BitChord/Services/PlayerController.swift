@@ -71,7 +71,7 @@ struct QueueUndoState: Identifiable {
     }
 }
 
-/// Told about playback as it happens: scrobbling, Discord, Replay, YouTube history, the widget.
+/// Told about playback as it happens: scrobbling, Replay, YouTube history, the widget.
 @MainActor
 protocol PlaybackEventObserver: AnyObject {
     /// `song` became the current track. `previous` finished (`listened`) or was skipped.
@@ -1110,7 +1110,7 @@ final class PlayerController {
         // either re-plans it.
         return ["playing:\(engine.playWhenReady)", "unmetered:\(sources.isUnmetered())",
                 "direct:\(settings.directSourceStream)", "ytCodec:\(settings.youtubeAudioCodec)",
-                "ytPremium:\(settings.youtubePremiumAudio)", Self.itemID(for: current)]
+                Self.itemID(for: current)]
             + state.upcoming.prefix(AudioStreamCache.queueDepth).map(Self.itemID(for:))
     }
 

@@ -20,23 +20,7 @@
 				<string>bitchord</string>
 			</array>
 		</dict>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>Spotify OAuth</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>$(SPOTIFY_CALLBACK_SCHEME)</string>
-			</array>
-		</dict>
 	</array>
-	<key>SPOTIFY_ACCOUNTS_HOST</key>
-	<string>$(SPOTIFY_ACCOUNTS_HOST)</string>
-	<key>SPOTIFY_API_HOST</key>
-	<string>$(SPOTIFY_API_HOST)</string>
-	<key>SPOTIFY_CALLBACK_SCHEME</key>
-	<string>$(SPOTIFY_CALLBACK_SCHEME)</string>
-	<key>SPOTIFY_CLIENT_ID</key>
-	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>INIntentsSupported</key>
 	<array>
 		<string>INPlayMediaIntent</string>
@@ -51,8 +35,6 @@
 	<string>$(LASTFM_API_SECRET)</string>
 	<key>BETTER_LYRICS_HOST</key>
 	<string>$(BETTER_LYRICS_HOST)</string>
-	<key>GOOGLE_DRIVE_CLIENT_ID</key>
-	<string>$(GOOGLE_DRIVE_CLIENT_ID)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>altstore</string>

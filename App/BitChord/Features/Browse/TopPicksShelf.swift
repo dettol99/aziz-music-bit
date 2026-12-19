@@ -55,8 +55,7 @@ struct TopPicksShelf: View {
             .scrollClipDisabled()
         }
         .padding(.bottom, BrowseMetrics.shelfBottom)
-        .task(id: CanvasQuery(ids: picks.map(\.id), allowed: canAnimateCanvas,
-                              spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas)) {
+        .task(id: CanvasQuery(ids: picks.map(\.id), allowed: canAnimateCanvas)) {
             await loadReleaseCanvases()
         }
     }
@@ -101,8 +100,6 @@ struct TopPicksShelf: View {
     private struct CanvasQuery: Equatable {
         let ids: [String]
         let allowed: Bool
-        let spotifyFirst: Bool
-        let spotifyDisabled: Bool
     }
 
     private var canAnimateCanvas: Bool {
@@ -118,18 +115,11 @@ struct TopPicksShelf: View {
             canvases.removeAll()
             return
         }
-        if settings.disableSpotifyCanvas {
-            canvases = canvases.filter { $0.value.source != .spotify }
-        }
         for pick in picks.prefix(3) where pick.kind == .latestRelease {
             if Task.isCancelled { return }
             let artist = pick.artistName ?? ""
             guard !pick.title.isEmpty, !artist.isEmpty else { continue }
-            if let found = await model.canvas.canvasForAlbum(
-                pick.title,
-                artist: artist,
-                spotifyFirst: settings.prioritizeSpotifyCanvas
-            ) {
+            if let found = await model.canvas.canvasForAlbum(pick.title, artist: artist) {
                 guard !Task.isCancelled else { return }
                 canvases[pick.id] = found
             }
@@ -370,7 +360,7 @@ struct MoodGridScreen: View {
         let title = BrowseStrings.moodTitle(mood)
         let pick = TopPicksModel.moodStation(for: mood)
         let catalog = model.repository
-        let signedIn = model.accounts.isSignedIn
+        let signedIn = false
         Task {
             let songs = await TopPicksModel.stationQueue(for: pick, catalog: catalog, signedIn: signedIn)
             guard !Task.isCancelled else { return }

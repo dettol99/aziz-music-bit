@@ -21,9 +21,8 @@ private let appSettingsLog = Logger(subsystem: "com.music.bitchord", category: "
 /// Values are normalised on assignment (clamped ranges, dependent switches), so read the property
 /// back rather than assuming what you wrote stuck.
 ///
-/// Credentials (scrobbler keys and tokens, the Discord token, WebDAV/SMB passwords, the PaxSenix
-/// key, Spotify's sp_dc) are exposed here like any other setting but stored in the Keychain, which
-/// keeps them out of ``exportPrefs()``.
+/// Credentials (scrobbler keys and tokens, the PaxSenix key) are exposed here like any other
+/// setting but stored in the Keychain, which keeps them out of ``exportPrefs()``.
 ///
 /// Main-actor isolated: other actors read with `await settings.x`.
 @MainActor
@@ -98,14 +97,7 @@ public final class AppSettings {
         didSet { write(.downloadQuality, downloadQuality.rawValue) }
     }
 
-    /// Stream higher-quality authenticated YouTube audio when signed in with Premium.
-    /// Off by default: claiming Premium without an entitlement falls back past the faster
-    /// anonymous clients.
-    public var youtubePremiumAudio: Bool = false {
-        didSet { write(.youtubePremiumAudio, youtubePremiumAudio) }
-    }
-
-    /// Preferred codec for YouTube playback and new downloads.
+ for YouTube playback and new downloads.
     public var youtubeAudioCodec: YouTubeAudioCodec = .auto {
         didSet { write(.youtubeAudioCodec, youtubeAudioCodec.rawValue) }
     }
@@ -527,21 +519,6 @@ public final class AppSettings {
         didSet { write(.canvasOverCellular, canvasOverCellular) }
     }
 
-    /// Collapse the lower controls after a Spotify canvas settles.
-    public var spotifyCanvasAutoHide: Bool = true {
-        didSet { write(.spotifyCanvasAutoHide, spotifyCanvasAutoHide) }
-    }
-
-    /// Try Spotify before Apple Music and the other animated-art providers.
-    public var prioritizeSpotifyCanvas: Bool = false {
-        didSet { write(.prioritizeSpotifyCanvas, prioritizeSpotifyCanvas) }
-    }
-
-    /// Keep the saved Spotify session and preferences while using other artwork providers.
-    public var disableSpotifyCanvas: Bool = false {
-        didSet { write(.disableSpotifyCanvas, disableSpotifyCanvas) }
-    }
-
     // MARK: Lyrics
 
     /// Time-synced lyrics on the player. Reaches third-party databases for every track, so it stays
@@ -722,47 +699,6 @@ public final class AppSettings {
         didSet { write(.syncedPlaylistIds, syncedPlaylistIds.joined(separator: ",")) }
     }
 
-    // MARK: WebDAV and SMB
-
-    /// WebDAV server root, trimmed and without a trailing slash. Empty means unconfigured.
-    /// Change with ``configureWebDAV(url:username:password:)``.
-    public private(set) var webdavUrl: String = "" {
-        didSet { write(.webdavUrl, webdavUrl) }
-    }
-
-    public private(set) var webdavUsername: String = "" {
-        didSet { write(.webdavUsername, webdavUsername) }
-    }
-
-    /// Keychain-backed.
-    public private(set) var webdavPassword: String = "" {
-        didSet { writeCredential(.webdavPassword, webdavPassword) }
-    }
-
-    /// SMB host. Empty host or share means unconfigured. Change with ``configureSMB(host:share:basePath:username:password:)``.
-    public private(set) var smbHost: String = "" {
-        didSet { write(.smbHost, smbHost) }
-    }
-
-    /// Share name, without surrounding slashes.
-    public private(set) var smbShare: String = "" {
-        didSet { write(.smbShare, smbShare) }
-    }
-
-    /// Folder inside the share, without surrounding slashes.
-    public private(set) var smbBasePath: String = "" {
-        didSet { write(.smbBasePath, smbBasePath) }
-    }
-
-    public private(set) var smbUsername: String = "" {
-        didSet { write(.smbUsername, smbUsername) }
-    }
-
-    /// Keychain-backed.
-    public private(set) var smbPassword: String = "" {
-        didSet { writeCredential(.smbPassword, smbPassword) }
-    }
-
     // MARK: Scrobbling
 
     public var lastfmEnabled: Bool = false {
@@ -842,85 +778,6 @@ public final class AppSettings {
         didSet { write(.listenBrainzPrimaryArtistOnly, listenBrainzPrimaryArtistOnly) }
     }
 
-    /// Spotify `sp_dc` cookie for the Spotify canvas provider. Keychain-backed.
-    public var spotifySpdcToken: String = "" {
-        didSet { writeCredential(.spotifySpdcToken, spotifySpdcToken) }
-    }
-
-    // MARK: Discord Rich Presence
-
-    /// The connected Discord account's token; empty means not connected. Keychain-backed: unlike a
-    /// scrobbler key, this one *is* the account.
-    public var discordToken: String = "" {
-        didSet { writeCredential(.discordToken, discordToken) }
-    }
-
-    /// Cached at login so settings can show the account offline. Set with ``setDiscordAccount(username:name:avatar:)``.
-    public private(set) var discordUsername: String = "" {
-        didSet { write(.discordUsername, discordUsername) }
-    }
-
-    public private(set) var discordName: String = "" {
-        didSet { write(.discordName, discordName) }
-    }
-
-    public private(set) var discordAvatar: String = "" {
-        didSet { write(.discordAvatar, discordAvatar) }
-    }
-
-    public var discordRpcEnabled: Bool = true {
-        didSet { write(.discordRpcEnabled, discordRpcEnabled) }
-    }
-
-    /// Put the track title on the bold profile line, in place of the artist.
-    public var discordUseDetails: Bool = false {
-        didSet { write(.discordUseDetails, discordUseDetails) }
-    }
-
-    /// Show measured Hi-Res, Lossless or Dolby specs on the presence card.
-    public var discordShowAudioQuality: Bool = true {
-        didSet { write(.discordShowAudioQuality, discordShowAudioQuality) }
-    }
-
-    /// Reveals the presence-shape controls: status, activity type and name, buttons.
-    public var discordAdvancedMode: Bool = false {
-        didSet { write(.discordAdvancedMode, discordAdvancedMode) }
-    }
-
-    public var discordStatus: String = "online" {
-        didSet { write(.discordStatus, discordStatus) }
-    }
-
-    public var discordActivityType: String = "listening" {
-        didSet { write(.discordActivityType, discordActivityType) }
-    }
-
-    /// Overrides the "Listening to ___" line; empty means the app's own name.
-    public var discordActivityName: String = "" {
-        didSet { write(.discordActivityName, discordActivityName) }
-    }
-
-    public var discordButton1Text: String = "" {
-        didSet { write(.discordButton1Text, discordButton1Text) }
-    }
-
-    public var discordButton1Visible: Bool = true {
-        didSet { write(.discordButton1Visible, discordButton1Visible) }
-    }
-
-    public var discordButton2Text: String = "" {
-        didSet { write(.discordButton2Text, discordButton2Text) }
-    }
-
-    public var discordButton2Visible: Bool = true {
-        didSet { write(.discordButton2Visible, discordButton2Visible) }
-    }
-
-    /// The notice about what connecting an account does has been read.
-    public var discordInfoDismissed: Bool = false {
-        didSet { write(.discordInfoDismissed, discordInfoDismissed) }
-    }
-
     // MARK: Init
 
     /// - Parameters:
@@ -939,7 +796,31 @@ public final class AppSettings {
         self.credentials = credentials
         self.bundledLastfmAPIKey = bundledLastfmAPIKey
         self.bundledLastfmSecret = bundledLastfmSecret
+        Self.wipeOrphanedAccountSecrets(defaults: defaults, credentials: credentials)
         readAll()
+    }
+
+    /// One-time wipe of secrets/settings left by the removed Google/Drive/Discord/Spotify
+    /// sign-ins and SMB/WebDAV libraries, so an upgrade does not keep orphaned credentials.
+    private static func wipeOrphanedAccountSecrets(defaults: UserDefaults, credentials: CredentialStoring) {
+        let flag = "orphaned_account_secrets_wiped_v1"
+        guard !defaults.bool(forKey: flag) else { return }
+        let markers = ["google", "spotify", "discord", "smb", "webdav", "drive_"]
+        for key in defaults.dictionaryRepresentation().keys {
+            let lower = key.lowercased()
+            if markers.contains(where: { lower.contains($0) }) || lower == "youtube_premium_audio"
+                || lower.hasPrefix("active_youtube_") {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        for key in ["spotify_spdc_token", "discord_token", "webdav_password", "smb_password",
+                    "google_account_sessions_v2", "active_google_account_id_v2",
+                    "active_youtube_profile_id_v2", "spotify.oauth.session",
+                    "drive_access_token", "drive_refresh_token", "drive_expires_at",
+                    "drive_granted_scope"] {
+            try? credentials.removeValue(forKey: key)
+        }
+        defaults.set(true, forKey: flag)
     }
 
     /// Re-reads every setting from storage. Call after something wrote underneath this instance
@@ -984,8 +865,6 @@ public final class AppSettings {
         return lyricsSourceOrder.filter(lyricsSources.contains)
     }
 
-    public var isWebDAVConfigured: Bool { !webdavUrl.isEmpty }
-    public var isSMBConfigured: Bool { !smbHost.isEmpty && !smbShare.isEmpty }
     public var isLocalMusicFolderLinked: Bool { localMusicFolderBookmark != nil && !localMusicFolderName.isEmpty }
 
     /// Stores or clears the security-scoped bookmark and display name for the linked Local Music folder.
@@ -1089,46 +968,7 @@ public final class AppSettings {
         }
     }
 
-    /// Saves the WebDAV connection. The URL is trimmed with trailing slashes removed, the username
-    /// trimmed; the password goes to the Keychain as given ("" forgets it).
-    public func configureWebDAV(url: String, username: String, password: String) {
-        webdavUrl = Self.trimTrailingSlashes(url.trimmingCharacters(in: .whitespacesAndNewlines))
-        webdavUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        webdavPassword = password
-    }
-
-    public func clearWebDAV() {
-        configureWebDAV(url: "", username: "", password: "")
-    }
-
-    /// Saves the SMB connection. Host and username are trimmed; share and base path are trimmed of
-    /// whitespace and surrounding slashes; the password goes to the Keychain as given.
-    public func configureSMB(host: String, share: String, basePath: String, username: String, password: String) {
-        smbHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        smbShare = Self.trimSlashes(share.trimmingCharacters(in: .whitespacesAndNewlines))
-        smbBasePath = Self.trimSlashes(basePath.trimmingCharacters(in: .whitespacesAndNewlines))
-        smbUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        smbPassword = password
-    }
-
-    public func clearSMB() {
-        configureSMB(host: "", share: "", basePath: "", username: "", password: "")
-    }
-
-    /// Caches who the Discord token belongs to.
-    public func setDiscordAccount(username: String, name: String, avatar: String?) {
-        discordUsername = username
-        discordName = name
-        discordAvatar = avatar ?? ""
-    }
-
-    /// Forgets the Discord account: token and cached profile.
-    public func clearDiscordAccount() {
-        discordToken = ""
-        setDiscordAccount(username: "", name: "", avatar: nil)
-    }
-
-    /// True the first time this is called with a `currentVersionCode` other than the last recorded
+ this is called with a `currentVersionCode` other than the last recorded
     /// one, which it then records: once per update, on the first launch after it installs. Call
     /// once per launch, before reading caches another build may have written.
     ///
@@ -1177,7 +1017,7 @@ public final class AppSettings {
     }
 
     /// File imports replace the stored settings. Pass `replacing: false` to apply just the
-    /// compatible values supplied by a Drive device snapshot, preserving missing preferences.
+    /// compatible values supplied by a device snapshot, preserving missing preferences.
     /// Credentials and device-local keys survive untouched (the
     /// backup has nothing to say about them). Unknown keys — Android-only settings, or ones from a
     /// newer build — and values that can't be the key's type are skipped. Returns the number of
@@ -1217,7 +1057,6 @@ public final class AppSettings {
         upgradeLengthSlackSeconds = readInt(.upgradeLengthSlackSeconds, default: Self.defaultUpgradeLengthSlackSeconds)
         migrateDownloadQuality()
         downloadQuality = readEnum(.downloadQuality, default: .lossless)
-        youtubePremiumAudio = readBool(.youtubePremiumAudio, default: false)
         youtubeAudioCodec = readEnum(.youtubeAudioCodec, default: .auto)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
         downloadCanvas = readBool(.downloadCanvas, default: true)
@@ -1301,9 +1140,6 @@ public final class AppSettings {
         signatureAPIEnabled = readBool(.signatureAPIEnabled, default: false)
         signatureAPIURL = readString(.signatureAPIURL) ?? ""
         canvasOverCellular = readBool(.canvasOverCellular, default: false)
-        spotifyCanvasAutoHide = readBool(.spotifyCanvasAutoHide, default: true)
-        prioritizeSpotifyCanvas = readBool(.prioritizeSpotifyCanvas, default: false)
-        disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
 
         syncedLyrics = readBool(.syncedLyrics, default: true)
         hideLyricsPreview = readBool(.hideLyricsPreview, default: false)
@@ -1340,14 +1176,6 @@ public final class AppSettings {
             .map { Self.normalizedSyncedPlaylistId(String($0)) }
             .filter { !$0.isEmpty }
 
-        webdavUrl = readString(.webdavUrl) ?? ""
-        webdavUsername = readString(.webdavUsername) ?? ""
-        webdavPassword = readCredential(.webdavPassword)
-        smbHost = readString(.smbHost) ?? ""
-        smbShare = readString(.smbShare) ?? ""
-        smbBasePath = readString(.smbBasePath) ?? ""
-        smbUsername = readString(.smbUsername) ?? ""
-        smbPassword = readCredential(.smbPassword)
 
         lastfmEnabled = readBool(.lastfmEnabled, default: false)
         lastfmUsername = readString(.lastfmUsername) ?? ""
@@ -1364,24 +1192,7 @@ public final class AppSettings {
         listenBrainzEnabled = readBool(.listenBrainzEnabled, default: false)
         listenBrainzToken = readCredential(.listenBrainzToken)
         listenBrainzPrimaryArtistOnly = readBool(.listenBrainzPrimaryArtistOnly, default: false)
-        spotifySpdcToken = readCredential(.spotifySpdcToken)
 
-        discordToken = readCredential(.discordToken)
-        discordUsername = readString(.discordUsername) ?? ""
-        discordName = readString(.discordName) ?? ""
-        discordAvatar = readString(.discordAvatar) ?? ""
-        discordRpcEnabled = readBool(.discordRpcEnabled, default: true)
-        discordUseDetails = readBool(.discordUseDetails, default: false)
-        discordShowAudioQuality = readBool(.discordShowAudioQuality, default: true)
-        discordAdvancedMode = readBool(.discordAdvancedMode, default: false)
-        discordStatus = readString(.discordStatus) ?? "online"
-        discordActivityType = readString(.discordActivityType) ?? "listening"
-        discordActivityName = readString(.discordActivityName) ?? ""
-        discordButton1Text = readString(.discordButton1Text) ?? ""
-        discordButton1Visible = readBool(.discordButton1Visible, default: true)
-        discordButton2Text = readString(.discordButton2Text) ?? ""
-        discordButton2Visible = readBool(.discordButton2Visible, default: true)
-        discordInfoDismissed = readBool(.discordInfoDismissed, default: false)
     }
 
     /// A ceiling saved when there was only one applies to both connections: someone who picked Low

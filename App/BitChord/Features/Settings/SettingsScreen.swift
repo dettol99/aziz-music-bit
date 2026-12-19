@@ -9,15 +9,14 @@ import UniformTypeIdentifiers
 
 // Ports ui/screens/SettingsSheet.kt (SettingsScreen) and the callbacks MainActivity.kt hands it:
 // Account & integrations → account screen, Source → Sources, Equalizer, Replay,
-// Lyrics sources and Translation language (sheets), Spotify Canvas setup and the app language.
+// Lyrics sources and Translation language (sheets) and the app language.
 //
 // Android's page title ("Settings", displayLarge) and search field under it are the navigation
 // bar's large title and its always-visible search field here — the native form of the same
 // layout. Rows are grouped in an inset grouped list, which is what Android drew by hand.
 
 /// Grouped settings Hub & sub-pages (ports `SettingsScreen(section = ...)` in
-/// `SettingsSheet.kt`). Opened from the account avatar or the account selector's "Settings"
-/// (`AppRoute.settings`).
+/// `SettingsSheet.kt`). Opened from the top-bar button (`AppRoute.settings`).
 struct SettingsScreen: View {
     /// Nil for the main Settings Hub; non-nil for a dedicated category sub-page.
     var category: SettingsCategory? = nil
@@ -38,12 +37,10 @@ struct SettingsScreen: View {
     @State private var pickingYouTubeAudioCodec = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
-    @State private var openingSpotifyCanvas = false
     @State private var editingSignatureAPI = false
     @State private var customizingHome = false
     @State private var openingWidgets = false
     @State private var openingUpdater = false
-    @State private var openingDriveBackup = false
     @State private var openingCachedSongs = false
     @State private var cachedSongCount: Int?
     @State private var linkingLocalFolder = false
@@ -134,8 +131,6 @@ struct SettingsScreen: View {
                 query = presetQuery
             } else if category == nil, SettingsDebugLaunch.takeCachedSongs() {
                 openingCachedSongs = true
-            } else if category == nil, SettingsDebugLaunch.takeDriveBackup() {
-                openingDriveBackup = true
             } else if category == nil, SettingsDebugLaunch.takeAbout() {
                 openingAbout = true
             }
@@ -143,10 +138,8 @@ struct SettingsScreen: View {
         }
         .navigationTitle(category?.title ?? L10n.settings)
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(isPresented: $openingSpotifyCanvas) { SpotifyCanvasSetupScreen() }
         .navigationDestination(isPresented: $openingWidgets) { WidgetsScreen() }
         .navigationDestination(isPresented: $openingUpdater) { UpdaterScreen() }
-        .navigationDestination(isPresented: $openingDriveBackup) { DriveBackupScreen() }
         .navigationDestination(isPresented: $openingCachedSongs) { OfflineBackupScreen() }
         .navigationDestination(isPresented: $openingAbout) { AboutScreen() }
         .task {
@@ -290,13 +283,11 @@ struct SettingsScreen: View {
         @Bindable var settings = settings
         switch id {
         case .account:
-            let account = app.accounts.account
             SettingsRow(
                 symbol: "person.fill",
-                avatarURL: app.accounts.isSignedIn ? account?.thumbnailUrl : nil,
+                avatarURL: nil,
                 title: L10n.accountIntegrations,
-                subtitle: account.map(\.email).flatMap { $0.isEmpty ? nil : $0 }
-                    ?? (app.accounts.isSignedIn ? L10n.signedIn : L10n.notSignedIn)
+                subtitle: L10n.notSignedIn
             ) {
                 router.open(.account)
             }
@@ -345,8 +336,7 @@ struct SettingsScreen: View {
         case .keepLikedDownloaded:
             SettingsToggleRow(symbol: "heart.fill",
                               title: "Keep liked songs downloaded",
-                              subtitle: app.accounts.isSignedIn ? "Automatically download songs you like for offline listening" : "Sign in to sync Liked Music offline",
-                              enabled: app.accounts.isSignedIn,
+                              subtitle: "Automatically download songs you like for offline listening",
                               isOn: $settings.keepLikedDownloaded)
         case .autoSyncPlaylists:
             SettingsToggleRow(symbol: "arrow.triangle.2.circlepath",
@@ -354,13 +344,12 @@ struct SettingsScreen: View {
                               subtitle: settings.syncedPlaylistIds.isEmpty
                                   ? "Automatically download new tracks added to selected playlists"
                                   : "\(settings.syncedPlaylistIds.count) playlist\(settings.syncedPlaylistIds.count == 1 ? "" : "s") selected",
-                              enabled: app.accounts.isSignedIn,
                               isOn: $settings.autoSyncPlaylists)
         case .syncedPlaylists:
             SettingsRow(title: "Synced playlists",
                         subtitle: settings.syncedPlaylistIds.isEmpty ? "Choose which playlists stay downloaded automatically" : nil,
                         value: settings.syncedPlaylistIds.isEmpty ? "None" : "\(settings.syncedPlaylistIds.count)",
-                        enabled: app.accounts.isSignedIn) {
+                        enabled: true) {
                 pickingSyncedPlaylists = true
             }
             .padding(.leading, SettingsMetrics.textInset)
@@ -369,7 +358,7 @@ struct SettingsScreen: View {
             SettingsRow(title: "Sync downloads now",
                         subtitle: app.offlineSync.isSyncing ? "Checking liked songs and synced playlists..." : "Check for missing tracks now",
                         value: app.offlineSync.isSyncing ? "Syncing" : nil,
-                        enabled: app.accounts.isSignedIn && !app.offlineSync.isSyncing) {
+                        enabled: !app.offlineSync.isSyncing) {
                 Task { await app.offlineSync.syncNow() }
             }
             .padding(.leading, SettingsMetrics.textInset)
@@ -527,19 +516,6 @@ struct SettingsScreen: View {
                 editingSignatureAPI = true
             }
             .padding(.leading, SettingsMetrics.textInset)
-        case .spotifyCanvas:
-            Button { openingSpotifyCanvas = true } label: {
-                HStack {
-                    Text(L10n.integrateSpotifyCanvas).foregroundStyle(.primary).lineLimit(1)
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    Spacer()
-                    SettingsChevron()
-                }
-                .padding(.leading, SettingsMetrics.textInset)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(SettingsRowButtonStyle())
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 10, trailing: 16))
         case .lyricsCanvasBlur:
             SettingsSliderRow(
                 symbol: "sparkles.tv",
@@ -646,11 +622,6 @@ struct SettingsScreen: View {
                 }
             }
 
-        case .googleDriveBackup:
-            SettingsRow(symbol: "icloud.and.arrow.up", title: "Google Drive Backup",
-                        subtitle: DriveBackupManager.shared.accountEmail ?? "Back up Replay & Downloads to Google Drive") {
-                openingDriveBackup = true
-            }
         case .replay:
             SettingsRow(symbol: "chart.bar.fill", title: L10n.replay, subtitle: L10n.replaySubtitle) {
                 router.open(.replay)
@@ -950,7 +921,6 @@ enum SettingsDebugLaunch {
     @MainActor private static var consumedQuery = false
     @MainActor private static var consumedAbout = false
     @MainActor private static var consumedCachedSongs = false
-    @MainActor private static var consumedDriveBackup = false
 
     static var rawTarget: String? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -973,12 +943,6 @@ enum SettingsDebugLaunch {
     @MainActor static func takeCachedSongs() -> Bool {
         guard !consumedCachedSongs, rawTarget == "cachedSongs" else { return false }
         consumedCachedSongs = true
-        return true
-    }
-
-    @MainActor static func takeDriveBackup() -> Bool {
-        guard !consumedDriveBackup, rawTarget == "driveBackup" || rawTarget == "driveDevices" else { return false }
-        consumedDriveBackup = true
         return true
     }
 

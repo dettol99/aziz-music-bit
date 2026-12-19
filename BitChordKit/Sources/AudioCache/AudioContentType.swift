@@ -28,7 +28,7 @@ public enum AudioContentType {
 
     /// The UTI for `mimeType` (parameters such as `codecs=` are ignored), falling back to
     /// `pathExtension`, or nil when neither says anything useful. `application/octet-stream` (what
-    /// WebDAV servers and SMB listings usually claim) counts as saying nothing.
+    /// some servers claim) counts as saying nothing.
     public static func uti(mimeType: String?, pathExtension: String? = nil) -> String? {
         if let mimeType, let uti = uti(forMIME: mimeType) { return uti }
         if let pathExtension, let uti = uti(forExtension: pathExtension) { return uti }

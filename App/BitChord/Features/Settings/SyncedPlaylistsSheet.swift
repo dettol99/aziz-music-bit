@@ -17,10 +17,7 @@ struct SyncedPlaylistsSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            if !app.accounts.isSignedIn {
-                MessageState(message: L10n.librarySignInDescription)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            Group {
                 if !store.playlists.isEmpty {
                     searchBar
                 }

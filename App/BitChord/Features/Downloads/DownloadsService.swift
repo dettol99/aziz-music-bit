@@ -1,16 +1,14 @@
 import BitChordCore
 import Downloads
 import Foundation
-import NetworkLibrary
 import Observation
 
 // The outside world the Downloads screens stand on — the parts of MainActivity.kt and
 // MainViewModel.kt that fed LocalMusicScreen and DownloadManagerSheet: the device folders' track
 // lists (`openDetail` / `reloadLocalDetail` for `local:downloads` and `local:all`), the download
 // record's releases (`Downloads.collectionsAmong`), delete (`Downloads.delete`), the queue's
-// cancel/retry, the remote libraries' listings (`remoteLibrary` / `RemoteListing.state`) and the
-// WebDAV upload (`uploadToWebDav`). Behind a protocol so tests and the screenshot fixtures can
-// stand in for the disk and the network.
+// cancel/retry. Behind a protocol so tests and the screenshot fixtures can stand in for
+// the disk and the network.
 
 /// Which on-device folder a ``DownloadsScreen`` shows. Android drew both with the same
 /// LocalMusicScreen; only the list, the empty message and whether it is the Downloads folder
@@ -103,22 +101,6 @@ protocol DownloadsService: AnyObject {
     /// "why it isn't moving" label on the manager sheet.
     var isWaitingForWiFi: Bool { get }
 
-    /// Whether a WebDAV server is set up, which is what puts "Upload to WebDAV" on the selection bar.
-    var canUploadToWebDAV: Bool { get }
-    /// Sends `songs` to the WebDAV server, asking `onConflict` about each name already there.
-    func uploadToWebDAV(
-        _ songs: [Song],
-        onConflict: @escaping @Sendable (WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution
-    ) async -> WebDavUploads.Summary
-
-    /// Changes when the library's server settings do, so an open page lists again
-    /// (MainActivity's `LaunchedEffect(webdavUrl)` / `LaunchedEffect(smbHost)`).
-    func networkSettingsKey(_ kind: NetworkLibraryKind) -> String
-    /// Lists an SMB share or WebDAV server as rows; a failure names its cause.
-    func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]>
-    /// A drawable cover for a track on an SMB share or WebDAV server (sidecar picture behind auth,
-    /// or the picture embedded in the file), or nil.
-    func remoteArtwork(for song: Song) async -> URL?
     /// Format/quality metadata for a completed download row.
     func downloadSpecs(for song: Song) -> DownloadedAudioSpecs?
 }
@@ -142,39 +124,13 @@ extension DownloadsService {
     }
 }
 
-/// Listing helpers shared by the live service and its tests.
-enum NetworkListing {
-    /// Maps a listing onto the page state. The repositories answer an unreadable server with no rows
-    /// (they swallow the error), so an empty answer is checked once more against the server: a
-    /// share that refuses the login is not an empty share, and "no audio files" would send the user
-    /// hunting through folder paths for a password problem (RemoteListing.kt's reason to exist).
-    static func state(
-        isConfigured: Bool,
-        emptyMessage: String,
-        songs: () async -> [Song],
-        probe: () async throws -> Void
-    ) async -> LoadState<[Song]> {
-        guard isConfigured else { return .error(emptyMessage) }
-        let listed = await songs()
-        if !listed.isEmpty { return .success(listed) }
-        do {
-            try await probe()
-            return .error(emptyMessage)
-        } catch {
-            return RemoteListing.state(for: Result<[Song], Error>.failure(error), emptyMessage: emptyMessage)
-        }
-    }
-}
-
-/// The running app's downloads, library and remote servers.
+/// The running app's downloads and library.
 @MainActor
 final class LiveDownloadsService: DownloadsService {
     private unowned let model: AppModel
-    private let covers: RemoteCoverLoader
 
     init(model: AppModel) {
         self.model = model
-        covers = RemoteCoverLoader.shared
     }
 
     private var library: DownloadLibrary { model.downloadLibrary }
@@ -307,79 +263,9 @@ final class LiveDownloadsService: DownloadsService {
     func clearDownloadSession() { model.downloads.clearSession() }
     var isWaitingForWiFi: Bool { model.downloads.isWaitingForWiFi }
 
-    var canUploadToWebDAV: Bool { WebDavConfig.isConfigured(settings.webdavUrl) }
-
-    private var webDavCredentials: WebDavCredentials {
-        WebDavCredentials(url: settings.webdavUrl, username: settings.webdavUsername, password: settings.webdavPassword)
-    }
-
-    private var smbCredentials: SmbCredentials {
-        SmbCredentials(host: settings.smbHost, share: settings.smbShare, basePath: settings.smbBasePath,
-                       username: settings.smbUsername, password: settings.smbPassword)
-    }
-
-    func uploadToWebDAV(
-        _ songs: [Song],
-        onConflict: @escaping @Sendable (WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution
-    ) async -> WebDavUploads.Summary {
-        let items = songs.compactMap(uploadItem)
-        let uploads = WebDavUploads(client: WebDavClient(), credentials: webDavCredentials, notifier: WebDavUploadLocalNotifier())
-        var summary = await uploads.upload(items, onConflict: onConflict)
-        // A song with no file behind it can't go up; it counts as failed rather than vanishing.
-        summary.failed += songs.count - items.count
-        return summary
-    }
-
-    /// The file behind a row: the verified saved file, else the row's own `file://` URI.
-    private func uploadItem(_ song: Song) -> WebDavUploads.UploadItem? {
-        let file = library.savedFileURL(for: song.videoId)
-            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
-        guard let file else { return nil }
-        return WebDavUploads.UploadItem(id: song.videoId, fileURL: file, title: song.title, artist: song.artist)
-    }
-
-    func networkSettingsKey(_ kind: NetworkLibraryKind) -> String {
-        // The password goes in hashed (the key lives only in memory): a corrected password is
-        // the commonest fix for a server that refused the old login.
-        switch kind {
-        case .smb: return [settings.smbHost, settings.smbShare, settings.smbBasePath, settings.smbUsername,
-                           String(settings.smbPassword.hashValue)].joined(separator: "|")
-        case .webDAV: return [settings.webdavUrl, settings.webdavUsername, String(settings.webdavPassword.hashValue)].joined(separator: "|")
-        }
-    }
-
-    func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]> {
-        switch kind {
-        case .smb:
-            let credentials = smbCredentials
-            let repository = SmbRepository(credentials: credentials,
-                                           client: SmbClient(credentials: credentials, pool: model.smbPool(for: credentials)))
-            return await NetworkListing.state(isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
-                                              songs: { await repository.getSongs() },
-                                              probe: { try await repository.testConnection() })
-        case .webDAV:
-            let repository = WebDavRepository(credentials: webDavCredentials, client: WebDavClient())
-            return await NetworkListing.state(isConfigured: repository.isConfigured, emptyMessage: L10n.webdavEmpty,
-                                              songs: { await repository.getSongs() },
-                                              probe: { try await repository.testConnection() })
-        }
-    }
-
-    func remoteArtwork(for song: Song) async -> URL? {
-        let smb = smbCredentials
-        let access = RemoteLibraryAccess(
-            smbClient: smb.isConfigured ? SmbClient(credentials: smb, pool: model.smbPool(for: smb)) : nil,
-            smbShare: smb.share,
-            webdav: settings.isWebDAVConfigured ? webDavCredentials : nil,
-            settingsKey: networkSettingsKey(.smb) + "#" + networkSettingsKey(.webDAV)
-        )
-        return await covers.coverURL(for: song, access: access)
-    }
 }
 
-/// One ``DownloadsService`` per running app, plus what the Downloads screens share across pages:
-/// the WebDAV upload in flight and the clash it may be waiting on (MainActivity's
-/// `uploadToWebDav` and its `WebDavConflictAlert`).
+/// One ``DownloadsService`` per running app, plus what the Downloads screens share across pages.
 @MainActor
 @Observable
 final class DownloadsContext {
@@ -387,15 +273,6 @@ final class DownloadsContext {
     /// Shows a one-line confirmation above the mini player (Android's queue-notice toast).
     @ObservationIgnored var notify: (String, String?) -> Void = { _, _ in }
 
-    /// The clash the upload is waiting on, for the conflict prompt.
-    private(set) var conflict: WebDavUploads.ConflictRequest?
-    /// The prompt's "Apply to all" box.
-    var applyToAll = false
-    /// Bumped when an upload put something on the server, so an open WebDAV page lists again.
-    private(set) var webDAVRevision = 0
-    @ObservationIgnored private var pendingAnswer: CheckedContinuation<WebDavUploads.Resolution, Never>?
-    /// The batch the next upload waits behind.
-    @ObservationIgnored private var lastUpload: Task<Void, Never>?
     /// Coalesces concurrent Local Music folder/media sync scans.
     @ObservationIgnored private var localSyncTask: Task<Int, Never>?
     @ObservationIgnored private var lastLocalAutoSyncAt: Date?
@@ -490,51 +367,4 @@ final class DownloadsContext {
         contexts[ObjectIdentifier(model)] = Entry(model: model, context: context)
     }
 
-    // MARK: - WebDAV upload
-
-    /// Copies tracks to the WebDAV server, leaving the local files alone. A clash suspends the batch
-    /// on ``conflict`` until the prompt answers it, so this needs nothing more than the summary.
-    func upload(_ songs: [Song]) async {
-        guard !songs.isEmpty else { return }
-        // Android's progress lived in a notification; iOS has no ongoing notifications (PORTING §4),
-        // so the start of the batch is said in the app instead.
-        notify(L10n.uploadingSongCount(songs.count), "arrow.up.circle")
-        // One batch at a time: the prompt answers one clash, so a second batch must not take over
-        // the clash the first one is waiting on.
-        let previous = lastUpload
-        let batch = Task { [weak self] in
-            await previous?.value
-            await self?.send(songs)
-        }
-        lastUpload = batch
-        await batch.value
-    }
-
-    private func send(_ songs: [Song]) async {
-        let summary = await service.uploadToWebDAV(songs) { [weak self] request in
-            await self?.ask(request) ?? WebDavUploads.Resolution(choice: .skip, applyToAll: true)
-        }
-        if summary.total > 0 {
-            notify(L10n.webdavUploadSummary(summary.uploaded, summary.skipped, summary.failed), nil)
-        }
-        if summary.uploaded > 0 { webDAVRevision += 1 }
-    }
-
-    private func ask(_ request: WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution {
-        await withCheckedContinuation { continuation in
-            pendingAnswer?.resume(returning: WebDavUploads.Resolution(choice: .skip))
-            pendingAnswer = continuation
-            applyToAll = false
-            conflict = request
-        }
-    }
-
-    /// The prompt's answer. Dismissing it without choosing is a skip, as on Android.
-    func resolveConflict(_ choice: WebDavUploads.Choice) {
-        let resolution = WebDavUploads.Resolution(choice: choice, applyToAll: applyToAll)
-        conflict = nil
-        let answer = pendingAnswer
-        pendingAnswer = nil
-        answer?.resume(returning: resolution)
-    }
 }

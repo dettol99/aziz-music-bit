@@ -39,30 +39,6 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
     var accessibilityID: String { "tab.\(self)" }
 }
 
-/// Which network share `NetworkLibraryScreen` browses. The NetworkLibrary module has SMB and
-/// WebDAV clients but no enum naming the two, so the app defines it.
-enum NetworkLibraryKind: String, Hashable, Codable, CaseIterable, Identifiable {
-    case smb
-    case webDAV
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .smb: return L10n.smb
-        case .webDAV: return L10n.webdav
-        }
-    }
-
-    /// The Core browse id Android used for the page (`local:smb` / `local:webdav`).
-    var browseId: String {
-        switch self {
-        case .smb: return LocalBrowseID.smb
-        case .webDAV: return LocalBrowseID.webDAV
-        }
-    }
-}
-
 /// A page pushed onto a tab's NavigationStack.
 ///
 /// Android drew every one of these as an overlay over the tab (`detail`, `showSettings`, …); on iOS
@@ -84,7 +60,6 @@ enum AppRoute: Hashable {
     /// opened Downloads.
     case folder(LocalFolder)
     case downloadQueue
-    case networkLibrary(NetworkLibraryKind)
     case settings
     case settingsCategory(SettingsCategory)
     case checkForUpdates
@@ -92,9 +67,7 @@ enum AppRoute: Hashable {
     case equalizer
     case sources
     case account
-    case discord
     case replay
-    case spotify
     /// "Show all" on a library shelf.
     case libraryShowAll(browseId: String, title: String)
 
@@ -125,8 +98,6 @@ enum AppRoute: Hashable {
     /// The page a browse id opens, by the id's shape (Core's `BrowseType.of`), the way
     /// MainActivity's `openBrowse` picked a destination.
     static func browse(_ browseId: String, seed: BrowseItem? = nil) -> AppRoute {
-        if browseId == LocalBrowseID.smb { return .networkLibrary(.smb) }
-        if browseId == LocalBrowseID.webDAV { return .networkLibrary(.webDAV) }
         if browseId == LocalBrowseID.offlineBackup { return .offlineBackup }
         // The device folders are read back out of `LocalFolder.browseId`, so this and the
         // destination's folder can't disagree.
@@ -161,8 +132,6 @@ enum AppSheet: Identifiable, Hashable {
     case lyricsProvider
     case lyricsOffset
     case translationLanguage
-    case profileSwitcher
-    case googleSignIn
     case audioOutput
 
     var id: String {
@@ -177,8 +146,6 @@ enum AppSheet: Identifiable, Hashable {
         case .lyricsProvider: return "lyricsProvider"
         case .lyricsOffset: return "lyricsOffset"
         case .translationLanguage: return "translationLanguage"
-        case .profileSwitcher: return "profileSwitcher"
-        case .googleSignIn: return "googleSignIn"
         case .audioOutput: return "audioOutput"
         }
     }

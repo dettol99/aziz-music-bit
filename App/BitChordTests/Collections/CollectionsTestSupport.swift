@@ -202,7 +202,7 @@ final class FakeCollectionsService: CollectionsService {
     /// What `albumCanvas` answers, and the album/artist pairs it was asked about.
     var albumCanvasResult: CanvasArtwork?
     var albumCanvasRequests: [String] = []
-    func albumCanvas(_ album: String, artist: String, spotifyFirst: Bool) async -> CanvasArtwork? {
+    func albumCanvas(_ album: String, artist: String) async -> CanvasArtwork? {
         albumCanvasRequests.append("\(album)|\(artist)")
         return albumCanvasResult
     }

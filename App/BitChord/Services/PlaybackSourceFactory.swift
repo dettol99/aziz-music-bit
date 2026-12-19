@@ -61,8 +61,6 @@ final class PlaybackSourceFactory {
     /// Drops the record of a download whose file the engine just failed to open, so the next play
     /// doesn't walk into the same hole (Android's `Downloads.forgetMissing`).
     var forgetMissing: (Song) -> Void = { _ in }
-    /// The byte source for a row on the listener's SMB or WebDAV share, if it is one.
-    var networkSource: (Song) -> (any AudioRangeDataSource)? = { _ in nil }
     /// Called on the main actor as each item's stream resolves (stats for nerds, loudness).
     var onResolved: ((String, ResolvedStream) -> Void)?
     /// Called on the main actor as an item opens a copy whole off the disk instead: nothing
@@ -313,11 +311,6 @@ final class PlaybackSourceFactory {
         }
         if let media = Self.mediaLibraryURL(of: song) {
             return .file(media)
-        }
-        if let remote = networkSource(song) {
-            guard let cache else { return .asset { throw PlaybackSourceError.missingLocalFile(URL(fileURLWithPath: song.videoId)) } }
-            let key = AudioCacheKey(trackID: song.videoId)
-            return .asset { cache.makeAsset(for: key, source: remote) }
         }
         if let saved = savedFile(song) {
             guard saved.isYouTubeOrigin, let cache else { return .file(saved.url) }
@@ -955,7 +948,6 @@ final class PlaybackSourceFactory {
         return songs.prefix(AudioStreamCache.queueDepth).compactMap { song in
             guard SourceRegistry.parseTrackKey(song.videoId) == nil,
                   !Self.isLocalDeviceTrack(song),
-                  networkSource(song) == nil,
                   savedFile(song) == nil,
                   !isPinnedToOriginal(song.videoId) else { return nil }
             defer { isNext = false }

@@ -53,7 +53,6 @@ enum AppSymbol {
     static let sources = "server.rack"
     static let replay = "sparkles"
     static let history = "clock.arrow.circlepath"
-    static let discord = "bubble.left.and.bubble.right"
     static let networkShare = "externaldrive.connected.to.line.below"
     static let sleepTimer = "moon.zzz"
 }

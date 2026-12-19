@@ -140,7 +140,7 @@ struct PlayerCredits: View {
             .onChange(of: song.videoId) { _, _ in pendingArtist = nil }
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.3), value: "\(song.title)\u{1F}\(song.artist)")
-            if LocalPlaylistStore.isDeviceSong(song) || (app.accounts.isSignedIn && song.localUri == nil) {
+            if LocalPlaylistStore.isDeviceSong(song) || song.localUri == nil {
                 let liked = player.likeStatus(of: song) == .like
                 Button {
                     Haptics.shared.play(liked ? .toggleOff : .toggleOn)
@@ -384,7 +384,7 @@ struct PlayerActions: View {
 
     var body: some View {
         let output = AudioOutputStatus.shared.current
-        let accountName = app.accounts.activeProfile?.name
+        let accountName: String? = nil
         VStack(spacing: 12) {
             PlayerActionRow(
                 panes: model.panes,
@@ -446,7 +446,6 @@ enum PlayerQuality {
               song.localUri == nil,
               PlaybackSourceFactory.localFileURL(of: song) == nil,
               player.sources.savedFile(song) == nil,
-              player.sources.networkSource(song) == nil,
               SourceRegistry.parseTrackKey(song.videoId) == nil,
               !OriginalVersion.shared.isPinned(song.videoId),
               !player.sources.streamChoice.substitutesRefused(for: song.videoId) else {

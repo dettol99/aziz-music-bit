@@ -1,6 +1,5 @@
 import BitChordCore
 import Downloads
-import NetworkLibrary
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -40,7 +39,6 @@ struct DownloadsScreen: View {
             emptyMessage: folder.emptyMessage,
             isLoading: !loaded,
             onDelete: isDownloads ? { chosen in service.delete(chosen.map(\.videoId)) } : nil,
-            onUpload: isDownloads && service.canUploadToWebDAV ? { chosen in Task { await context.upload(chosen) } } : nil,
             onImport: isDownloads ? nil : { picker = .importAudio },
             onLinkFolder: isDownloads ? nil : { picker = .linkFolder },
             onSyncLinkedFolder: isDownloads ? nil : {
@@ -85,7 +83,6 @@ struct DownloadsScreen: View {
             LocalMusicPicker(mode: mode, downloads: context)
         }
         .mediaLibraryPermissionAlert(isPresented: $mediaPermissionDenied)
-        .webDavConflictPrompt(context)
         // A container: without this the screen identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.downloads.\(folder.rawValue)")
@@ -97,8 +94,6 @@ struct DownloadsScreen: View {
         guard folder == .downloads else { return }
         let router = model.router
         if DownloadsDemoService.take("manager") { router.open(.downloadQueue) }
-        if DownloadsDemoService.take("smb") { router.open(.networkLibrary(.smb)) }
-        if DownloadsDemoService.take("webdav") { router.open(.networkLibrary(.webDAV)) }
         if DownloadsDemoService.take("local") { router.open(AppRoute.browse(LocalBrowseID.all)) }
     }
     #endif
@@ -119,10 +114,6 @@ extension View {
         }
     }
 
-    /// Asks what to do when a WebDAV upload finds the name already taken (WebDavConflictAlert).
-    func webDavConflictPrompt(_ context: DownloadsContext) -> some View {
-        modifier(WebDavConflictPromptModifier(context: context))
-    }
 }
 
 extension DownloadStore {
@@ -277,78 +268,3 @@ private struct LocalMusicDocumentPicker: UIViewControllerRepresentable {
     }
 }
 
-private struct WebDavConflictPromptModifier: ViewModifier {
-    @Bindable var context: DownloadsContext
-
-    func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(
-            get: { context.conflict != nil },
-            // Dismissing without an answer is a skip, as the Android dialog's dismiss was.
-            set: { if !$0, context.conflict != nil { context.resolveConflict(.skip) } }
-        )) {
-            if let conflict = context.conflict {
-                WebDavConflictPrompt(fileName: conflict.fileName,
-                                     showApplyToAll: conflict.remaining > 0,
-                                     applyToAll: $context.applyToAll,
-                                     onChoose: { context.resolveConflict($0) })
-                    .presentationDetents([.height(conflict.remaining > 0 ? 330 : 280)])
-                    .presentationDragIndicator(.visible)
-            }
-        }
-    }
-}
-
-/// AccountAlerts.kt's WebDavConflictAlert. A system alert can't carry the "Apply to all" box, so
-/// the same title, message, three answers and box sit in a short sheet.
-struct WebDavConflictPrompt: View {
-    let fileName: String
-    let showApplyToAll: Bool
-    @Binding var applyToAll: Bool
-    let onChoose: (WebDavUploads.Choice) -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text(L10n.webdavConflictTitle(fileName))
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(L10n.webdavConflictMessage)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 14)
-            Divider()
-            choice(L10n.webdavKeepBoth, emphasised: true, identifier: "webdav.keepBoth") { onChoose(.keepBoth) }
-            Divider()
-            choice(L10n.webdavOverwrite, identifier: "webdav.overwrite") { onChoose(.overwrite) }
-            Divider()
-            choice(L10n.webdavSkip, identifier: "webdav.skip") { onChoose(.skip) }
-            if showApplyToAll {
-                Divider()
-                Toggle(L10n.webdavApplyToAll, isOn: $applyToAll)
-                    .tint(AppTheme.switchTint)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .accessibilityIdentifier("webdav.applyToAll")
-            }
-            Spacer(minLength: 0)
-        }
-        .environment(\.layoutDirection, LanguageBundle.layoutDirection)
-    }
-
-    private func choice(_ label: String, emphasised: Bool = false, identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(emphasised ? .body.weight(.semibold) : .body)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
-        .accessibilityIdentifier(identifier)
-    }
-}

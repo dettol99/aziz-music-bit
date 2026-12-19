@@ -2,17 +2,15 @@
 import BitChordCore
 import Downloads
 import Foundation
-import NetworkLibrary
 
 /// Debug-build fixtures for screenshots and manual checks of the Downloads screens, which otherwise
 /// need a library of real downloads on the simulator.
 ///
-/// `-downloadsDemo` swaps in canned downloads and a download batch in every state; the remote
-/// libraries stay live (point them at a real server). `-downloadsOpen <what>` then drives the
-/// Downloads page once it is shown: `manager` opens the manager sheet, `select` selects three rows,
-/// `albums` / `artists` pick that tab, `grid` switches to the grid, `drill` opens the first album,
-/// `smb` / `webdav` push that library, `local` opens Local Music, `local,folders` shows directories. Release builds have
-/// none of this.
+/// `-downloadsDemo` swaps in canned downloads and a download batch in every state.
+/// `-downloadsOpen <what>` then drives the Downloads page once it is shown: `manager` opens the
+/// manager sheet, `select` selects three rows, `albums` / `artists` pick that tab, `grid` switches
+/// to the grid, `drill` opens the first album, `local` opens Local Music, `local,folders` shows
+/// directories. Release builds have none of this.
 @MainActor
 final class DownloadsDemoService: DownloadsService {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-downloadsDemo") }
@@ -96,33 +94,6 @@ final class DownloadsDemoService: DownloadsService {
         session.queued(item.song, from: item.from)
     }
     var isWaitingForWiFi: Bool { live?.isWaitingForWiFi ?? false }
-
-    var canUploadToWebDAV: Bool { true }
-
-    func uploadToWebDAV(
-        _ songs: [Song],
-        onConflict: @escaping @Sendable (WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution
-    ) async -> WebDavUploads.Summary {
-        guard let first = songs.first else { return WebDavUploads.Summary(uploaded: 0, skipped: 0, failed: 0) }
-        let item = WebDavUploads.UploadItem(id: first.videoId, fileURL: URL(fileURLWithPath: "/tmp/demo.m4a"),
-                                            title: first.title, artist: first.artist)
-        let answer = await onConflict(WebDavUploads.ConflictRequest(item: item, fileName: "\(first.artist) - \(first.title).m4a",
-                                                                   remaining: songs.count - 1))
-        let skipped = answer.choice == .skip ? 1 : 0
-        return WebDavUploads.Summary(uploaded: songs.count - skipped, skipped: skipped, failed: 0)
-    }
-
-    func networkSettingsKey(_ kind: NetworkLibraryKind) -> String { kind.rawValue }
-
-    func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]> {
-        guard let model = AppModel.current else { return .error(L10n.webdavEmpty) }
-        return await LiveDownloadsService(model: model).listNetworkLibrary(kind)
-    }
-
-    func remoteArtwork(for song: Song) async -> URL? {
-        guard let model = AppModel.current else { return nil }
-        return await LiveDownloadsService(model: model).remoteArtwork(for: song)
-    }
 
     // MARK: - Fixtures
 

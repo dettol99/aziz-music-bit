@@ -4,8 +4,8 @@ import SwiftUI
 import XCTest
 @testable import BitChord
 
-/// PORTING §2.8 "Add-on sources (lossless)", "JioSaavn source", "Legacy JS module sources", and the
-/// SMB / WebDAV connection setup, as the Sources screen drives them.
+/// PORTING §2.8 "Add-on sources (lossless)", "JioSaavn source" and "Legacy JS module sources",
+/// as the Sources screen drives them.
 @MainActor
 final class SourcesScreenModelTests: XCTestCase {
     override func setUp() {
@@ -137,37 +137,6 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertNil(registry.config("m"))
     }
 
-    // MARK: WebDAV and SMB
-
-    func testServerEditorsOpenOnTheSavedValuesAndSaveTrimmed() {
-        let settings = makeSettingsTestSettings()
-        XCTAssertEqual(RemoteLibraryKind.webDAV.summary(settings), L10n.webdavNotConfigured)
-        XCTAssertEqual(RemoteLibraryKind.smb.summary(settings), L10n.smbNotConfigured)
-
-        XCTAssertFalse(RemoteLibraryKind.smb.canSubmit(["nas.local", "", "", "", ""]))
-        XCTAssertTrue(RemoteLibraryKind.smb.canSubmit(["nas.local", "Music", "", "", ""]))
-        RemoteLibraryKind.smb.save([" nas.local ", "Music", "Albums", "me", " pw "], to: settings)
-        XCTAssertTrue(RemoteLibraryKind.smb.isConfigured(settings))
-        XCTAssertEqual(RemoteLibraryKind.smb.summary(settings), "nas.local · Music · me")
-        XCTAssertEqual(RemoteLibraryKind.smb.fields(settings).map(\.value), ["nas.local", "Music", "Albums", "me", " pw "])
-
-        XCTAssertFalse(RemoteLibraryKind.webDAV.canSubmit(["", "u", "p"]))
-        RemoteLibraryKind.webDAV.save(["https://dav.test/music", "", "pw"], to: settings)
-        XCTAssertEqual(RemoteLibraryKind.webDAV.summary(settings), settings.webdavUrl)
-        RemoteLibraryKind.webDAV.disconnect(settings)
-        XCTAssertFalse(RemoteLibraryKind.webDAV.isConfigured(settings))
-    }
-
-    func testATestSaysConnectedOrWhyNot() async {
-        struct Refused: LocalizedError { var errorDescription: String? { "login refused" } }
-        let ok = await remoteLibraryTestResult(.smb, values: []) { _, _ in }
-        XCTAssertEqual(ok.message, L10n.connected)
-        XCTAssertTrue(ok.ok)
-        let failed = await remoteLibraryTestResult(.webDAV, values: []) { _, _ in throw Refused() }
-        XCTAssertEqual(failed.message, L10n.webdavTestFailed("login refused"))
-        XCTAssertFalse(failed.ok)
-    }
-
     // MARK: Rendering
 
     /// Rows only drag in edit mode; a list that never enters it has an onMove nothing can fire.
@@ -179,7 +148,7 @@ final class SourcesScreenModelTests: XCTestCase {
         ])
         let host = settingsHostAndLayOut(NavigationStack {
             SourcesList(model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
-                        editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
+                        confirmJioSaavn: .constant(false))
         }.settingsTestEnvironment(app))
         let list = try XCTUnwrap(host.view.allSubviews.compactMap { $0 as? UICollectionView }.first, "the sources are a List")
         XCTAssertTrue(list.isEditing)
@@ -187,7 +156,6 @@ final class SourcesScreenModelTests: XCTestCase {
 
     func testTheScreenAndItsEditorsRender() {
         let settings = makeSettingsTestSettings()
-        settings.configureSMB(host: "nas.local", share: "Music", basePath: "", username: "", password: "")
         let app = makeSettingsTestApp(settings: settings)
         let registry = makeSettingsTestRegistry([
             SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test"),
@@ -195,10 +163,9 @@ final class SourcesScreenModelTests: XCTestCase {
         ])
         settingsHostAndLayOut(NavigationStack {
             SourcesList(model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
-                        editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
+                        confirmJioSaavn: .constant(false))
         }.settingsTestEnvironment(app))
         settingsHostAndLayOut(NavigationStack { SourcesScreen() }.settingsTestEnvironment(app))
         settingsHostAndLayOut(AddonEditorSheet(model: AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))))
-        settingsHostAndLayOut(ServerEditorSheet(kind: .smb, fields: RemoteLibraryKind.smb.fields(settings), test: { _ in }, onSave: { _ in }))
     }
 }

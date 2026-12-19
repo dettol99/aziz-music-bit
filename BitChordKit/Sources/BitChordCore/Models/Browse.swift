@@ -17,7 +17,6 @@ public enum BrowseType: String, Codable, Hashable, Sendable, CaseIterable {
     /// anything unrecognised returns `fallback`.
     public static func of(browseId: String, fallback: BrowseType = .other) -> BrowseType {
         if browseId.hasPrefix(LocalBrowseID.playlistPrefix) { return .playlist }
-        if browseId.hasPrefix("spotify:playlist:") { return .playlist }
         if browseId.hasPrefix("UC") { return .artist }
         if browseId.hasPrefix("MPREb") || browseId.hasPrefix("VLOLAK") || browseId.hasPrefix("OLAK") {
             return .album
@@ -28,7 +27,7 @@ public enum BrowseType: String, Codable, Hashable, Sendable, CaseIterable {
 }
 
 /// App-local browse ids: pages that don't come from YouTube Music. Shared by Downloads,
-/// NetworkLibrary, the Library screen and deep links, so they must agree on the strings.
+/// the Library screen and deep links, so they must agree on the strings.
 public enum LocalBrowseID {
     /// The Downloads page.
     public static let downloads = "local:downloads"
@@ -38,10 +37,6 @@ public enum LocalBrowseID {
     public static let playlistPrefix = "local:playlist:"
     /// Offline backup: everything already whole on this device.
     public static let offlineBackup = "local:offline"
-    /// The WebDAV library root.
-    public static let webDAV = "local:webdav"
-    /// The SMB library root.
-    public static let smb = "local:smb"
 
     /// Whether `browseId` is any app-local page rather than a YouTube one.
     public static func isLocal(_ browseId: String) -> Bool { browseId.hasPrefix("local:") }

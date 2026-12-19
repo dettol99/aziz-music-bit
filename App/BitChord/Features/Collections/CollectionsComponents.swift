@@ -165,10 +165,6 @@ struct LibraryShelfCard: View {
             FolderTile(colors: [Color(argb: 0xFF13_4E5E), Color(argb: 0xFF71_B280)], symbol: "music.note.house.fill")
         case LocalBrowseID.offlineBackup:
             FolderTile(colors: [Color(argb: 0xFF23_2526), Color(argb: 0xFF41_4345)], symbol: "icloud.slash.fill")
-        case LocalBrowseID.webDAV:
-            FolderTile(colors: [Color(argb: 0xFF3A_1C71), Color(argb: 0xFFD7_6D77)], symbol: "folder.fill")
-        case LocalBrowseID.smb:
-            FolderTile(colors: [Color(argb: 0xFF0F_2027), Color(argb: 0xFF2C_5364)], symbol: "externaldrive.fill")
         default:
             GeometryReader { proxy in
                 ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.card, cornerRadius: 0)

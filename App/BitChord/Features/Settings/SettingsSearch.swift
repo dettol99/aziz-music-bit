@@ -54,14 +54,14 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Appearance
     case theme, appFont, reduceAnimation, reduceDynamicBlur, disableBlendEffects,
          fullScreenCoverArt, fullScreenDetailCover, showTotalDuration, playerTheme,
-         animatedCoverArt, animatedCoverCellular, spotifyCanvas, lyricsCanvasBlur, disableArtistVideo,
+         animatedCoverArt, animatedCoverCellular, lyricsCanvasBlur, disableArtistVideo,
          artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsSources, translationLanguage
     // Content Preferences
     case customizeHome, homeSpeedDial, hideHomeChips, hideRecents, hideHomeVideos, hideTopPicks, hideHomeMoods, squareVideoThumbnails
     // Storage
     case cachedSongs, showCacheFolder, localMusicFolder, appleMusicLibrary, songCacheLimit, clearSongCache, clearImageCache
     // Your data
-    case googleDriveBackup, replay, workOutGenres, exportData, importData
+    case replay, workOutGenres, exportData, importData
     // Miscellaneous
     case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, hidePlayerHandle, keepScreenOn,
          hideStatusBarInPlayer, showQueueHistory, hideSongStatus
@@ -141,7 +141,7 @@ struct SettingsVisibility: Hashable {
     var automix = false
     /// The player uses a centered sleeve in wide iPad windows regardless of the saved preference.
     var fullScreenCoverArt = true
-    /// The cellular and Spotify rows only mean something while animated covers are on.
+    /// The cellular row only means something while animated covers are on.
     var animatedCanvas = true
     var artistSignatures = false
     /// The lyrics blur, sources and translation rows only mean something while synced lyrics are on.
@@ -239,14 +239,11 @@ enum SettingsCatalog {
             row(.showTotalDuration, L10n.showTotalDuration, L10n.showTotalDurationSubtitle,
                 "player", "progress bar", "seek bar", "remaining time", "duration", "song length"),
             // Carries the keywords of the rows that only appear once it is on, so searching
-            // "spotify" with animated covers off turns up the switch that brings that row back.
-            row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify", L10n.disableSpotifyCanvas),
+            row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video"),
         ]
         if v.animatedCanvas {
             appearance += [
                 row(.animatedCoverCellular, L10n.animatedCoverCellular, "canvas", "cellular", sub: true),
-                row(.spotifyCanvas, L10n.integrateSpotifyCanvas, "spotify", "canvas", L10n.disableSpotifyCanvas,
-                    L10n.spotifyCanvasAutoHide, L10n.prioritizeSpotifyCanvas, sub: true),
                 row(.lyricsCanvasBlur, L10n.lyricsCanvasBlur, "lyrics", "canvas", "blur", "background", sub: true),
             ]
         }
@@ -270,7 +267,7 @@ enum SettingsCatalog {
             SettingsGroupSpec(id: "account", header: nil, rows: [
                 // The row opens the scrobbling screen, so the services it signs into are worth
                 // typing even though none is named on the row.
-                row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz", L10n.tr("spotify_sign_in")),
+                row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz"),
             ]),
             SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, L10n.tr("addon_proxy"), "addon", "lossless", "proxy", "http", "socks5"),
@@ -313,7 +310,6 @@ enum SettingsCatalog {
                 row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space"),
             ]),
             SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: [
-                row(.googleDriveBackup, "Google Drive Backup", "google", "drive", "cloud", "backup", "sync", "replay"),
                 row(.replay, L10n.replay, "stats", "history", "wrapped"),
                 row(.workOutGenres, L10n.workOutGenres, "genre", "replay"),
                 row(.exportData, L10n.exportData, "backup"),

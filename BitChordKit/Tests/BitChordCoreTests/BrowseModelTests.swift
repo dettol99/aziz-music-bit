@@ -35,9 +35,7 @@ final class BrowseModelTests: XCTestCase {
         XCTAssertEqual(LocalBrowseID.downloads, "local:downloads")
         XCTAssertEqual(LocalBrowseID.all, "local:all")
         XCTAssertEqual(LocalBrowseID.playlistPrefix, "local:playlist:")
-        XCTAssertEqual(LocalBrowseID.webDAV, "local:webdav")
-        XCTAssertEqual(LocalBrowseID.smb, "local:smb")
-        XCTAssertTrue(LocalBrowseID.isLocal("local:smb"))
+        XCTAssertTrue(LocalBrowseID.isLocal("local:all"))
         XCTAssertFalse(LocalBrowseID.isLocal("VLPL1"))
     }
 

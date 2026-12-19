@@ -17,17 +17,17 @@ import UIKit
 /// Where a canvas comes from; the repository in the app, a fake in tests.
 protocol PlayerCanvasLookup: Sendable {
     /// Anything already settled for this track, without a network request.
-    func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork?
-    func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork?
+    func cachedCanvas(for song: Song) async -> CanvasArtwork?
+    func lookUpCanvas(for song: Song) async -> CanvasArtwork?
 }
 
 extension CanvasRepository: PlayerCanvasLookup {
-    func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
-        await cached(song, spotifyFirst: spotifyFirst)
+    func cachedCanvas(for song: Song) async -> CanvasArtwork? {
+        await cached(song)
     }
 
-    func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
-        await canvasFor(song, spotifyFirst: spotifyFirst)
+    func lookUpCanvas(for song: Song) async -> CanvasArtwork? {
+        await canvasFor(song)
     }
 }
 
@@ -60,7 +60,7 @@ final class PlayerCanvasModel {
     /// policy inputs.
     ///
     /// - Parameter allowed: the switch and the Wi-Fi-only rule (``CanvasPolicy``) together.
-    func load(for song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false,
+    func load(for song: Song?, allowed: Bool,
               saved: CanvasArtwork? = nil, lookup: PlayerCanvasLookup) async {
         // Downloaded clips need no network permission. Never carry a file into another track.
         if let saved {
@@ -74,7 +74,7 @@ final class PlayerCanvasModel {
             return
         }
         // A provider change must also discard any companion clip carried over for the same song.
-        let key = "\(song.title)\u{1F}\(song.artist)\u{1F}\(spotifyDisabled)"
+        let key = "\(song.title)\u{1F}\(song.artist)"
         if key != identity {
             identity = key
             setCanvas(nil)
@@ -82,7 +82,7 @@ final class PlayerCanvasModel {
         // Anything settled for this track paints at once. Across a version switch the clip found
         // for the last cut is carried over — but only while it still answers to what is playing:
         // `matches` is what stops a preserved clip from being a different song's that shares a title.
-        let cached = await lookup.cachedCanvas(for: song, spotifyFirst: spotifyFirst)
+        let cached = await lookup.cachedCanvas(for: song)
         let carried = canvas?.matches(title: song.title, artist: song.artist, album: song.albumName) == true ? canvas : nil
         // A skip during the lookup: the next track's load has taken over.
         guard !Task.isCancelled, identity == key else { return }
@@ -101,7 +101,7 @@ final class PlayerCanvasModel {
                 return
             }
         }
-        let found = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
+        let found = await lookup.lookUpCanvas(for: song)
         guard !Task.isCancelled, identity == key else { return }
         // Keep what an earlier pass found if this one comes back empty, rather than pulling a
         // playing clip out from under itself.

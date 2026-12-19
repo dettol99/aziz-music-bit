@@ -39,7 +39,7 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
         XCTAssertEqual(groups[5].rows.map(\.id), [.songCacheLimit, .clearSongCache, .clearImageCache])
-        XCTAssertEqual(groups[6].rows.map(\.id), [.googleDriveBackup, .replay, .workOutGenres, .exportData, .importData])
+        XCTAssertEqual(groups[6].rows.map(\.id), [.replay, .workOutGenres, .exportData, .importData])
     }
 
     /// Searching a group's header turns up the group entire.
@@ -54,14 +54,9 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(ids(groups).contains(.automix))
     }
 
-    /// With animated covers off the Spotify row is gone, but its keyword still finds the switch
-    /// that brings it back.
-    func testAHiddenRowsKeywordFindsTheSwitchThatShowsIt() {
-        let hidden = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: false), search: SettingsSearch("spotify"))
-        XCTAssertEqual(ids(hidden), [.animatedCoverArt])
-        let shown = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: true), search: SettingsSearch("spotify"))
-        XCTAssertEqual(ids(shown), [.animatedCoverArt, .spotifyCanvas])
-        XCTAssertTrue(shown[0].rows[1].isSubRow)
+    func testSearchingSpotifyFindsNoCanvasRow() {
+        let groups = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: true), search: SettingsSearch("spotify"))
+        XCTAssertTrue(ids(groups).isEmpty)
     }
 
     func testLyricsRowsFollowSyncedLyrics() {

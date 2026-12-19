@@ -24,10 +24,6 @@ struct RootTabView: View {
     @State private var activeBrowseSnapshot: UIImage?
     @State private var browseOverlayExpanded = false
     @State private var browseDismissTask: Task<Void, Never>?
-    @State private var activeProfileOverlay = false
-    @State private var activeProfileSnapshot: OverlayBackdropRenderer.CapturedBackdrop?
-    @State private var profileOverlayExpanded = false
-    @State private var profileDismissTask: Task<Void, Never>?
     @State private var activeSongItem: Song?
     @State private var activeSongAnchor: CGRect?
     @State private var activeSongShowsPreview = true
@@ -76,24 +72,11 @@ struct RootTabView: View {
                 .allowsHitTesting(songOverlayExpanded)
             }
         }
-        .overlay {
-            if activeProfileOverlay {
-                FrostedProfileSwitcherOverlay(
-                    backdrop: activeProfileSnapshot,
-                    isExpanded: profileOverlayExpanded,
-                    onDismiss: { router.dismissSheet() }
-                )
-                .allowsHitTesting(profileOverlayExpanded)
-            }
-        }
         .onChange(of: requestedBrowseItem, initial: true) { _, next in
             syncBrowseOverlay(for: next)
         }
         .onChange(of: requestedSongItem, initial: true) { _, next in
             syncSongOverlay(for: next)
-        }
-        .onChange(of: requestedProfileSwitcher, initial: true) { _, next in
-            syncProfileOverlay(for: next)
         }
         .sheet(item: modalSheetBinding) { sheet in
             presented(SheetDestination(sheet: sheet))
@@ -113,12 +96,6 @@ struct RootTabView: View {
             if nothingLoaded { router.nowPlaying.close() }
         }
         .environment(\.downloadsReady, downloadsReady)
-        // The account menu's answer for the identity requests act as (MainViewModel's
-        // `loadAccount` after every identity change): the top bar's photo and the account card.
-        .task(id: model.accounts.listenerKey) {
-            guard model.accounts.isSignedIn, model.accounts.account == nil else { return }
-            await model.accounts.refreshAccount()
-        }
         .task {
             // AppModel opens the download manager a moment after launch, off the first frame; the
             // top bar's batch indicator reads it only after that.
@@ -132,11 +109,6 @@ struct RootTabView: View {
             #endif
             let net = model.network.status
             if net.isOnline {
-                DriveBackupManager.shared.syncIfDueOnLaunch(
-                    stats: model.replayStats,
-                    downloadLibrary: model.downloadLibrary,
-                    isMetered: net.isMetered == true
-                )
                 if UserDefaults.standard.bool(forKey: OnboardingScreen.doneKey) {
                     await AppUpdateService.shared.checkOnLaunch()
                 }
@@ -167,11 +139,6 @@ struct RootTabView: View {
     private var requestedSongItem: Song? {
         guard !router.nowPlaying.isPresented, case .songActions(let song, _) = router.sheet else { return nil }
         return song
-    }
-
-    private var requestedProfileSwitcher: Bool {
-        guard !router.nowPlaying.isPresented, case .profileSwitcher = router.sheet else { return false }
-        return true
     }
 
     private func syncBrowseOverlay(for next: BrowseItem?) {
@@ -278,63 +245,12 @@ struct RootTabView: View {
         }
     }
 
-    private func syncProfileOverlay(for next: Bool) {
-        let reduceMotion = settings.reduceAnimation || systemReduceMotion
-        if next {
-            profileDismissTask?.cancel()
-            profileDismissTask = nil
-            let dark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
-            if !activeProfileOverlay && !settings.reduceDynamicBlur {
-                activeProfileSnapshot = OverlayBackdropRenderer.captureBlurred(
-                    dark: dark,
-                    blurRadius: 14.0,
-                    saturation: dark ? 1.25 : 1.15
-                )
-            }
-            activeProfileOverlay = true
-            profileOverlayExpanded = false
-            DispatchQueue.main.async {
-                guard activeProfileOverlay else { return }
-                withAnimation(reduceMotion ? .linear(duration: 0.14) : .easeOut(duration: 0.22)) {
-                    profileOverlayExpanded = true
-                }
-            }
-            return
-        }
-
-        guard activeProfileOverlay else { return }
-        if router.sheet != nil || router.nowPlaying.isPresented {
-            profileDismissTask?.cancel()
-            profileDismissTask = nil
-            profileOverlayExpanded = false
-            activeProfileOverlay = false
-            activeProfileSnapshot = nil
-            return
-        }
-        withAnimation(.easeOut(duration: reduceMotion ? 0.10 : 0.18)) {
-            profileOverlayExpanded = false
-        }
-        profileDismissTask?.cancel()
-        profileDismissTask = Task { @MainActor in
-            do {
-                try await Task.sleep(for: .milliseconds(reduceMotion ? 110 : 190))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, !requestedProfileSwitcher else { return }
-            activeProfileOverlay = false
-            activeProfileSnapshot = nil
-            profileDismissTask = nil
-        }
-    }
-
     private var modalSheetBinding: Binding<AppSheet?> {
         Binding(
             get: {
                 guard !router.nowPlaying.isPresented else { return nil }
                 if case .browseActions = router.sheet { return nil }
                 if case .songActions = router.sheet { return nil }
-                if case .profileSwitcher = router.sheet { return nil }
                 return router.sheet
             },
             set: { next in
@@ -410,27 +326,13 @@ struct RootTabView: View {
 
     #if DEBUG
     /// `-accountOpen …` (AccountDebugLaunch): the account pages open on the Home tab, stacked the
-    /// way they are reached (Settings → Account & integrations → Discord).
+    /// way they are reached (Settings → Account & integrations).
     private func openAccountDebugTarget() async {
         switch AccountDebugLaunch.target {
         case .account, .listenBrainzToken, .lastfmLogin:
             router.open(.settings)
             router.open(.account)
-        case .discord, .discordToken, .discordStatus, .discordLogin:
-            router.open(.settings)
-            router.open(.account)
-            router.open(.discord)
-        case .profiles:
-            // Give the root tab view a moment to finish its first layout pass so the overlay
-            // backdrop captures real screen content instead of a blank frame.
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
-            router.present(.profileSwitcher)
-        case .signIn: router.present(.googleSignIn)
         case .library: router.selectedTab = .library
-        case .spotify:
-            router.selectedTab = .library
-            router.open(.spotify)
         case .spotifyImport:
             router.selectedTab = .library
             try? await Task.sleep(for: .milliseconds(350))
@@ -611,8 +513,6 @@ struct RouteDestination: View {
             DownloadsScreen(folder: folder)
         case .downloadQueue:
             DownloadManagerScreen()
-        case .networkLibrary(let kind):
-            NetworkLibraryScreen(kind: kind)
         case .settings:
             SettingsScreen()
         case .settingsCategory(let category):
@@ -627,12 +527,8 @@ struct RouteDestination: View {
             SourcesScreen()
         case .account:
             AccountScreen()
-        case .discord:
-            DiscordScreen()
         case .replay:
             ReplayScreen()
-        case .spotify:
-            SpotifyLibraryScreen()
         case .libraryShowAll(let browseId, let title):
             LibraryShowAllScreen(browseId: browseId, title: title)
         }
@@ -684,17 +580,10 @@ struct SheetDestination: View {
             LyricsOffsetSheet(tintWash: settings.disableBlendEffects ? nil : artworkWash)
         case .translationLanguage:
             TranslationLanguageSheet()
-        case .profileSwitcher:
-            ProfileSwitcher()
-        case .googleSignIn:
-            // Android covers the whole app; a full-height sheet is the iOS form of an in-app
-            // sign-in page, and swiping it down is the back gesture that closed Android's.
-            GoogleSignInScreen()
-                .presentationDetents([.large])
         case .audioOutput:
             let washTint = artworkWash
             AudioOutputSheet(
-                accountName: model.accounts.activeProfile?.name,
+                accountName: nil,
                 makePipeline: { AudioPipelineSheet.build(player: player, settings: settings) },
                 isPlaying: player.isPlaying,
                 tintWash: washTint

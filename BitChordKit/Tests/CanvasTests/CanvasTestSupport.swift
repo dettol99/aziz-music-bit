@@ -21,27 +21,6 @@ func requireLiveCanvasTests() throws {
     }
 }
 
-/// A `CanvasSpotifyTokenHarvester` that answers from a fixed token.
-final class StubCanvasHarvester: CanvasSpotifyTokenHarvester, @unchecked Sendable {
-    var harvested: CanvasHarvestedToken?
-    private let delay: Duration?
-    private let lock = NSLock()
-    private var value = 0
-
-    init(harvested: CanvasHarvestedToken? = nil, delay: Duration? = nil) {
-        self.harvested = harvested
-        self.delay = delay
-    }
-
-    func harvest(spDcCookie: String) async -> CanvasHarvestedToken? {
-        lock.withLock { value += 1 }
-        if let delay { try? await Task.sleep(for: delay) }
-        return harvested
-    }
-
-    var calls: Int { lock.withLock { value } }
-}
-
 /// A stubbed `URLSession` answering every request through one responder.
 func canvasStubSession(_ stub: URLProtocolStub) -> URLSession {
     stub.makeSession()

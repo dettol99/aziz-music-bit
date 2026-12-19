@@ -68,8 +68,7 @@ public final class DownloadLibrary {
     private struct SavedCanvas: Codable {
         var cover: String?
         var tall: String?
-        var spotify: String?
-        var paths: [String] { [cover, tall, spotify].compactMap { $0 } }
+        var paths: [String] { [cover, tall].compactMap { $0 } }
     }
     private var canvases: [String: SavedCanvas] = [:]
     @ObservationIgnored public var onDownloadSaved: ((Song) -> Void)?
@@ -128,19 +127,19 @@ public final class DownloadLibrary {
     public func isDownloaded(_ videoId: String) -> Bool { saved[videoId] != nil }
 
     /// Resolve relative paths after an app container change. Missing clips fall back independently.
-    public func canvasFiles(for id: String) -> (cover: URL?, tall: URL?, spotify: URL?)? {
+    public func canvasFiles(for id: String) -> (cover: URL?, tall: URL?)? {
         guard let path = saved[id], let canvas = canvases[path], store.exists(relativePath: path) else { return nil }
         func file(_ path: String?) -> URL? {
             guard let path, path.hasPrefix(DownloadStore.artworkFolder + "/canvas-"),
                   !path.contains(".."), store.size(relativePath: path) > 0 else { return nil }
             return store.url(forRelativePath: path)
         }
-        let files = (cover: file(canvas.cover), tall: file(canvas.tall), spotify: file(canvas.spotify))
-        return files.cover == nil && files.spotify == nil ? nil : files
+        let files = (cover: file(canvas.cover), tall: file(canvas.tall))
+        return files.cover == nil ? nil : files
     }
 
     /// Pin complete cache files in Downloads/Artwork. Evicting the cache removes only its link.
-    public func saveCanvas(for id: String, audioPath: String, cover: URL?, tall: URL?, spotify: URL?) {
+    public func saveCanvas(for id: String, audioPath: String, cover: URL?, tall: URL?) {
         guard saved[id] == audioPath, records[id]?.origin == .download, store.exists(relativePath: audioPath) else { return }
         let manager = FileManager.default
         func pin(_ url: URL?) -> String? {
@@ -163,9 +162,8 @@ public final class DownloadLibrary {
             }
         }
         let coverPath = pin(cover)
-        let spotifyPath = pin(spotify)
-        guard coverPath != nil || spotifyPath != nil else { return }
-        canvases[audioPath] = SavedCanvas(cover: coverPath, tall: coverPath == nil ? nil : pin(tall), spotify: spotifyPath)
+        guard coverPath != nil else { return }
+        canvases[audioPath] = SavedCanvas(cover: coverPath, tall: pin(tall))
         persist()
     }
 

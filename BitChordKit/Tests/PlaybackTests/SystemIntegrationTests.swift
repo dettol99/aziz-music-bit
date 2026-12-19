@@ -192,7 +192,7 @@ final class NowPlayingInfoTests: EngineTestCase {
         XCTAssertEqual(info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 2)
     }
 
-    /// System Now Playing surfaces must never receive a web URL or a server name. WebDAV, SMB and
+    /// System Now Playing surfaces must never receive a web URL or a server name.
     /// Files ids embed one (`webdav:https://…`, `smb:host/share/…`, `file://…`), and `AssetURL` is
     /// only ever a local file; a stream URL published there would be the other leak. Every
     /// non-YouTube id is published as a short stable hash, YouTube ids as they are.

@@ -446,37 +446,6 @@ public final class YTMusicRepository: Sendable {
         return nil
     }
 
-    // MARK: - Account
-
-    /// Signed-in profile for the settings header.
-    public func account() async throws -> Account {
-        try await call("account") {
-            guard let account = InnerTubeParser.parseAccount(try await self.client.accountMenu()) else {
-                throw InnerTubeError.missingData("No account details")
-            }
-            return account
-        }
-    }
-
-    /// The channels this login can act as — its own, plus any brand channels.
-    ///
-    /// Two endpoints are asked in turn because either can come back with no `accountItem` at all, and
-    /// the two do not fail together. An empty list from the first is not an answer — it is a shape
-    /// the parser didn't recognise — so it is treated the same as a failure.
-    public func accountChannels() async throws -> [AccountChannel] {
-        try await call("channels") {
-            do {
-                let viaInnertube = InnerTubeParser.parseAccountChannels(try await self.client.accountsList())
-                if !viaInnertube.isEmpty { return viaInnertube }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                DebugLog.w(Self.log, "accounts_list unavailable: \(error.localizedDescription)")
-            }
-            return InnerTubeParser.parseAccountChannels(try await self.client.accountSwitcher())
-        }
-    }
-
     // MARK: - Library
 
     /// Liked Music: the `LM` auto-playlist, addressed as a playlist browse id. Also the page a track

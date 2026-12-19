@@ -6,8 +6,7 @@ import XCTest
 /// `BITCHORD_LIVE_TESTS=1`.
 ///
 /// Each test prints one `LIVE` line per track with what the service answered, so a run doubles
-/// as the "which sources work today" report. Spotify is asserted to *miss cleanly* when no
-/// `sp_dc` cookie is configured — it cannot work without one by design.
+/// as the "which sources work today" report.
 final class LiveCanvasTests: XCTestCase {
     override func setUp() async throws {
         try requireLiveCanvasTests()
@@ -84,7 +83,7 @@ final class LiveCanvasTests: XCTestCase {
     }
 
     func testRepositoryEndToEndOverLiveServices() async {
-        // No Spotify cookie: Apple, Tidal and the community index alone.
+        // Apple, Tidal and the community index.
         let repository = CanvasRepository()
         let song = Song(
             videoId: "live1", title: "Blinding Lights", artist: "The Weeknd", albumName: "After Hours")
@@ -93,10 +92,4 @@ final class LiveCanvasTests: XCTestCase {
         XCTAssertNotNil(found, "at least one no-login source should cover this release")
     }
 
-    func testSpotifyMissesCleanlyWithoutACookie() async {
-        let canvas = SpotifyCanvas()
-        let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
-        print("LIVE spotify (no cookie): \(found == nil ? "clean miss, no requests" : "unexpected hit")")
-        XCTAssertNil(found)
-    }
 }

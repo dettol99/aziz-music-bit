@@ -149,8 +149,8 @@ final class CollectionsDemoService: CollectionsService, PlaylistEditing, Playlis
         ], "03/24")
     }
 
-    func albumCanvas(_ album: String, artist: String, spotifyFirst: Bool) async -> CanvasArtwork? {
-        await live.albumCanvas(album, artist: artist, spotifyFirst: spotifyFirst)
+    func albumCanvas(_ album: String, artist: String) async -> CanvasArtwork? {
+        await live.albumCanvas(album, artist: artist)
     }
 
     func downloadState(_ videoId: String) -> DownloadState? { live.downloadState(videoId) }

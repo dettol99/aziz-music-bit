@@ -21,7 +21,7 @@ public struct AudioContentInfo: Codable, Hashable, Sendable {
 /// Where a track's bytes come from when they aren't on disk yet.
 ///
 /// ``HTTPAudioSource`` covers googlevideo, addons and anything else reachable over HTTP. Other
-/// schemes plug in by implementing this: SMB and WebDAV streaming from NetworkLibrary, for example,
+/// schemes plug in by implementing this,
 /// need only a length, a type and a ranged read. The cache asks for ranges no larger than
 /// ``maxRangeBytes``, writes what arrives to disk, and serves AVFoundation from there, so a source
 /// never sees a request for bytes that are already cached.

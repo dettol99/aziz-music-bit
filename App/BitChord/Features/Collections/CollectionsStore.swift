@@ -74,12 +74,11 @@ final class CollectionsStore {
         let key = ObjectIdentifier(model)
         if let entry = stores[key], entry.model === model { return entry.store }
         stores = stores.filter { $0.value.model != nil }
-        let live = LiveCollectionsService(repository: model.repository, accounts: model.accounts,
+        let live = LiveCollectionsService(repository: model.repository,
                                           downloadLibrary: { [unowned model] in model.downloadLibrary },
                                           downloads: { [unowned model] in model.downloads },
                                           replayStats: { [unowned model] in model.replayStats },
                                           canvas: { [unowned model] in model.canvas },
-                                          spotifyLibrary: { [unowned model] in model.spotifyLibrary },
                                           localPlaylistStore: { [unowned model] in model.localPlaylists })
         var service: CollectionsService = live
         #if DEBUG
@@ -931,7 +930,6 @@ final class CollectionsStore {
     /// The album, artist and playlist pages that are open, by browse id.
     private(set) var pages: [String: DetailPage] = [:]
     @ObservationIgnored private var pageGeneration: [String: Int] = [:]
-    @ObservationIgnored private var spotifyMatchTasks: [String: Task<Void, Never>] = [:]
     private(set) var loadingPages: Set<String> = []
     /// Remains set after an interrupted continuation, even when the loading task has finished.
     private(set) var incompletePages: Set<String> = []
@@ -949,8 +947,6 @@ final class CollectionsStore {
     /// Opens a page: drawn at once from what the card or row knew, then filled in (MainViewModel's
     /// `openDetail`), and a long track list followed to its end behind the reader (`fillIn`).
     func openPage(_ browseId: String, seed: BrowseItem?, type fallback: BrowseType) async {
-        spotifyMatchTasks[browseId]?.cancel()
-        spotifyMatchTasks[browseId] = nil
         let type = BrowseType.of(browseId: browseId, fallback: seed?.type ?? fallback)
         let generation = (pageGeneration[browseId] ?? 0) + 1
         pageGeneration[browseId] = generation
@@ -977,9 +973,6 @@ final class CollectionsStore {
             loaded.songs = local.songs.isEmpty ? .error(L10n.noTracksHere) : .success(local.songs.withArtwork(loaded.thumbnailUrl))
         } else if let downloaded = service.downloadedPlaylistSongs(browseId) {
             loaded.songs = downloaded.isEmpty ? .error(L10n.downloadedPlaylistEmpty) : .success(downloaded)
-        } else if let spotifyPlaylistId = SpotifyBrowse.playlistId(from: browseId) {
-            await openSpotifyPlaylist(browseId: browseId, playlistId: spotifyPlaylistId, generation: generation)
-            return
         } else if type == .artist {
             do {
                 let artist = try await service.artistPage(browseId)
@@ -1089,109 +1082,6 @@ final class CollectionsStore {
         } catch {
             if !Task.isCancelled { collectionsLog.error("Playlist continuation failed: \(error.localizedDescription)") }
             return nil
-        }
-    }
-
-    private func openSpotifyPlaylist(browseId: String, playlistId: String, generation: Int) async {
-        if playlistId != SpotifyBrowse.likedId {
-            Task { [weak self] in
-                guard let self else { return }
-                let cover = await self.service.spotifyCover(playlistId: playlistId)
-                guard let cover, !cover.isEmpty, self.pageGeneration[browseId] == generation else { return }
-                self.updatePage(browseId) { page in
-                    if page.thumbnailUrl != cover {
-                        page.thumbnailUrl = cover
-                    }
-                }
-            }
-        }
-
-        var placeholders: [Song] = []
-        var workItems: [(placeholderId: String, track: SpotifyTrack)] = []
-
-        do {
-            try await service.spotifyTracks(playlistId: playlistId) { [weak self] pageTracks in
-                guard let self else { return }
-                await MainActor.run {
-                    guard self.pageGeneration[browseId] == generation else { return }
-                    let baseIndex = placeholders.count
-                    var added: [Song] = []
-                    added.reserveCapacity(pageTracks.count)
-                    for (offset, track) in pageTracks.enumerated() {
-                        let placeholder = SpotifySongMarker.placeholder(for: track, index: baseIndex + offset)
-                        added.append(placeholder)
-                        workItems.append((placeholder.videoId, track))
-                    }
-                    placeholders.append(contentsOf: added)
-                    self.updatePage(browseId) { page in
-                        page.songs = .success(placeholders)
-                    }
-                }
-            }
-        } catch is CancellationError {
-            return
-        } catch {
-            guard pageGeneration[browseId] == generation else { return }
-            // Matching only starts once all pages arrive. A partial list would never finish.
-            DebugLog.w("SpotifyLibrary", "Could not load Spotify playlist tracks")
-            let message: String
-            switch error {
-            case let failure as SpotifyAccount.Failure: message = failure.message
-            case SpotifyLibraryError.notConnected, SpotifyLibraryError.httpError(401):
-                message = L10n.tr("spotify_expired")
-            default: message = L10n.tr("spotify_retry")
-            }
-            updatePage(browseId) { $0.songs = .error(message) }
-            return
-        }
-
-        guard pageGeneration[browseId] == generation else { return }
-        if placeholders.isEmpty {
-            updatePage(browseId) { $0.songs = .error(L10n.noTracksHere) }
-            return
-        }
-
-        let itemsToMatch = workItems
-        spotifyMatchTasks[browseId] = Task { [weak self] in
-            guard let self else { return }
-            let concurrencyLimit = 3
-            await withTaskGroup(of: (String, SpotifyTrack, Song?).self) { group in
-                var iterator = itemsToMatch.makeIterator()
-                for _ in 0..<concurrencyLimit {
-                    guard let nextItem = iterator.next() else { break }
-                    group.addTask {
-                        let matched = await self.service.matchSpotifyTrack(nextItem.track)
-                        return (nextItem.placeholderId, nextItem.track, matched)
-                    }
-                }
-                while let (placeholderId, track, matched) = await group.next() {
-                    if Task.isCancelled || self.pageGeneration[browseId] != generation {
-                        group.cancelAll()
-                        return
-                    }
-                    self.updatePage(browseId) { page in
-                        guard var songs = page.songs.value,
-                              let index = songs.firstIndex(where: { $0.videoId == placeholderId }) else {
-                            return
-                        }
-                        if var resolved = matched {
-                            if resolved.thumbnailUrl == nil {
-                                resolved.thumbnailUrl = track.thumbnailUrl
-                            }
-                            songs[index] = resolved
-                        } else {
-                            songs[index] = SpotifySongMarker.markMissing(songs[index])
-                        }
-                        page.songs = .success(songs)
-                    }
-                    if let nextItem = iterator.next() {
-                        group.addTask {
-                            let matched = await self.service.matchSpotifyTrack(nextItem.track)
-                            return (nextItem.placeholderId, nextItem.track, matched)
-                        }
-                    }
-                }
-            }
         }
     }
 

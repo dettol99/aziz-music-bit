@@ -32,7 +32,6 @@ enum VersionUpdateWipe {
             AudioCacheRenditions.defaultLinkDirectory,
             ArtworkImageCache.defaultDirectory,
             PlayerCanvasClips.directory,
-            RemoteCoverLoader.sharedDirectory,
         ]
     }
 

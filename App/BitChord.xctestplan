@@ -94,13 +94,6 @@
     {
       "target": {
         "containerPath": "container:../BitChordKit",
-        "identifier": "NetworkLibraryTests",
-        "name": "NetworkLibraryTests"
-      }
-    },
-    {
-      "target": {
-        "containerPath": "container:../BitChordKit",
         "identifier": "IntegrationsTests",
         "name": "IntegrationsTests"
       }

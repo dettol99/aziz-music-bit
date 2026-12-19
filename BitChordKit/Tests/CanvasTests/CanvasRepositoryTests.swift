@@ -75,27 +75,6 @@ final class CanvasRepositoryTests: XCTestCase {
         XCTAssertEqual(stub.requests.count, requestsAfterFirst)
     }
 
-    func testSpotifyPriorityIsPartOfTheCacheKey() async throws {
-        let stub = URLProtocolStub()
-        let (repository, _) = await self.repository(stub, appleFixture: nil)
-
-        let awaited3 = await repository.canvasFor(blindingLights, spotifyFirst: false)
-        XCTAssertNil(awaited3)
-        let afterDefault = stub.requests.count
-        let awaited4 = await repository.canvasFor(blindingLights, spotifyFirst: true)
-        XCTAssertNil(awaited4)
-        XCTAssertGreaterThan(stub.requests.count, afterDefault, "toggling the order never reuses the other order's answer")
-        let awaited5 = await repository.cached(blindingLights, spotifyFirst: false)
-        XCTAssertNil(awaited5)
-        let cachedMiss = await repository.cached(blindingLights, spotifyFirst: true)
-        XCTAssertNil(cachedMiss, "a miss is cached, but only under the order that produced it")
-        XCTAssertEqual(CanvasRepository.cacheKey(base: "song|x", spotifyFirst: false),
-                       "song|x|spotifyFirst=false")
-        XCTAssertNotEqual(
-            CanvasRepository.cacheKey(base: "song|x", spotifyFirst: false),
-            CanvasRepository.cacheKey(base: "song|x", spotifyFirst: true))
-    }
-
     func testLocalFileWithoutCatalogueIdentitySkipsTheNetwork() async {
         let stub = URLProtocolStub()
         let (repository, _) = await self.repository(stub)

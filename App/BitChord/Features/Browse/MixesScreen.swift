@@ -15,14 +15,9 @@ struct MixesScreen: View {
     @State private var availableWidth: CGFloat = 393
 
     var body: some View {
-        let signedIn = mixes.showingDemo || model.accounts.isSignedIn
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if !signedIn {
-                    SignInBanner { model.router.present(.googleSignIn) }
-                } else {
-                    content(state: mixes.state)
-                }
+                content(state: mixes.state)
             }
             .padding(.bottom, 16)
         }
@@ -31,11 +26,11 @@ struct MixesScreen: View {
         }
         .collectionsListBottomInset()
         .refreshable {
-            await mixes.refresh(model.repository, signedIn: model.accounts.isSignedIn)
+            await mixes.refresh(model.repository, signedIn: false)
         }
         .navigationTitle(BrowseStrings.radio)
         .navigationBarTitleDisplayMode(.large)
-        .task(id: model.accounts.listenerKey) {
+        .task {
             #if DEBUG
             if BrowseDebugLaunch.take("radio:demoDetail") != nil {
                 mixes.loadDemo()
@@ -62,11 +57,7 @@ struct MixesScreen: View {
                 return
             }
             #endif
-            await mixes.loadIfNeeded(
-                model.repository,
-                listener: model.accounts.listenerKey,
-                signedIn: model.accounts.isSignedIn
-            )
+            await mixes.loadIfNeeded(model.repository, listener: nil, signedIn: false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.mixes")
@@ -80,8 +71,8 @@ struct MixesScreen: View {
         case .error(let message):
             BrowseMessage(message: message, actionTitle: L10n.retry) {
                 let catalog = model.repository
-                let listener = model.accounts.listenerKey
-                let signedIn = model.accounts.isSignedIn
+                let listener: String? = nil
+                let signedIn = false
                 Task { await mixes.load(catalog, listener: listener, signedIn: signedIn) }
             }
         case .success(let items):
