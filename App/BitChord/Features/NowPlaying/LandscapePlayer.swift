@@ -31,7 +31,7 @@ struct LandscapePlayer: View {
     @State private var sleeveDragAxis: Axis?
 
     /// The widest the two columns get between them; lyrics are read down, not across.
-    static let maxWidth: CGFloat = 1100
+    static let maxWidth: CGFloat = 1320
 
     var body: some View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
@@ -50,25 +50,23 @@ struct LandscapePlayer: View {
                 .transition(.opacity.animation(.easeInOut(duration: 0.36)))
             }
             HStack(spacing: 0) {
+                // Octave card: sleeve and the whole control deck in the left column.
                 VStack(spacing: 0) {
                     GeometryReader { geo in
                         let side = min(geo.size.width, geo.size.height)
                         sleeve(side: side)
-                            .frame(width: geo.size.width, height: geo.size.height)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
-                    Spacer().frame(height: compact ? 10 : 22)
-                    PlayerActions(song: song, model: model)
+                    Spacer().frame(height: compact ? 8 : 18)
+                    leftControls(compact: compact)
                 }
                 .padding(.horizontal, gutter)
-                .frame(maxWidth: .infinity)
+                .frame(width: min(max(size.width * 0.44, 360), 620))
 
+                // Right column is always the big lyrics or the queue.
                 ZStack {
                     switch model.panes.pane {
-                    case .main:
-                        mainPane(compact: compact)
-                            .padding(.horizontal, gutter)
-                            .transition(.opacity)
-                    case .lyrics:
+                    case .main, .lyrics:
                         LyricsPanel()
                             .padding(.horizontal, NowPlayingLayout.gutter)
                             .transition(.opacity)
@@ -239,32 +237,24 @@ struct LandscapePlayer: View {
         .ignoresSafeArea()
     }
 
-    /// Where the session came from, the credits, the scrubber, the transport and the volume — the
-    /// portrait deck less the row the left column already has. Centred: there's no artwork above
-    /// it to hand spare height to.
-    private func mainPane(compact: Bool) -> some View {
+    /// Credits, hairline scrubber, transport, volume and the lyrics/output/queue row,
+    /// stacked under the sleeve like Octave's left card.
+    private func leftControls(compact: Bool) -> some View {
         let roomy = UIDevice.current.userInterfaceIdiom == .pad && size.width >= 880 && size.height >= 560
-        let scale: CGFloat = roomy ? 1.18 : 1
-        return VStack(alignment: .leading, spacing: compact ? 2 : 8 * scale) {
-            if !settings.hideSongStatus, let caption = player.playingFrom?.caption {
-                // Tappable, as LandscapeMainPane's `onOpenCaption`: back to where the music came from.
-                Button {
-                    PlayerPlaybackOrigin.open(song: song, player: player, router: router, model: model)
-                } label: {
-                    Text(caption)
-                        .font((roomy ? Font.footnote : .caption2).weight(.semibold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("nowPlaying.playingFrom")
-            }
+        let scale: CGFloat = roomy ? 1.12 : 1
+        return VStack(alignment: .leading, spacing: compact ? 2 : 6) {
             PlayerCredits(song: song, model: model)
-            PlayerDeck(song: song, model: model, showsActions: false, compact: compact)
+            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion,
+                               badge: PlayerQuality.badge(player: player, app: app))
+            PlayerTransport(compact: compact)
+            if settings.hideVolumeBar {
+                Color.clear.frame(height: 32)
+            } else {
+                PlayerVolumeRow { model.volumeDragging = $0 }
+            }
+            Spacer().frame(height: compact ? 2 : 8)
+            PlayerActions(song: song, model: model)
         }
         .environment(\.playerControlScale, scale)
-        .frame(maxWidth: NowPlayingLayout.maxWidth)
-        .frame(maxHeight: .infinity)
     }
 }
