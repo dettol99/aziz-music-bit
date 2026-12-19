@@ -97,14 +97,14 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         } catch let error as AudioSourceUnavailable {
             try Task.checkCancellation()
             SourcesLog.d("Primary audio unavailable, checking other enabled sources")
-            if let copy = try await recoveryCopy(target, request: request) { return copy }
+            if let copy = try await recoveryCopy(song, target, request: request) { return copy }
             throw error
         }
     }
 
     /// A reachable copy can still work when a lossless lookup or the usual quality upgrade
     /// threshold ruled it out. Only consider sources enabled for this request.
-    private func recoveryCopy(_ target: TrackMatcher.Target, request: StreamRequest) async throws -> ResolvedStream? {
+    private func recoveryCopy(_ song: Song, _ target: TrackMatcher.Target, request: StreamRequest) async throws -> ResolvedStream? {
         // Video tracks too: when YouTube itself cannot serve the video, a strictly
         // matched audio copy from another source is better than silence.
         guard target.title.nonBlank != nil, target.artist.nonBlank != nil,
@@ -113,7 +113,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         let eligible = registry.active().filter {
             $0.kind != .youtube && request.permits($0.kind) && (!download || $0.allowsDownloads)
         }
-        guard !eligible.isEmpty else { return nil }
+        guard !eligible.isEmpty else { return await alternateYouTubeCopy(song, target, request: request) }
         do {
             let recovered = try await withTimeout(Self.firstBytesTimeout) {
                 try await self.bestAcross(
@@ -124,13 +124,34 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 )?.1
             }
             try Task.checkCancellation()
-            return recovered ?? nil
+            if let recovered { return recovered }
+            return await alternateYouTubeCopy(song, target, request: request)
         } catch let error as CancellationError {
             throw error
         } catch {
             SourcesLog.w("Audio recovery failed: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// Last resort: another YouTube upload of the same recording (official lyrics
+    /// video vs the album auto-generated track, say), strictly matched by
+    /// ``TrackMatcher`` and never the row that just failed. Guest clients are
+    /// refused some album tracks while the official video of the same song plays.
+    private func alternateYouTubeCopy(_ song: Song, _ target: TrackMatcher.Target,
+                                      request: StreamRequest) async -> ResolvedStream? {
+        guard request.purpose == .playback,
+              let searcher = environment.youTubeSearch,
+              let streams = environment.youTubeStreams else { return nil }
+        let query = "\(target.title) \(target.artist)"
+        guard let candidates = try? await searcher.searchSongs(query) else { return nil }
+        let others = candidates.filter { $0.videoId != song.videoId }
+        guard let match = TrackMatcher.best(others, target) else {
+            SourcesLog.d("No alternate YouTube copy matched '\(target.title)'")
+            return nil
+        }
+        SourcesLog.d("Alternate YouTube copy for '\(target.title)': \(match.videoId)")
+        return try? await streams.resolveStream(for: match, request: request)
     }
 
     private func youTube(_ song: Song, request: StreamRequest) async throws -> ResolvedStream {

@@ -121,14 +121,26 @@ struct RootTabView: View {
             // landscape card (square sleeve, artwork backdrop, lyrics) actually playing.
             guard UserDefaults.standard.bool(forKey: "azizDemoPlayer") else { return }
             try? await Task.sleep(for: .seconds(2))
-            let song = Song(
-                videoId: "dQw4w9WgXcQ",
-                title: "Never Gonna Give You Up",
-                artist: "Rick Astley",
-                thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
-                durationText: "3:33",
-                isVideo: true
-            )
+            // `-azizDemoSong abdul|ahlam` plays Aziz's exact failing Arabic tracks.
+            let demo = UserDefaults.standard.string(forKey: "azizDemoSong") ?? ""
+            let song: Song
+            switch demo {
+            case "abdul":
+                song = Song(videoId: "jvPsQWqxXCM", title: "أنا يندم علي",
+                            artist: "عبدالمجيد عبدالله", durationText: "3:54")
+            case "ahlam":
+                song = Song(videoId: "vRHtRH94Afk", title: "مدري خيال ومر",
+                            artist: "أحلام", durationText: "5:34")
+            default:
+                song = Song(
+                    videoId: "dQw4w9WgXcQ",
+                    title: "Never Gonna Give You Up",
+                    artist: "Rick Astley",
+                    thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                    durationText: "3:33",
+                    isVideo: true
+                )
+            }
             _ = player.play([song])
             try? await Task.sleep(for: .seconds(3))
             router.nowPlaying.open()

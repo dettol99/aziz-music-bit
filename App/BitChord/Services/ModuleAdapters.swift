@@ -64,23 +64,32 @@ struct YouTubeStreamResolving: StreamResolving {
             do {
                 return Self.resolved(try await resolver.resolve(song.videoId))
             } catch StreamResolutionError.permanentlyUnplayable(let reason) {
-                throw RestrictedAudio(verdict: reason)
+                // Guest-only since sign-in was removed: a verdict can be bound to the
+                // burned visitor session, not the track. One fresh-session retry,
+                // single-flight through the gate below.
+                TrackLog.w("Player", "verdict (\(reason)); retrying with a fresh session", about: song.videoId)
+                return try await freshRetry(song)
             } catch StreamResolutionError.noPlayableStream(let detail) {
-                // Guest-only since sign-in was removed: a burned visitor id or clients
-                // benched/excluded under the old session can exhaust the whole walk.
-                // Clear every verdict and the visitor id, then walk once more fresh
-                // before telling the listener the audio is unavailable.
                 TrackLog.w("Player", "first walk exhausted (\(detail)); retrying with a fresh session", about: song.videoId)
-                await resolver.onSessionChanged()
-                do {
-                    return Self.resolved(try await resolver.resolve(song.videoId))
-                } catch StreamResolutionError.permanentlyUnplayable(let reason) {
-                    throw RestrictedAudio(verdict: reason)
-                } catch StreamResolutionError.noPlayableStream(let detail) {
-                    TrackLog.w("Player", detail, about: song.videoId)
-                    throw AudioSourcesExhausted(L10n.tr("track_audio_unavailable"))
-                }
+                return try await freshRetry(song)
             }
+        }
+    }
+
+    /// One fresh-session retry. The reset is single-flight and rate-limited through
+    /// ``FreshSessionRetryGate``: build10/11 let every waiter call `onSessionChanged()`
+    /// itself, and that call fails every in-flight walk — including another waiter's
+    /// retry — so concurrent resolves (play + preload/read-ahead) killed each other
+    /// and surfaced as Audio unavailable.
+    private func freshRetry(_ song: Song) async throws -> ResolvedStream {
+        await FreshSessionRetryGate.shared.resetOnce(resolver)
+        do {
+            return Self.resolved(try await resolver.resolve(song.videoId))
+        } catch StreamResolutionError.permanentlyUnplayable(let reason) {
+            throw RestrictedAudio(verdict: reason)
+        } catch StreamResolutionError.noPlayableStream(let detail) {
+            TrackLog.w("Player", detail, about: song.videoId)
+            throw AudioSourcesExhausted(L10n.tr("track_audio_unavailable"))
         }
     }
 
@@ -160,5 +169,23 @@ struct InnerTubeLyricsClient: LyricsInnerTubeClient {
 
     func transcript(videoId: String) async throws -> Data {
         try await client.transcript(videoId: videoId).serialized()
+    }
+}
+/// Serialises guest-session resets: at most one `onSessionChanged()` in flight, and
+/// at most one per minute, however many tracks fail at once. Waiters share the reset
+/// and then resolve under the fresh visitor id instead of resetting again.
+actor FreshSessionRetryGate {
+    static let shared = FreshSessionRetryGate()
+    private var inFlight: Task<Void, Never>?
+    private var lastReset: Date?
+
+    func resetOnce(_ resolver: StreamResolver) async {
+        if let inFlight { await inFlight.value; return }
+        if let lastReset, Date().timeIntervalSince(lastReset) < 60 { return }
+        let task = Task { await resolver.onSessionChanged() }
+        inFlight = task
+        await task.value
+        lastReset = Date()
+        inFlight = nil
     }
 }
