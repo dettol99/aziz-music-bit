@@ -45,29 +45,29 @@ struct OctaveBackdrop: View {
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
                             .blur(radius: 60)
-                            .saturation(1.25)
-                            .brightness(0.05)
+                            .saturation(1.0)
                             .clipped()
                         // Shrunk drifting copies on top: colours move slowly, and a small
                         // contrasting patch (the pink dress) stays small and low.
                         layer(shown, size: proxy.size, scale: 1.0 / 1.45,
-                              rotation: t * 360.0 / 240.0, offset: .zero, opacity: 0.5)
+                              rotation: t * 360.0 / 240.0, offset: .zero, opacity: 0.38)
                         layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: -t * 360.0 / 70.0,
                               offset: CGSize(width: -0.175 * proxy.size.width, height: 0.105 * proxy.size.height),
-                              opacity: 0.35)
+                              opacity: 0.26)
                         layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: t * 360.0 / 120.0,
                               offset: CGSize(width: 0.49 * proxy.size.width * cos(t * 2 * .pi / 90.0) * 0.25,
                                              height: 0.49 * proxy.size.height * sin(t * 2 * .pi / 90.0) * 0.25),
-                              opacity: 0.3)
+                              opacity: 0.22)
                     }
-                    // Light veils only: the earlier 0.5 black + 0.1 white stack washed the
-                    // artwork out to uniform grey on dark covers.
-                    Color.black.opacity(colorScheme == .dark ? 0.12 : 0.05)
-                    Color.white.opacity(0.06)
+                    // MeloX's full veil stack: this is what calms the artwork into Octave's
+                    // quiet sky-blue / maroon wash instead of saturated patches. The shrink
+                    // keeps a contrasting colour (the pink dress) a small low patch.
+                    Color.black.opacity(colorScheme == .dark ? 0.5 : 0.35)
+                    Color.white.opacity(0.1)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.25), location: 1)],
+                                           .init(color: .black.opacity(0.4), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
