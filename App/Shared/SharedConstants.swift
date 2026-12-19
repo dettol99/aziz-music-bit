@@ -1,6 +1,7 @@
 // Shared constants and dynamic App Group resolution across the app and extensions (AltStore/SideStore, LC+SideStore, and mobileprovision fallback).
 
 import Foundation
+import Security
 
 /// Code compiled into the app, the widget extension and the Share Extension.
 enum SharedConstants {
@@ -34,9 +35,52 @@ enum SharedConstants {
         return nil
     }
 
-    /// Candidate App Group IDs in priority order: `ALTAppGroups`, `embedded.mobileprovision`, derived bundle/team IDs, then `defaultAppGroup`.
+    /// App Groups actually granted in this process's code signature (what Feather/zsign
+    /// really signed, after Merge Entitlements rewrote the profile's wildcards).
+    static var signedAppGroups: [String] {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(
+                task, "com.apple.security.application-groups" as CFString, nil
+              ) as? [String] else { return [] }
+        return value
+    }
+
+    /// Every plausible spelling of a granted group: verbatim, `*` expanded to the
+    /// host bundle ID (Feather replaces `*` with the bundle ID, so a profile group
+    /// of `*` is signed as just the bundle ID and `group.*` as `group.<bundleID>`),
+    /// and a `group.`-prefixed variant when the granted string lacks it.
+    private static func appendExpanded(_ group: String, to list: inout [String]) {
+        let hostID = hostAppBundle.bundleIdentifier ?? baseBundleIdentifier
+        var variants = [group]
+        if group.contains("*") {
+            variants.append(group.replacingOccurrences(of: "*", with: hostID))
+        }
+        for variant in variants {
+            appendUnique(variant, to: &list)
+            if !variant.hasPrefix("group.") {
+                appendUnique("group.\(variant)", to: &list)
+            }
+        }
+    }
+
+    /// Human-readable diagnostics for the Widgets screen.
+    static var appGroupDiagnostics: String {
+        let profile = provisioningMetadata(for: hostAppBundle).applicationGroups
+        return "bundle: \(hostAppBundle.bundleIdentifier ?? "?") · signed groups: "
+            + (signedAppGroups.isEmpty ? "none" : signedAppGroups.joined(separator: ", "))
+            + " · profile groups: "
+            + (profile.isEmpty ? "none" : profile.joined(separator: ", "))
+    }
+
+    /// Candidate App Group IDs in priority order: signed entitlements, `ALTAppGroups`, `embedded.mobileprovision`, derived bundle/team IDs, then `defaultAppGroup`.
     static var candidateAppGroups: [String] {
         var candidates: [String] = []
+
+        // 0. Groups the signature actually grants (paid-cert/Feather case: the
+        // profile's generic/wildcard group, rewritten at signing time).
+        for group in signedAppGroups {
+            appendExpanded(group, to: &candidates)
+        }
         let bundles = uniqueBundles([Bundle.main, hostAppBundle, widgetExtensionBundle].compactMap { $0 })
 
         // 1. Explicit AltStore / SideStore ALTAppGroups overrides from Info.plist.
@@ -65,14 +109,14 @@ enum SharedConstants {
 
         // Prefer BitChord-scoped provisioned groups before any shared host/LiveContainer group.
         for group in commonGroups where isBitChordGroup(group) {
-            appendUnique(group, to: &candidates)
+            appendExpanded(group, to: &candidates)
         }
         for group in hostProvision.applicationGroups + mainProvision.applicationGroups where isBitChordGroup(group) {
-            appendUnique(group, to: &candidates)
+            appendExpanded(group, to: &candidates)
         }
 
         // 3. Derived candidates when a signer omits ALTAppGroups (e.g., LC+SideStore / Sideloadly).
-        if let hostID = hostAppBundle.bundleIdentifier, !hostID.isEmpty, hostID != baseBundleIdentifier {
+        if let hostID = hostAppBundle.bundleIdentifier, !hostID.isEmpty {
             appendUnique("group.\(hostID)", to: &candidates)
         }
         let teamIDs = (hostProvision.teamIdentifiers + mainProvision.teamIdentifiers + (widgetProvision?.teamIdentifiers ?? []))
@@ -82,10 +126,10 @@ enum SharedConstants {
 
         // 4. Remaining provisioned groups (shared intersection first, then individual bundle entitlements).
         for group in commonGroups {
-            appendUnique(group, to: &candidates)
+            appendExpanded(group, to: &candidates)
         }
         for group in hostProvision.applicationGroups + mainProvision.applicationGroups + (widgetProvision?.applicationGroups ?? []) {
-            appendUnique(group, to: &candidates)
+            appendExpanded(group, to: &candidates)
         }
 
         // 5. Default Xcode / TrollStore App Group fallback.
