@@ -638,9 +638,9 @@ private struct LyricsList: View {
                 && model.leadLine == index && line.timeMs > clock.positionMs
             let inFocus = active || arriving
             let falloff = LyricRowStyle.alpha(synced: synced, active: inFocus, browsing: model.browsing, distance: offset)
-            let alpha = isPad ? max(falloff, 0.66) : falloff
+            let alpha = falloff
             let radius = LyricRowStyle.blur(synced: synced, active: inFocus, browsing: model.browsing, distance: offset, blurEnabled: blurEnabled)
-            let blur = isPad ? radius * 0.5 : radius
+            let blur = radius
             if line.isGap {
                 LyricGapRow(
                     line: line,
@@ -822,7 +822,7 @@ private struct LyricRowButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(LyricRowStyle.scale(pressed: configuration.isPressed, active: active), anchor: alignEnd ? .trailing : .leading)
             .animation(LyricMotion.easing(milliseconds: configuration.isPressed ? 120 : 400, reduceMotion: systemReduceMotion), value: configuration.isPressed)
-            .animation(LyricMotion.easing(milliseconds: 400, reduceMotion: systemReduceMotion), value: active)
+            .animation(LyricMotion.easing(milliseconds: 550, reduceMotion: systemReduceMotion), value: active)
     }
 }
 
