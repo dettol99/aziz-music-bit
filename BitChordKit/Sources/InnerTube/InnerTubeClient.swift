@@ -275,8 +275,12 @@ public actor InnerTubeClient {
     static func normalizeDataSyncId(_ raw: String?) -> String? {
         guard let value = raw.nonBlank else { return nil }
         guard value.contains("||") else { return value }
-        return value.substring(after: "||", missing: "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value.substring(after: "||", missing: "").trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? value.substring(before: "||").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value.substring(before: "||").trimmingCharacters(in: .whitespacesAndNewlines)
+        let after = value.components(separatedBy: "||").dropFirst().joined(separator: "||")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !after.isEmpty { return after }
+        let before = value.components(separatedBy: "||").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (before?.isEmpty == false) ? before : nil
     }
 
     static func sessionScope(fromShell html: String) -> (scope: InnerTubeSessionScope, visitorData: String?, signedIn: Bool)? {
