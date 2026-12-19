@@ -4,7 +4,6 @@ import SwiftUI
 /// which other sheets also used).
 struct FittedSheet: ViewModifier {
     @State private var height: CGFloat = 320
-
     func body(content: Content) -> some View {
         ScrollView(.vertical) {
             content
@@ -17,7 +16,6 @@ struct FittedSheet: ViewModifier {
         .presentationDragIndicator(.visible)
     }
 }
-
 extension View {
     func fittedSheet() -> some View { modifier(FittedSheet()) }
 }
