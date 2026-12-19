@@ -1,7 +1,9 @@
 import BitChordCore
 import Canvas
+import CoreImage
 import SwiftUI
 import Theming
+import UIKit
 
 // Ports ui/player/PlayerMeshBackdrop.kt (the artwork's own colours reduced to a mesh, hung from
 // where the sleeve stops), its PlayerArtworkBlurBackdrop (one pre-blurred cover for the lyrics and

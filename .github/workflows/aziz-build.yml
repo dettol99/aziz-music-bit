@@ -1,0 +1,93 @@
+name: Aziz Build IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aziz-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          for candidate in /Applications/Xcode_26.6.app /Applications/Xcode_27.app /Applications/Xcode.app; do
+            if [ -d "$candidate/Contents/Developer" ]; then echo "DEVELOPER_DIR=$candidate/Contents/Developer" >> "$GITHUB_ENV"; break; fi
+          done
+          xcodebuild -version
+      - name: Build IPA (unsigned, Feather re-signs)
+        run: |
+          xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .derived-release -jobs 3 \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log; test ${PIPESTATUS[0]} -eq 0
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E 'error:' build.log | head -60 > errors.txt || true
+          python3 -c "import json,urllib.request,os; body=open('errors.txt').read() or 'no errors captured'; req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/commits/'+os.environ['GITHUB_SHA']+'/comments', data=json.dumps({'body':body[:60000]}).encode(), headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'}); print(urllib.request.urlopen(req).status)"
+      - name: Package IPA
+        run: |
+          APP=.derived-release/Build/Products/Release-iphoneos/BitChord.app
+          ls "$APP"
+          STAGE=$(mktemp -d); mkdir -p "$STAGE/Payload"; cp -R "$APP" "$STAGE/Payload/"
+          STAGED="$STAGE/Payload/BitChord.app"
+          find "$STAGED" -name "*.framework" -type d -prune | while read -r fw; do codesign --force --sign - --timestamp=none "$fw"; done
+          codesign --force --sign - --timestamp=none --entitlements App/Config/BitChordWidget.entitlements "$STAGED/PlugIns/BitChordWidgetExtension.appex" || true
+          codesign --force --sign - --timestamp=none --entitlements App/Config/BitChordShare.entitlements "$STAGED/PlugIns/BitChordShareExtension.appex" || true
+          codesign --force --sign - --timestamp=none --entitlements App/Config/BitChord.entitlements "$STAGED"
+          (cd "$STAGE" && zip -qry - Payload) > AzizMusic.ipa
+          ls -lh AzizMusic.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AzizMusic-IPA
+          path: AzizMusic.ipa
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aziz-build-${{ github.run_number }}
+          name: AzizMusic (BitChord base) build ${{ github.run_number }}
+          files: AzizMusic.ipa
+      - name: Simulator screenshots (landscape iPad)
+        continue-on-error: true
+        run: |
+          xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
+            -sdk iphonesimulator -derivedDataPath simbuild -jobs 3 \
+            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO 2>&1 | tail -5
+          APP=$(find simbuild/Build/Products -name 'BitChord.app' | head -1); echo "APP=$APP"
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"); echo "BID=$BID"
+          xcrun simctl list devices available | grep -i ipad | head -5
+          UDID=$(xcrun simctl list devices available | grep -i 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p screenshots
+          xcrun simctl launch "$UDID" "$BID" || true
+          sleep 15
+          xcrun simctl io "$UDID" screenshot screenshots/home.png
+          sleep 5
+          xcrun simctl io "$UDID" screenshot screenshots/home-t5.png
+          ls -lh screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+      - name: Push screenshots branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d screenshots ] && [ -n "$(ls screenshots)" ] || exit 0
+          cd screenshots; git init -q -b shots
+          git config user.email ci@github.com; git config user.name ci
+          git add .; git commit -qm "screenshots run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" shots:screenshots
