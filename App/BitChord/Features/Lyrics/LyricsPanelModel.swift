@@ -70,11 +70,12 @@ final class LyricsPanelModel {
 /// browsing flatten, INACTIVE_SCALE / PRESSED_SCALE). Pure, so the hierarchy is testable.
 enum LyricRowStyle {
     /// Indexed by distance from the playing line; the last entry stands for everything further.
-    static let falloffAlpha: [Double] = [1, 0.8, 0.7, 0.58, 0.46]
-    static let falloffBlur: [CGFloat] = [0, 1, 1, 1.7, 2.4]
+    static let falloffAlpha: [Double] = [1, 0.62, 0.5, 0.4, 0.32]
+    static let falloffBlur: [CGFloat] = [0, 1.6, 2.2, 3, 3.8]
     static let browsingAlpha = 0.8
-    static let inactiveScale: CGFloat = 0.98
-    static let pressedScale: CGFloat = 0.96
+    static let inactiveScale: CGFloat = 0.94
+    static let activeScale: CGFloat = 1.04
+    static let pressedScale: CGFloat = 0.92
     /// The unsung tail of a word-synced line, and a not-yet-sung line on a line-synced source.
     static let unsungAlpha = 0.45
     static let plainAlpha = 0.95
@@ -101,7 +102,7 @@ enum LyricRowStyle {
 
     static func scale(pressed: Bool, active: Bool) -> CGFloat {
         if pressed { return pressedScale }
-        return active ? 1 : inactiveScale
+        return active ? activeScale : inactiveScale
     }
 
     /// The whole-line brightness of a line with no word timings: lit once it starts (or when the
