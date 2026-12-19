@@ -104,13 +104,14 @@ final class SyncedLyricsPanelTests: XCTestCase {
         XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: false, browsing: true, distance: 3), 0.8, "reading by hand flattens the stack")
         XCTAssertEqual(LyricRowStyle.alpha(synced: false, active: false, browsing: false, distance: 3), 0.95)
 
-        XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: true), 2.4)
+        XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: true), 3.8)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: true, browsing: false, distance: 0, blurEnabled: true), 0)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: true, distance: 4, blurEnabled: true), 0)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: false), 0)
 
-        XCTAssertEqual(LyricRowStyle.scale(pressed: true, active: true), 0.96)
-        XCTAssertEqual(LyricRowStyle.scale(pressed: false, active: false), 0.98)
+        XCTAssertEqual(LyricRowStyle.scale(pressed: true, active: true), 0.92)
+        XCTAssertEqual(LyricRowStyle.scale(pressed: false, active: false), 0.94)
+        XCTAssertEqual(LyricRowStyle.scale(pressed: false, active: true), 1.04)
         XCTAssertEqual(LyricRowStyle.tailAlpha(sung: false), 0.45)
         XCTAssertEqual(LyricRowStyle.litAlpha(synced: true, sung: false, active: false), 0.45)
         XCTAssertEqual(LyricRowStyle.litAlpha(synced: false, sung: false, active: false), 1)
