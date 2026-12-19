@@ -350,6 +350,18 @@ final class ClientCatalogWalkTests: XCTestCase {
         XCTAssertEqual(stream.profileId, "visionos")
     }
 
+    /// Benched is demoted, never dropped: when the only unbenched client answers SABR-only,
+    /// the walk still asks the benched one (Aziz's 2026-12-20 log: only web_embedded/mweb
+    /// were asked, both SABR-only, while benched web_remix held usable cipher formats).
+    func testBenchedClientIsAskedAfterOthersFail() async throws {
+        let youtube = FakeYouTube()
+        let extractor = youtube.extractor(catalog: [.visionOS, .ios])
+        for _ in 0..<3 { await extractor.noteProbe(profileId: "visionos", ok: false) }
+        let stream = try found(await extractor.extract(videoId: video, selection: .playback(maxKbps: .max), skip: []))
+        XCTAssertEqual(stream.profileId, "visionos")
+        XCTAssertEqual(youtube.playerRequests.map(\.client), ["IOS", "VISIONOS"])
+    }
+
     func testNoncesAreSixteenURLSafeCharacters() {
         let cpn = InnerTubeStreamExtractor.newCpn()
         XCTAssertEqual(cpn.count, 16)

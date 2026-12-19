@@ -278,8 +278,8 @@ enum StreamSelection: Equatable, Sendable {
         }
     }
 
-    func accepts(_ format: PlayerResponse.Format) -> Bool {
-        guard format.isAudio, !format.isAlternateRendition else { return false }
+    func accepts(_ format: PlayerResponse.Format, allowAlternate: Bool = false) -> Bool {
+        guard format.isAudio, allowAlternate || !format.isAlternateRendition else { return false }
         switch self {
         case .playback(_, .aac), .preferredDownload(_, .aac):
             return format.isMP4Audio
@@ -293,7 +293,11 @@ enum StreamSelection: Equatable, Sendable {
     /// The format to use out of `formats`, or nil when none is acceptable. Only formats that
     /// carry a `url` or a `signatureCipher` count; SABR-only answers have neither.
     func pick(from formats: [PlayerResponse.Format]) -> PlayerResponse.Format? {
-        let usable = formats.filter { accepts($0) && ($0.url != nil || $0.signatureCipher != nil || $0.cipher != nil) }
+        var usable = formats.filter { accepts($0) && ($0.url != nil || $0.signatureCipher != nil || $0.cipher != nil) }
+        if usable.isEmpty {
+            // Last resort: a drc/dubbed rendition of the same song beats no audio at all.
+            usable = formats.filter { accepts($0, allowAlternate: true) && ($0.url != nil || $0.signatureCipher != nil || $0.cipher != nil) }
+        }
         switch self {
         case .playback(_, .aac), .preferredDownload(_, .aac):
             return underCeiling(usable.map { (kbps: $0.kbps, value: $0) }, maxKbps: maxKbps)

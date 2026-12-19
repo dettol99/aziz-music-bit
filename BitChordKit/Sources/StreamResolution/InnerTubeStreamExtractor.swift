@@ -92,7 +92,7 @@ actor InnerTubeStreamExtractor {
     func extract(videoId: String, selection: StreamSelection, skip: Set<String>, preferAuthenticated: Bool = false,
                  probe: StreamURLProbe? = nil, signedInDenied: Bool = false) async -> ExtractionOutcome {
         let authSession = await auth?.streamAuthSession()
-        let ruledOut = excludedClients(for: videoId).union(skip)
+        let ruledOut = excludedClients(for: videoId)
         var permanent: [PermanentReason] = []
         var accountAgeGate = false
         var signedInPlayable = false
@@ -103,11 +103,17 @@ actor InnerTubeStreamExtractor {
         var timeouts = 0
         var details: [String] = []
 
-        var queue = catalog.filter { !ruledOut.contains($0.id) && !isBenched($0.id) }
-        if queue.isEmpty {
-            // Everything benched: better to ask a benched client than nobody.
-            queue = catalog.filter { !ruledOut.contains($0.id) }
-        }
+        // Nobody is ever dropped from the walk: benched clients (probe refusals) and clients
+        // excluded for this track (mid-play refusal) are demoted to the end, not removed.
+        // Aziz's log (2026-12-20) showed only web_embedded/mweb being asked — both SABR-only
+        // for that track — while the four benched clients, web_remix among them with usable
+        // cipher formats, were never asked at all. Only the caller's explicit `skip`
+        // (already refused in this attempt) removes a client.
+        let benched = Set(catalog.map(\.id).filter { isBenched($0) })
+        let askable = catalog.filter { !skip.contains($0.id) }
+        var queue = askable.filter { !ruledOut.contains($0.id) && !benched.contains($0.id) }
+            + askable.filter { !ruledOut.contains($0.id) && benched.contains($0.id) }
+            + askable.filter { ruledOut.contains($0.id) }
         if preferAuthenticated, authSession != nil {
             queue = queue.filter { $0.sendsAuth } + queue.filter { !$0.sendsAuth }
         } else if authSession != nil, skip.isEmpty, now() >= musicPriorityPausedUntil,
@@ -177,7 +183,14 @@ actor InnerTubeStreamExtractor {
                 let formats = response.audioFormats
                 if selection.offersContainer(formats) { offered = true }
                 guard let preferred = selection.pick(from: formats) else {
-                    details.append("\(profile.id): no usable format")
+                    // Name what was offered: SABR-only answers (mweb/web_embedded for some
+                    // tracks) list itags with neither url nor cipher, which reads very
+                    // differently in a log from an answer with no audio at all.
+                    let itags = formats.map { String($0.itag) }.joined(separator: ",")
+                    var why = "itags \(itags.isEmpty ? "none" : itags)"
+                    if response.streamingData?.serverAbrStreamingUrl != nil { why += ", SABR" }
+                    if response.streamingData?.hlsManifestUrl != nil { why += ", HLS" }
+                    details.append("\(profile.id): no usable format (\(why))")
                     break
                 }
                 // A playable response can offer both Opus and AAC, including on the direct
