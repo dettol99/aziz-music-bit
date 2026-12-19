@@ -101,13 +101,6 @@
     {
       "target": {
         "containerPath": "container:../BitChordKit",
-        "identifier": "ListenTogetherTests",
-        "name": "ListenTogetherTests"
-      }
-    },
-    {
-      "target": {
-        "containerPath": "container:../BitChordKit",
         "identifier": "IntegrationsTests",
         "name": "IntegrationsTests"
       }

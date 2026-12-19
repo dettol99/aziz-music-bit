@@ -208,8 +208,6 @@ enum L10n {
     static var automixPerformanceSubtitle: String { tr("automix_performance_subtitle") }
     /// Higher performance analyses tracks faster, but can use more battery and make the phone warmer.
     static var automixPerformanceWarning: String { tr("automix_performance_warning") }
-    /// Automix: stopped in listen together
-    static var automixStoppedInParty: String { tr("automix_stopped_in_party") }
     /// AutoPlay
     static var autoplay: String { tr("autoplay") }
     /// Similar music will keep playing
@@ -834,214 +832,10 @@ enum L10n {
     static func listenMostAround(_ a1: String) -> String { String(format: tr("listen_most_around"), locale: LanguageBundle.locale, a1) }
     /// Listen Now
     static var listenNow: String { tr("listen_now") }
-    /// Listen together
-    static var listenTogether: String { tr("listen_together") }
-    /// Recent activity
-    static var listenTogetherActivity: String { tr("listen_together_activity") }
-    /// Added to the queue
-    static var listenTogetherActivityAdded: String { tr("listen_together_activity_added") }
-    /// Changed party size
-    static var listenTogetherActivityChangedSize: String { tr("listen_together_activity_changed_size") }
-    /// Cleared upcoming tracks
-    static var listenTogetherActivityCleared: String { tr("listen_together_activity_cleared") }
-    /// This session only · latest first · up to 100 actions
-    static var listenTogetherActivityFooter: String { tr("listen_together_activity_footer") }
-    /// Paused playback
-    static var listenTogetherActivityPaused: String { tr("listen_together_activity_paused") }
-    /// Started playback
-    static var listenTogetherActivityPlayed: String { tr("listen_together_activity_played") }
-    /// Removed a listener
-    static var listenTogetherActivityRemovedMember: String { tr("listen_together_activity_removed_member") }
-    /// Removed a queued track
-    static var listenTogetherActivityRemovedTrack: String { tr("listen_together_activity_removed_track") }
-    /// Reordered the queue
-    static var listenTogetherActivityReordered: String { tr("listen_together_activity_reordered") }
-    /// Sought in the track
-    static var listenTogetherActivitySeeked: String { tr("listen_together_activity_seeked") }
-    /// Skipped ahead
-    static var listenTogetherActivitySkipped: String { tr("listen_together_activity_skipped") }
-    /// Updated the party
-    static var listenTogetherActivityUpdated: String { tr("listen_together_activity_updated") }
-    /// Went back
-    static var listenTogetherActivityWentBack: String { tr("listen_together_activity_went_back") }
-    /// Away — their slot is held
-    static var listenTogetherAway: String { tr("listen_together_away") }
-    /// Party code
-    static var listenTogetherCode: String { tr("listen_together_code") }
-    /// Read it out or send it. O and I aren’t used, so an “oh” is always a zero.
-    static var listenTogetherCodeFooter: String { tr("listen_together_code_footer") }
-    /// Six letters or digits
-    static var listenTogetherCodeHint: String { tr("listen_together_code_hint") }
-    /// Create a party
-    static var listenTogetherCreate: String { tr("listen_together_create") }
-    /// Create a party
-    static var listenTogetherCreateAction: String { tr("listen_together_create_action") }
-    /// You get a six-character code. Anyone who has it can join, up to %1$d devices including yours.
-    static func listenTogetherCreateFooter(_ a1: Int) -> String { String(format: tr("listen_together_create_footer"), locale: LanguageBundle.locale, a1) }
-    /// Pick how you’ll show up, and how many can join.
-    static var listenTogetherCreateSheetSubtitle: String { tr("listen_together_create_sheet_subtitle") }
-    /// Get a code to share with friends
-    static var listenTogetherCreateSubtitle: String { tr("listen_together_create_subtitle") }
-    /// Creating…
-    static var listenTogetherCreating: String { tr("listen_together_creating") }
-    /// Use your own server
-    static var listenTogetherCustomServer: String { tr("listen_together_custom_server") }
-    /// Connected to custom server
-    static var listenTogetherCustomServerConnected: String { tr("listen_together_custom_server_connected") }
-    /// This party is hosted on an external server:
-    static func listenTogetherCustomServerDialogMessage(_ a1: String, _ a2: String) -> String { String(format: tr("listen_together_custom_server_dialog_message"), locale: LanguageBundle.locale, a1, a2) }
-    /// Join party on custom server?
-    static var listenTogetherCustomServerDialogTitle: String { tr("listen_together_custom_server_dialog_title") }
-    /// Leave this empty to use the default server. If you run your own copy, everyone in the party has to b
-    static var listenTogetherCustomServerFooter: String { tr("listen_together_custom_server_footer") }
-    /// Custom server saved
-    static var listenTogetherCustomServerSaved: String { tr("listen_together_custom_server_saved") }
-    /// Switch & Join
-    static var listenTogetherCustomServerSwitchAndJoin: String { tr("listen_together_custom_server_switch_and_join") }
-    /// Custom server unreachable. Using default server fallback.
-    static var listenTogetherCustomServerUnreachableFallback: String { tr("listen_together_custom_server_unreachable_fallback") }
-    /// Server URL contains an invalid path
-    static var listenTogetherErrInvalidPath: String { tr("listen_together_err_invalid_path") }
-    /// Server port must be between 1 and 65535
-    static var listenTogetherErrInvalidPort: String { tr("listen_together_err_invalid_port") }
-    /// Server URL must not include fragments
-    static var listenTogetherErrNoFragment: String { tr("listen_together_err_no_fragment") }
-    /// Server URL must not include a path
-    static var listenTogetherErrNoPath: String { tr("listen_together_err_no_path") }
-    /// Server URL must not include query parameters
-    static var listenTogetherErrNoQuery: String { tr("listen_together_err_no_query") }
-    /// Server URLs cannot contain spaces
-    static var listenTogetherErrWhitespace: String { tr("listen_together_err_whitespace") }
-    /// This party is full
-    static var listenTogetherFull: String { tr("listen_together_full") }
-    /// Host
-    static var listenTogetherHost: String { tr("listen_together_host") }
-    /// Only you can change capacity or remove listeners
-    static var listenTogetherHostControls: String { tr("listen_together_host_controls") }
-    /// Only I control the music
-    static var listenTogetherHostOnly: String { tr("listen_together_host_only") }
     /// Only the host can control the music
     static var listenTogetherHostOnlyNotice: String { tr("listen_together_host_only_notice") }
-    /// Everyone else listens along and can pause on their own device
-    static var listenTogetherHostOnlySubtitle: String { tr("listen_together_host_only_subtitle") }
-    /// In a party · %1$s
-    static func listenTogetherInParty(_ a1: String) -> String { String(format: tr("listen_together_in_party"), locale: LanguageBundle.locale, a1) }
-    /// In sync · %1$d ms round trip
-    static func listenTogetherInSync(_ a1: Int) -> String { String(format: tr("listen_together_in_sync"), locale: LanguageBundle.locale, a1) }
     /// Invalid server URL. Please enter a valid address (e.g. https://your-server.com)
     static var listenTogetherInvalidServerUrl: String { tr("listen_together_invalid_server_url") }
-    /// Invite
-    static var listenTogetherInvite: String { tr("listen_together_invite") }
-    /// Invite friends to your party
-    static var listenTogetherInviteTitle: String { tr("listen_together_invite_title") }
-    /// %1$s’s Jam
-    static func listenTogetherJam(_ a1: String) -> String { String(format: tr("listen_together_jam"), locale: LanguageBundle.locale, a1) }
-    /// Listening together
-    static var listenTogetherJamUnnamed: String { tr("listen_together_jam_unnamed") }
-    /// Join a party
-    static var listenTogetherJoin: String { tr("listen_together_join") }
-    /// Join
-    static var listenTogetherJoinAction: String { tr("listen_together_join_action") }
-    /// Join existing
-    static var listenTogetherJoinExisting: String { tr("listen_together_join_existing") }
-    /// Join %1$s’s party?
-    static func listenTogetherJoinQuestion(_ a1: String) -> String { String(format: tr("listen_together_join_question"), locale: LanguageBundle.locale, a1) }
-    /// Join this party?
-    static var listenTogetherJoinQuestionUnnamed: String { tr("listen_together_join_question_unnamed") }
-    /// Joining…
-    static var listenTogetherJoining: String { tr("listen_together_joining") }
-    /// Because music sounds better together. Invite friends to listen and add songs in real time, wherever 
-    static var listenTogetherLandingSubtitle: String { tr("listen_together_landing_subtitle") }
-    /// Start a party
-    static var listenTogetherLandingTitle: String { tr("listen_together_landing_title") }
-    /// Leave the party
-    static var listenTogetherLeave: String { tr("listen_together_leave") }
-    /// The others carry on listening
-    static var listenTogetherLeaveSubtitle: String { tr("listen_together_leave_subtitle") }
-    /// Listening · %1$d of %2$d
-    static func listenTogetherListening(_ a1: Int, _ a2: Int) -> String { String(format: tr("listen_together_listening"), locale: LanguageBundle.locale, a1, a2) }
-    /// Manage
-    static var listenTogetherManage: String { tr("listen_together_manage") }
-    /// A party holds %1$d devices. Anyone in it can control the music.
-    static func listenTogetherMembersFooter(_ a1: Int) -> String { String(format: tr("listen_together_members_footer"), locale: LanguageBundle.locale, a1) }
-    /// Nickname for this party
-    static var listenTogetherNicknameHint: String { tr("listen_together_nickname_hint") }
-    /// Not now
-    static var listenTogetherNotNow: String { tr("listen_together_not_now") }
-    /// Nothing playing yet
-    static var listenTogetherNothingPlaying: String { tr("listen_together_nothing_playing") }
-    /// Now playing
-    static var listenTogetherNowPlaying: String { tr("listen_together_now_playing") }
-    /// This party is hosted on the official BitChord server.
-    static func listenTogetherOfficialServerDialogMessage(_ a1: String) -> String { String(format: tr("listen_together_official_server_dialog_message"), locale: LanguageBundle.locale, a1) }
-    /// Switch to official server?
-    static var listenTogetherOfficialServerDialogTitle: String { tr("listen_together_official_server_dialog_title") }
-    /// Listen together
-    static var listenTogetherOpen: String { tr("listen_together_open") }
-    /// Listening together · %1$d
-    static func listenTogetherOpenCount(_ a1: Int) -> String { String(format: tr("listen_together_open_count"), locale: LanguageBundle.locale, a1) }
-    /// Party size
-    static var listenTogetherPartySize: String { tr("listen_together_party_size") }
-    /// Choose 2–10 listeners
-    static var listenTogetherPartySizeSubtitle: String { tr("listen_together_party_size_subtitle") }
-    /// %1$d ms
-    static func listenTogetherPing(_ a1: Int) -> String { String(format: tr("listen_together_ping"), locale: LanguageBundle.locale, a1) }
-    /// People in the party will see your name and profile picture.
-    static var listenTogetherPreviewFooter: String { tr("listen_together_preview_footer") }
-    /// Your party profile
-    static var listenTogetherProfile: String { tr("listen_together_profile") }
-    /// Reconnecting…
-    static var listenTogetherReconnecting: String { tr("listen_together_reconnecting") }
-    /// Remove
-    static var listenTogetherRemove: String { tr("listen_together_remove") }
-    /// Remove server
-    static var listenTogetherRemoveServer: String { tr("listen_together_remove_server") }
-    /// Scan QR code
-    static var listenTogetherScanQr: String { tr("listen_together_scan_qr") }
-    /// Let friends scan this to join.
-    static var listenTogetherScanQrSubtitle: String { tr("listen_together_scan_qr_subtitle") }
-    /// Party server
-    static var listenTogetherServer: String { tr("listen_together_server") }
-    /// Checking…
-    static var listenTogetherServerChecking: String { tr("listen_together_server_checking") }
-    /// Can’t be reached right now
-    static var listenTogetherServerOffline: String { tr("listen_together_server_offline") }
-    /// —
-    static var listenTogetherServerOfflineDash: String { tr("listen_together_server_offline_dash") }
-    /// Online · %1$d ms
-    static func listenTogetherServerOnline(_ a1: Int) -> String { String(format: tr("listen_together_server_online"), locale: LanguageBundle.locale, a1) }
-    /// Online (default fallback) · %1$d ms
-    static func listenTogetherServerOnlineFallback(_ a1: Int) -> String { String(format: tr("listen_together_server_online_fallback"), locale: LanguageBundle.locale, a1) }
-    /// Tap to check
-    static var listenTogetherServerUnknown: String { tr("listen_together_server_unknown") }
-    /// Share link
-    static var listenTogetherShareLink: String { tr("listen_together_share_link") }
-    /// Listen with me on BitChord — party code %1$s
-    static func listenTogetherShareText(_ a1: String) -> String { String(format: tr("listen_together_share_text"), locale: LanguageBundle.locale, a1) }
-    /// Listening together needs an account, so everyone in the party can see who else is in it.
-    static var listenTogetherSignInFooter: String { tr("listen_together_sign_in_footer") }
-    /// Both custom server and default server are offline
-    static var listenTogetherStatusAllOffline: String { tr("listen_together_status_all_offline") }
-    /// Custom server unreachable · Using default fallback (%1$d ms)
-    static func listenTogetherStatusCustomFallback(_ a1: Int) -> String { String(format: tr("listen_together_status_custom_fallback"), locale: LanguageBundle.locale, a1) }
-    /// Connected to custom server · %1$d ms
-    static func listenTogetherStatusCustomOnline(_ a1: Int) -> String { String(format: tr("listen_together_status_custom_online"), locale: LanguageBundle.locale, a1) }
-    /// Share a code and play the same music, in time
-    static var listenTogetherSubtitle: String { tr("listen_together_subtitle") }
-    /// Couldn’t join party: %1$s.
-    static func listenTogetherSwitchFailed(_ a1: String) -> String { String(format: tr("listen_together_switch_failed"), locale: LanguageBundle.locale, a1) }
-    /// Couldn’t join party: %1$s. Remaining in party %2$s.
-    static func listenTogetherSwitchFailedStayedInParty(_ a1: String, _ a2: String) -> String { String(format: tr("listen_together_switch_failed_stayed_in_party"), locale: LanguageBundle.locale, a1, a2) }
-    /// Switched to default server
-    static var listenTogetherSwitchedToDefault: String { tr("listen_together_switched_to_default") }
-    /// Measuring the clock…
-    static var listenTogetherSyncingClock: String { tr("listen_together_syncing_clock") }
-    /// Fallback · %1$s
-    static func listenTogetherTopBarFallback(_ a1: String) -> String { String(format: tr("listen_together_top_bar_fallback"), locale: LanguageBundle.locale, a1) }
-    /// Using default server
-    static var listenTogetherUsingDefault: String { tr("listen_together_using_default") }
-    /// You
-    static var listenTogetherYou: String { tr("listen_together_you") }
     /// ListenBrainz token
     static var listenbrainzToken: String { tr("listenbrainz_token") }
     /// Paste your ListenBrainz user token to enable scrobbling.
@@ -1757,10 +1551,6 @@ enum L10n {
     static var shelfYoutubeCharts: String { tr("shelf_youtube_charts") }
     /// Show all
     static var showAll: String { tr("show_all") }
-    /// Show Listen Together button
-    static var showListenTogetherButton: String { tr("show_listen_together_button") }
-    /// Show the shortcut beside audio output. It stays visible during a session.
-    static var showListenTogetherButtonSubtitle: String { tr("show_listen_together_button_subtitle") }
     /// Show stats for nerds
     static var showNerdStats: String { tr("show_nerd_stats") }
     /// Codec, bitrate and sample rate on the player

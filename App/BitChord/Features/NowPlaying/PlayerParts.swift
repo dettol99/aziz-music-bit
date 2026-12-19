@@ -71,16 +71,13 @@ struct PlayerTopStrip: View {
 }
 
 /// Where the "Playing from" caption leads, in both layouts (NowPlayingScreen.kt's
-/// `openPlaybackOrigin`): the party for a track someone else queued, the queue itself for a
-/// queue-built session, otherwise back to the album or playlist the session started from.
+/// `openPlaybackOrigin`): the queue itself for a queue-built session, otherwise back to the
+/// album or playlist the session started from.
 @MainActor
 enum PlayerPlaybackOrigin {
     static func open(song: Song, player: PlayerController, router: AppRouter, model: NowPlayingModel) {
         Haptics.shared.play(.tap)
-        if case .playedBy = player.playingFrom {
-            router.nowPlaying.close()
-            router.open(.listenTogether)
-        } else if song.playbackSourceType == .queue {
+        if song.playbackSourceType == .queue {
             withAnimation(NowPlayingMotion.collapse) { model.panes.openQueue() }
         } else if let source = player.playingFromSource {
             router.openPlaybackSource(source)
@@ -384,7 +381,6 @@ struct PlayerActions: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
 
     var body: some View {
         let output = AudioOutputStatus.shared.current
@@ -395,32 +391,24 @@ struct PlayerActions: View {
                 shuffleEnabled: player.shuffleEnabled,
                 repeatMode: player.repeatMode,
                 autoplayEnabled: player.isAutoplayEnabled,
-                party: model.party,
                 onToggleLyrics: { withAnimation(NowPlayingMotion.collapse) { model.panes.toggleLyrics() } },
                 onToggleQueue: { withAnimation(NowPlayingMotion.collapse) { model.panes.toggleQueue() } },
                 onToggleShuffle: { player.toggleShuffle() },
                 onCycleRepeat: { player.cycleRepeatMode() },
                 onToggleAutoplay: { player.toggleAutoplay() },
                 onOpenOutput: { model.sheet = .output },
-                onParty: openListenTogether,
                 controlsLocked: player.controlsLocked
             )
             PlayerOutputCaption(
                 outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
-                party: model.party,
                 shines: PlaybackQualityBadge.outputCaptionShines(
                     stats: PlayerQuality.snapshot(player: player),
                     output: output,
-                    inParty: model.party.inParty
+                    inParty: false
                 ),
-                action: { if model.party.inParty { openListenTogether() } else { model.sheet = .output } }
+                action: { model.sheet = .output }
             )
         }
-    }
-
-    private func openListenTogether() {
-        router.nowPlaying.close()
-        router.open(.listenTogether)
     }
 }
 

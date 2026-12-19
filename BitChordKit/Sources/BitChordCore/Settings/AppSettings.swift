@@ -490,10 +490,6 @@ public final class AppSettings {
         didSet { write(.disableBlendEffects, disableBlendEffects) }
     }
 
-    public var showListenTogetherButton = false {
-        didSet { write(.showListenTogetherButton, showListenTogetherButton) }
-    }
-
     /// Restores the expanded player to the surface the listener left open.
     public var lastPlayerScreen: LastPlayerScreen = .main {
         didSet { write(.lastPlayerScreen, lastPlayerScreen.rawValue) }
@@ -1297,7 +1293,6 @@ public final class AppSettings {
         appFont = readEnum(.appFont, default: .default)
         playerTheme = readEnum(.playerTheme, default: readBool(.legacyMeshGradient, default: false) ? .legacy : .default)
         disableBlendEffects = readBool(.disableBlendEffects, default: false)
-        showListenTogetherButton = readBool(.showListenTogetherButton, default: false)
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
         liveActivityEnabled = readBool(.liveActivityEnabled, default: false)
 

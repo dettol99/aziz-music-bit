@@ -63,7 +63,6 @@ extension AppSettings {
         case appFont = "app_font"
         case playerTheme = "player_theme"
         case disableBlendEffects = "disable_blend_effects"
-        case showListenTogetherButton = "show_listen_together_button"
         case showNerdStats = "show_nerd_stats"
         case reduceAnimation = "reduce_animation"
         case reduceDynamicBlur = "reduce_dynamic_blur"

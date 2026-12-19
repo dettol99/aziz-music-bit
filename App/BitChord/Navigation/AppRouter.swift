@@ -34,18 +34,11 @@ final class AppRouter {
     /// Bumped every time the Search tab is tapped: the field resets and takes focus, as on
     /// Android ("every search tab tap resets the field, focuses it, and opens the keyboard").
     private(set) var searchFocusRequest = 0
-    /// A party invite waiting for the Listen Together screen to offer joining it.
-    var pendingPartyInvite: ParsedInvite?
 
     struct PendingSearch: Hashable {
         var query: String
         /// Start the best match rather than showing the list (a spoken request).
         var play: Bool
-    }
-
-    struct ParsedInvite: Hashable {
-        var code: String
-        var server: String?
     }
 
     /// Opens a web page outside the app (a shared link's "Playing from").
@@ -270,11 +263,6 @@ final class AppRouter {
             selectedTab = .search
             paths[.search] = []
             pendingSearch = PendingSearch(query: query, play: play)
-        case .party(let code, let server):
-            nowPlaying.close()
-            sheet = nil
-            pendingPartyInvite = ParsedInvite(code: code, server: server)
-            if paths[selectedTab]?.last != .listenTogether { open(.listenTogether) }
         case .player:
             if player?.currentSong != nil { nowPlaying.open() }
         case .audioOutput:

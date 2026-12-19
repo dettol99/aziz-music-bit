@@ -1,20 +1,15 @@
 import BitChordCore
 import Foundation
-import ListenTogether
-import Observation
 import Replay
 
 #if DEBUG
 /// Debug-build launch arguments that fill the Social screens with sample data, for screenshots
-/// and manual checks without a party server or months of listening. Open the screens with the
-/// app's own links (`bitchord://replay`, `bitchord://listen-together`). Release builds ignore them.
+/// and manual checks without months of listening. Open the screens with the app's own links
+/// (`bitchord://replay`). Release builds ignore them.
 ///
 /// - `-socialDemo replay` — a Replay with a year of sample listening.
-/// - `-socialDemo party` / `partyGuest` / `landing` / `signedOut` — Listen Together as the host of
-///   a live party, as a guest, before joining, or signed out.
 /// - `-socialOpen <what>` — also opens: `story:<n>` (the stories at card n), `share` (the whole
-///   Replay's share sheet), `shareCard:<n>`, `create`, `join`, `confirm`, `invite`, `editor`,
-///   `members`.
+///   Replay's share sheet), `shareCard:<n>`.
 enum SocialDebugLaunch {
     static func argument(_ name: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -27,16 +22,6 @@ enum SocialDebugLaunch {
 
     static var replaySource: ReplayDataSource? {
         demo == "replay" ? SampleReplaySource() : nil
-    }
-
-    @MainActor private static var party: SampleListenTogetherService?
-
-    @MainActor static var partyService: ListenTogetherService? {
-        guard let demo, ["party", "partyGuest", "landing", "signedOut"].contains(demo) else { return nil }
-        if let party { return party }
-        let made = SampleListenTogetherService(mode: demo)
-        party = made
-        return made
     }
 
     /// `story:3` → the fourth card.
@@ -128,96 +113,6 @@ enum SocialSamples {
         return ReplayYearModel(data: data)
     }
 
-    static let members = [
-        PartyMember(memberId: "m1", userId: "u1", displayName: "Alex", isHost: true, connected: true),
-        PartyMember(memberId: "m2", userId: "u2", displayName: "Kushagra", connected: true),
-        PartyMember(memberId: "m3", userId: "u3", displayName: "Sam", connected: false),
-    ]
-
-    static func partyState(youAreHost: Bool) -> PartySessionState {
-        let you = youAreHost ? members[0] : members[1]
-        return PartySessionState(
-            code: "K7Q2XD", you: you, members: members, maxMembers: 5, hostOnlyControl: true,
-            playback: PartyPlayback(seq: 3, track: PartyTrack(videoId: "khnokW3Mw24", title: "Instant Crush", artist: "Daft Punk",
-                                                              thumbnailUrl: thumb("khnokW3Mw24"), durationMs: 337_000),
-                                    isPlaying: true, positionMs: 83_000),
-            connection: .live, clockSynced: true, roundTripMs: 42
-        )
-    }
-
-    static let activity = [
-        PartyActivity(action: "skip", by: "Kushagra", atMs: 1_790_000_000_000, detail: "skipped to Instant Crush"),
-        PartyActivity(action: "queue_add", by: "Sam", atMs: 1_789_999_940_000, detail: "added Get Lucky"),
-        PartyActivity(action: "join", by: "Sam", atMs: 1_789_999_900_000),
-    ]
 }
 
-// MARK: - Sample party
-
-/// A party layer that answers from memory: the screens' states without a server.
-@MainActor
-@Observable
-final class SampleListenTogetherService: ListenTogetherService {
-    var state: PartySessionState
-    var activity: [PartyActivity]
-    var signedIn: Bool
-    var myAvatarUrl: String?
-    let defaultServer = "https://party.default.example"
-    var customServer = ""
-    var nickname = "Alex"
-
-    init(mode: String) {
-        signedIn = mode != "signedOut"
-        switch mode {
-        case "party":
-            state = SocialSamples.partyState(youAreHost: true)
-            activity = SocialSamples.activity
-        case "partyGuest":
-            state = SocialSamples.partyState(youAreHost: false)
-            activity = SocialSamples.activity
-        default:
-            state = PartySessionState()
-            activity = []
-        }
-    }
-
-    func setNickname(_ value: String) { nickname = value }
-    func hasServer() async -> Bool { true }
-    func serverConnection() async -> PartyServerConnectionState { .defaultOnline(latencyMs: 38) }
-    func activePartyServer() async -> String? { state.inParty ? defaultServer : nil }
-    func effectiveIdleServer() async -> String { defaultServer }
-    func refreshServerHealth() async {}
-    func ensureConnected() async {}
-    func partyPositionMs() async -> Int64? { state.playback.track == nil ? nil : state.playback.positionMs }
-
-    func preview(code: String, server: String?) async -> Result<PartyPreview, PartyClientError> {
-        .success(PartyPreview(code: code, hostName: "Kushagra", memberCount: 3, maxMembers: 5,
-                              members: SocialSamples.members.map { PartyPreviewMember(displayName: $0.displayName, isHost: $0.isHost) }))
-    }
-
-    func createParty(nickname: String, maxMembers: Int) async -> Result<String, PartyClientError> {
-        state = SocialSamples.partyState(youAreHost: true)
-        return .success("K7Q2XD")
-    }
-
-    func joinParty(code: String, nickname: String) async -> Result<String, PartyClientError> {
-        state = SocialSamples.partyState(youAreHost: false)
-        return .success(code)
-    }
-
-    func switchParty(server: String, code: String, nickname: String) async -> PartySwitchResult {
-        state = SocialSamples.partyState(youAreHost: false)
-        return .success(partyCode: code)
-    }
-
-    func leaveParty() async { state = PartySessionState() }
-    func kick(memberId: String) { state.members.removeAll { $0.memberId == memberId } }
-    func setHostOnlyControl(_ enabled: Bool) { state.hostOnlyControl = enabled }
-    func setMaxMembers(_ value: Int) { state.maxMembers = value }
-    func setCustomServer(_ normalizedUrl: String) async -> PartyServerConnectionState {
-        customServer = normalizedUrl
-        return normalizedUrl.isEmpty ? .defaultOnline(latencyMs: 38) : .customOnline(latencyMs: 55)
-    }
-    func probe(_ normalizedUrl: String) async -> PartyProbeResult { PartyProbeResult(isOnline: true, latencyMs: 55) }
-}
 #endif

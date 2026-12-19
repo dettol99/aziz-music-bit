@@ -8,7 +8,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Ports ui/screens/SettingsSheet.kt (SettingsScreen) and the callbacks MainActivity.kt hands it:
-// Account & integrations → account screen, Listen Together, Source → Sources, Equalizer, Replay,
+// Account & integrations → account screen, Source → Sources, Equalizer, Replay,
 // Lyrics sources and Translation language (sheets), Spotify Canvas setup and the app language.
 //
 // Android's page title ("Settings", displayLarge) and search field under it are the navigation
@@ -300,14 +300,6 @@ struct SettingsScreen: View {
             ) {
                 router.open(.account)
             }
-        case .listenTogether:
-            let party = app.listenTogether.state
-            SettingsRow(symbol: "person.3.fill", title: L10n.listenTogether,
-                        subtitle: party.code.map { L10n.listenTogetherInParty($0) } ?? L10n.listenTogetherSubtitle,
-                        badge: party.inParty && party.members.count > 1 ? "\(party.members.count)" : nil) {
-                router.open(.listenTogether)
-            }
-
         case .source:
             SettingsRow(symbol: "puzzlepiece.extension.fill", title: L10n.source, subtitle: L10n.sourcesSubtitle) {
                 router.open(.sources)
@@ -477,9 +469,6 @@ struct SettingsScreen: View {
         case .disableBlendEffects:
             SettingsToggleRow(symbol: "circle.lefthalf.filled.inverse", title: L10n.disableBlendEffects,
                               subtitle: L10n.disableBlendEffectsSubtitle, titleLineLimit: 2, isOn: $settings.disableBlendEffects)
-        case .showListenTogetherButton:
-            SettingsToggleRow(symbol: "person.2", title: L10n.showListenTogetherButton,
-                              subtitle: L10n.showListenTogetherButtonSubtitle, titleLineLimit: 2, isOn: $settings.showListenTogetherButton)
         case .reduceAnimation:
             SettingsToggleRow(symbol: "circle.dashed", title: L10n.reduceAnimation,
                               subtitle: L10n.reduceAnimationSubtitle, isOn: $settings.reduceAnimation)
@@ -1030,7 +1019,7 @@ private struct SettingsColophon: View {
             link.underlineStyle = .single
             result += link
         }
-        result += AttributedString("\n~YouTube Music & Listen Together Backend")
+        result += AttributedString("\n~YouTube Music Backend")
         return result
     }
 }

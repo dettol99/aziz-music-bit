@@ -33,24 +33,6 @@ final class DeepLinkRoutingTests: XCTestCase {
         XCTAssertEqual(router.path(for: .home).last, .artist(browseId: "UCabc", seed: nil))
     }
 
-    func testAPartyInviteOpensListenTogetherWithTheCodeWaiting() throws {
-        let router = AppRouter()
-        router.selectedTab = .explore
-        let link = try XCTUnwrap(DeepLink.parse(URL(string: "https://bitchord.kushagrasingh.in/invite/ABC234")!))
-        XCTAssertEqual(link, .party(code: "ABC234", server: nil))
-
-        router.handle(link, player: nil) { _ in nil }
-        XCTAssertEqual(router.path(for: .explore).last, .listenTogether)
-        XCTAssertEqual(router.pendingPartyInvite?.code, "ABC234")
-    }
-
-    func testTheAppSchemesPartyInviteCarriesItsServer() throws {
-        let link = try XCTUnwrap(DeepLink.parse(URL(string: "bitchord://party/XYZ789?server=https%3A%2F%2Fparty.example.com")!))
-        guard case .party(let code, let server) = link else { return XCTFail("not a party link: \(link)") }
-        XCTAssertEqual(code, "XYZ789")
-        XCTAssertEqual(server, "https://party.example.com")
-    }
-
     func testTrackLinksPlayAndSearchLinksSearch() throws {
         XCTAssertEqual(DeepLink.parse(URL(string: "https://youtu.be/dQw4w9WgXcQ")!), .track(videoId: "dQw4w9WgXcQ"))
         XCTAssertEqual(DeepLink.parse(URL(string: "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM")!), .track(videoId: "dQw4w9WgXcQ"))
@@ -163,14 +145,13 @@ final class TabNavigationTests: XCTestCase {
             .moodGenre(MoodGenre(title: "Chill", browseId: "FEmusic_moods", params: "p", thumbnailUrl: nil)), .history, .downloads,
             .localMusic,
             .networkLibrary(.smb), .networkLibrary(.webDAV), .settings, .equalizer, .sources, .account, .discord,
-            .listenTogether, .replay, .libraryShowAll(browseId: "FE", title: "All"),
+            .replay, .libraryShowAll(browseId: "FE", title: "All"),
         ]
         for route in routes { _ = RouteDestination(route: route).body }
         let song = Song(videoId: "v", title: "t", artist: "a")
         let item = BrowseItem(browseId: "MPREb", title: "t", subtitle: "s", thumbnailUrl: nil, type: .album)
         let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .downloadManager, .lyricsSources,
-                                  .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn,
-                                  .partyInvite(code: "ABC234", server: nil)]
+                                  .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn]
         for sheet in sheets { _ = SheetDestination(sheet: sheet).body }
         XCTAssertEqual(Set(sheets.map(\.id)).count, sheets.count, "sheet ids are distinct")
     }

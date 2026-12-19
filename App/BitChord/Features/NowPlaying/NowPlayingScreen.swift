@@ -1,6 +1,5 @@
 import BitChordCore
 import Canvas
-import ListenTogether
 import Lyrics
 import PlaybackPolicy
 import PlaybackQueue
@@ -149,19 +148,6 @@ struct NowPlayingScreen: View {
                 durationSeconds: player.duration,
                 enabled: settings.showBestPart
             )
-        }
-        .task {
-            // The party's badge changes about twice a party; audio route monitoring lives in AppModel.
-            while !Task.isCancelled {
-                let state = await app.party.state
-                let badge = PlayerPartyBadge(
-                    inParty: state.inParty,
-                    members: state.members.count,
-                    hostFirstName: PlayerPartyBadge.firstName(of: state.members.first(where: \.isHost)?.displayName)
-                )
-                if badge != model.party { model.party = badge }
-                try? await Task.sleep(for: .seconds(2))
-            }
         }
         .onChange(of: trackIdentity) {
             model.trackDidChange()

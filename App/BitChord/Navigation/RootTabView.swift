@@ -629,8 +629,6 @@ struct RouteDestination: View {
             AccountScreen()
         case .discord:
             DiscordScreen()
-        case .listenTogether:
-            ListenTogetherScreen()
         case .replay:
             ReplayScreen()
         case .spotify:
@@ -703,8 +701,6 @@ struct SheetDestination: View {
             )
             .presentationBackground { PlayerSheetGlassBackdrop(tintWash: washTint) }
             .preferredColorScheme(.dark)
-        case .partyInvite:
-            NavigationStack { ListenTogetherScreen() }
         }
     }
 }

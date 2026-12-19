@@ -42,8 +42,8 @@ struct SettingsSearch {
 /// system's) and the whole Local music group (MediaStore scanning; Files imports live on the
 /// Downloads screen).
 enum SettingsRowID: String, CaseIterable, Hashable {
-    // No header: the account and the party.
-    case account, listenTogether
+    // No header: the account.
+    case account
     // Audio quality
     case source, onWifi, onMobileData, dolbyAtmos, youtubeAudioCodec, directSourceStream
     // Downloads
@@ -52,7 +52,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case preferMusicOnly, loudnessNormalization, loudnessOffOnSpeaker, crossfade, automix,
          automixPerformance, skipSilence, hapticFeedback, sleepTimerFadeOut, bluetoothAutoPlay, spatialAudio, equalizer
     // Appearance
-    case theme, appFont, reduceAnimation, reduceDynamicBlur, disableBlendEffects, showListenTogetherButton,
+    case theme, appFont, reduceAnimation, reduceDynamicBlur, disableBlendEffects,
          fullScreenCoverArt, fullScreenDetailCover, showTotalDuration, playerTheme,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, lyricsCanvasBlur, disableArtistVideo,
          artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsSources, translationLanguage
@@ -230,7 +230,6 @@ enum SettingsCatalog {
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
             row(.disableBlendEffects, L10n.disableBlendEffects, L10n.disableBlendEffectsSubtitle, "blend", "tint", "menu", "player"),
-            row(.showListenTogetherButton, L10n.showListenTogetherButton, L10n.listenTogether, "player", "party", "jam"),
         ]
         if v.fullScreenCoverArt {
             appearance.append(row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"))
@@ -272,7 +271,6 @@ enum SettingsCatalog {
                 // The row opens the scrobbling screen, so the services it signs into are worth
                 // typing even though none is named on the row.
                 row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz", L10n.tr("spotify_sign_in")),
-                row(.listenTogether, L10n.listenTogether, "jam", "party", "sync", "friends"),
             ]),
             SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, L10n.tr("addon_proxy"), "addon", "lossless", "proxy", "http", "socks5"),

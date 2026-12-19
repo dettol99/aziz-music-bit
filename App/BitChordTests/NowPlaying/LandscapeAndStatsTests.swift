@@ -100,9 +100,8 @@ final class StatsForNerdsTests: XCTestCase {
 
     func testAutomixSaysWhyItIsntAnalysingOnlyWhileItsOn() {
         let video = Song(videoId: "v", title: "t", artist: "a", isVideo: true)
-        XCTAssertNil(PlayerNerdStatsText.automixLine(smartFadeEnabled: false, inParty: true, song: video))
-        XCTAssertEqual(PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: true, song: video), L10n.automixStoppedInParty)
-        XCTAssertEqual(PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: false, song: video), L10n.automixNotSupportedVideo)
+        XCTAssertNil(PlayerNerdStatsText.automixLine(smartFadeEnabled: false, song: video))
+        XCTAssertEqual(PlayerNerdStatsText.automixLine(smartFadeEnabled: true, song: video), L10n.automixNotSupportedVideo)
     }
 
     func testTurningOnTheToggleShowsRealStreamStatsOnTheSleeve() async throws {

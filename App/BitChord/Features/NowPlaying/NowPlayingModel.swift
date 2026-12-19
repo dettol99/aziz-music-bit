@@ -67,7 +67,6 @@ final class NowPlayingModel {
     private var currentLyrics: CurrentTrackLyrics?
     /// Stands in until the app's is attached (previews, tests that host a part on its own).
     @ObservationIgnored private let unattached = LyricsSession()
-    var party = PlayerPartyBadge()
     var outputs: [AudioRouting.Device] = []
     /// Until when the menu glyph shows the undo arrow after a quality upgrade.
     var revertCueUntil: Date?

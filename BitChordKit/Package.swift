@@ -19,7 +19,6 @@ import PackageDescription
 //   Downloads         download/*
 //   Sources           data/sources/*, data/jiosaavn/*
 //   NetworkLibrary    data/smb/*, data/webdav/*, data/remote/*
-//   ListenTogether    data/listentogether/*, playback/PartySync.kt
 //   Integrations      data/scrobbling/*, data/discord/*
 //   Replay            data/stats/*, ui/replay/ReplayModel.kt
 //   Canvas            data/canvas/*
@@ -44,7 +43,6 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("Downloads", [core]),
     ("Sources", [core]),
     ("NetworkLibrary", [core, .product(name: "AMSMB2", package: "AMSMB2")]),
-    ("ListenTogether", [core]),
     ("Integrations", [core]),
     ("Replay", [core]),
     ("Canvas", [core]),

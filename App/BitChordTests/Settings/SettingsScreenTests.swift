@@ -35,7 +35,7 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "appearance",
                                           "storage", "yourData", "widgets", "checkForUpdates",
                                           "miscellaneous", "language", "advanced", "about"])
-        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether])
+        XCTAssertEqual(groups.first?.rows.map(\.id), [.account])
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
         XCTAssertEqual(groups[5].rows.map(\.id), [.songCacheLimit, .clearSongCache, .clearImageCache])

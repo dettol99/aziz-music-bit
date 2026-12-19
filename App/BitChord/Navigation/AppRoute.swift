@@ -93,7 +93,6 @@ enum AppRoute: Hashable {
     case sources
     case account
     case discord
-    case listenTogether
     case replay
     case spotify
     /// "Show all" on a library shelf.
@@ -165,8 +164,6 @@ enum AppSheet: Identifiable, Hashable {
     case profileSwitcher
     case googleSignIn
     case audioOutput
-    /// A party invite opened from a link, awaiting confirmation on the Listen Together screen.
-    case partyInvite(code: String, server: String?)
 
     var id: String {
         switch self {
@@ -183,7 +180,6 @@ enum AppSheet: Identifiable, Hashable {
         case .profileSwitcher: return "profileSwitcher"
         case .googleSignIn: return "googleSignIn"
         case .audioOutput: return "audioOutput"
-        case .partyInvite(let code, _): return "party:\(code)"
         }
     }
 

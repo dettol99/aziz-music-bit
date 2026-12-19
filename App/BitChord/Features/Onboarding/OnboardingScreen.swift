@@ -1,4 +1,4 @@
-// Three-step first-run onboarding flow covering app highlights, Listen Together nickname, and Google sign-in.
+// Two-step first-run onboarding flow covering app highlights and Google sign-in.
 
 import BitChordCore
 import SwiftUI
@@ -10,8 +10,6 @@ struct OnboardingScreen: View {
     @AppStorage(OnboardingScreen.doneKey) private var done = false
 
     @State private var step = 0
-    @State private var name = ""
-    @FocusState private var nameFocused: Bool
 
     var onSignInRequested: (() -> Void)?
 
@@ -23,8 +21,6 @@ struct OnboardingScreen: View {
                 switch step {
                 case 0:
                     welcomePage
-                case 1:
-                    namePage
                 default:
                     connectPage
                 }
@@ -44,7 +40,6 @@ struct OnboardingScreen: View {
         }
         .background(backdrop)
         .animation(.smooth(duration: 0.35), value: step)
-        .onAppear { name = model.partyStore.nickname }
         .interactiveDismissDisabled()
     }
 
@@ -94,52 +89,12 @@ struct OnboardingScreen: View {
                     "Lyrics in time, word by word",
                     "Word-synced and translated lyrics aligned to the audio you are hearing."
                 )
-                featureRow(
-                    "person.2",
-                    "Listen Together",
-                    "Start a party and play the same song, in sync, with friends."
-                )
             }
             .padding(.top, 6)
 
             Spacer(minLength: 12)
             primaryButton("Get Started") { step = 1 }
         }
-    }
-
-    private var namePage: some View {
-        VStack(spacing: 18) {
-            Spacer(minLength: 20)
-            Image(systemName: "person.crop.circle")
-                .font(.system(size: 56, weight: .light))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-
-            Text("What should we call you?")
-                .font(.title.weight(.bold))
-                .multilineTextAlignment(.center)
-
-            TextField("Your name", text: $name)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .multilineTextAlignment(.center)
-                .padding(.vertical, 14)
-                .padding(.horizontal, 18)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .focused($nameFocused)
-                .submitLabel(.next)
-                .onSubmit(saveNameAndContinue)
-
-            Text("Friends see this when you Listen Together. You can change it later in Settings.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 12)
-            primaryButton("Next", action: saveNameAndContinue)
-            backButton
-        }
-        .onAppear { nameFocused = true }
     }
 
     private var connectPage: some View {
@@ -154,7 +109,7 @@ struct OnboardingScreen: View {
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
 
-            Text("Bring your library, playlists, and mixes with you, and start a Listen Together party with friends.")
+            Text("Bring your library, playlists, and mixes with you.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -214,14 +169,14 @@ struct OnboardingScreen: View {
 
     private var pageDots: some View {
         HStack(spacing: 8) {
-            ForEach(0..<3, id: \.self) { index in
+            ForEach(0..<2, id: \.self) { index in
                 Capsule()
                     .fill(index == step ? Color.primary : Color.secondary.opacity(0.35))
                     .frame(width: index == step ? 18 : 7, height: 7)
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Step \(step + 1) of 3")
+        .accessibilityLabel("Step \(step + 1) of 2")
     }
 
     private var backdrop: some View {
@@ -235,15 +190,6 @@ struct OnboardingScreen: View {
             )
         }
         .ignoresSafeArea()
-    }
-
-    private func saveNameAndContinue() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            model.partyStore.setNickname(trimmed)
-        }
-        nameFocused = false
-        step = 2
     }
 
     private func finish() {

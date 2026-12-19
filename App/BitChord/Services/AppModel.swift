@@ -9,7 +9,6 @@ import Downloads
 import Foundation
 import InnerTube
 import Integrations
-import ListenTogether
 import Lyrics
 import MediaPlayer
 import NetworkLibrary
@@ -309,25 +308,6 @@ final class AppModel {
         tokens: spotifyTokens
     )
 
-    /// Listen Together: party membership and the socket. The sync coordinator starts once a party
-    /// is joined (see ``partySync``).
-    @ObservationIgnored private(set) lazy var partyStore = PartyServerStore.standard(defaultServer: Self.defaultPartyServer)
-    @ObservationIgnored private(set) lazy var party = PartyClient(
-        store: partyStore,
-        urlSession: BitChordHTTP.session,
-        identityProvider: PartyIdentityFromAccount(accounts: accounts, store: partyStore)
-    )
-    @ObservationIgnored private(set) lazy var partyBridge = PartyPlaybackBridge(player: player)
-    @ObservationIgnored private(set) lazy var partySync = PartySyncCoordinator(
-        client: party,
-        bridge: partyBridge,
-        stash: PartyQueueStashAdapter(queue: queue)
-    )
-    /// Listen Together for the Social screens: create/join/leave, members, host controls. Starting
-    /// and stopping ``partySync``, the queue's party context and the personal-queue stash follow
-    /// from its state by themselves.
-    @ObservationIgnored private(set) lazy var listenTogether = ListenTogetherSession(client: party, sync: partySync, player: player)
-
     // MARK: Automix, versions, upgrades
 
     /// The playback cache's renditions as files Automix can decode (nil without a cache).
@@ -354,10 +334,6 @@ final class AppModel {
             language: { InnerTubeLocale.currentLanguage() }
         )
     }()
-
-    /// Where Listen Together's party server lives unless the listener typed another (Android's
-    /// `LISTEN_TOGETHER_SERVER` build default).
-    static let defaultPartyServer = "https://api.bitchord.kushagrasingh.in"
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var observers: [PlaybackEventObserver] = []
@@ -640,7 +616,6 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.automixPerformanceMode }) { [automixBudget] mode in
             automixBudget.value = AutomixAnalysisBudget(mode)
         })
-        listenTogether.start()
         offlineSync.start(in: self)
         // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
         outputRouteTask?.cancel()

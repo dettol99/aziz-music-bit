@@ -4,7 +4,6 @@ import Automix
 import BitChordCore
 import Foundation
 import Observation
-import ListenTogether
 import Playback
 import PlaybackPolicy
 import PlaybackQueue
@@ -12,9 +11,9 @@ import Sources
 import XCTest
 @testable import BitChord
 
-// The four integration gaps the shell left: Automix's planner and the cache's renditions, the song
-// ↔ music video switch landing at the aligned position, the quality upgrade of a stream that came
-// back below the request, and Listen Together's state reaching the queue.
+// The integration gaps the shell left: Automix's planner and the cache's renditions, the song
+// ↔ music video switch landing at the aligned position, and the quality upgrade of a stream that
+// came back below the request.
 
 // MARK: - Automix
 
@@ -2336,121 +2335,6 @@ final class StartRaceWiringTests: XCTestCase {
         )
         registry.add(SourceConfig(id: "lossless", kind: .addon, label: "Lossless add-on", baseUrl: "https://addon.test", enabled: true))
         return PlayerHarness(test: self, cache: cache, session: session, request: request, streams: SourceResolver(registry: registry))
-    }
-}
-
-// MARK: - Listen Together
-
-@MainActor
-final class ListenTogetherWiringTests: XCTestCase {
-    private func partyState(code: String = "ABC123", hostOnly: Bool = true, youAreHost: Bool = false) -> PartySessionState {
-        let host = PartyMember(memberId: "m-host", displayName: "Host", isHost: true, connected: true)
-        let you = PartyMember(memberId: "m-you", displayName: "You", isHost: youAreHost, connected: true)
-        var playback = PartyPlayback()
-        playback.autoplayEnabled = false
-        let items = [
-            PartyTrack(videoId: "partyTrack0", title: "Zero", artist: "A", durationMs: 200_000),
-            PartyTrack(videoId: "partyTrack1", title: "One", artist: "B", durationMs: 180_000),
-            PartyTrack(videoId: "partyTrack2", title: "Two", artist: "C", durationMs: 190_000, fromAutoplay: true),
-        ]
-        return PartySessionState(code: code, you: you, members: [host, you], hostOnlyControl: hostOnly, playback: playback,
-                                 queue: PartyQueue(seq: 3, index: 0, items: items), connection: .live)
-    }
-
-    func testPartyStateReachesTheQueueContext() {
-        let context = ListenTogetherSession.context(from: partyState())
-
-        XCTAssertEqual(context.code, "ABC123")
-        XCTAssertEqual(context.yourMemberId, "m-you")
-        XCTAssertEqual(context.members.map(\.memberId), ["m-host", "m-you"])
-        XCTAssertEqual(context.members.first?.isHost, true)
-        XCTAssertFalse(context.partyAutoplayEnabled, "the party's AutoPlay switch, not this phone's")
-        XCTAssertTrue(context.hostOnlyControl)
-        XCTAssertTrue(context.controlsLocked, "a listener in a locked party")
-        XCTAssertEqual(context.upcomingTracks.map(\.videoId), ["partyTrack1", "partyTrack2"], "the party's queue after its current track")
-        XCTAssertEqual(context.upcomingTracks.map(\.queueTier), [.userQueue, .autoplay])
-        XCTAssertEqual(AutoplayPolicy.supplierId(party: context), "m-host")
-
-        XCTAssertFalse(ListenTogetherSession.context(from: partyState(youAreHost: true)).controlsLocked, "the host is never locked out")
-        XCTAssertEqual(ListenTogetherSession.context(from: PartySessionState()), .solo)
-    }
-
-    func testJoiningAndLeavingStartsAndStopsTheSyncAndGivesTheQueueBack() async throws {
-        let stash = PartyPersonalQueueStash(store: JSONFileStore(directory: makeTemporaryDirectory(self)))
-        let harness = PlayerHarness(test: self, partyStash: stash)
-        let songs = try (1...2).map { try harness.song("personal000\($0)") }
-        harness.player.play(songs, startAt: 1)
-        await waitUntil("playing") { harness.engine.isPlaying }
-        let client = PartyClient(store: PartyServerStore(files: JSONFileStore(directory: makeTemporaryDirectory(self)), defaultServer: "http://127.0.0.1:9"))
-        let sync = PartySyncCoordinator(client: client, bridge: PartyPlaybackBridge(player: harness.player),
-                                        stash: PartyQueueStashAdapter(queue: harness.queue))
-        let session = ListenTogetherSession(client: client, sync: sync, player: harness.player)
-
-        await session.apply(partyState())
-
-        XCTAssertTrue(session.isSyncing, "the sync coordinator starts on joining")
-        XCTAssertEqual(harness.queue.party.code, "ABC123", "the party reaches the queue")
-        XCTAssertTrue(harness.player.controlsLocked)
-        XCTAssertTrue(harness.player.isInParty)
-        XCTAssertTrue(harness.engine.transitionsSuspended, "every device changes track together: no crossfades")
-        XCTAssertNotNil(stash.load(), "the personal queue is put aside")
-        XCTAssertFalse(harness.player.next(), "a locked listener can't skip")
-
-        // The party's queue replaces this device's while in it.
-        harness.queue.setItems([Song(videoId: "partyTrack0", title: "Zero", artist: "A")], startIndex: 0, playback: .pause)
-
-        await session.apply(PartySessionState())
-
-        XCTAssertFalse(session.isSyncing, "the sync coordinator stops on leaving")
-        XCTAssertEqual(harness.queue.party, .solo)
-        XCTAssertFalse(harness.player.isInParty)
-        XCTAssertFalse(harness.engine.transitionsSuspended)
-        XCTAssertEqual(harness.player.songs.map(\.videoId), songs.map(\.videoId), "the personal queue comes back")
-        XCTAssertEqual(harness.player.currentSong?.videoId, songs[1].videoId, "on the track it was on")
-        XCTAssertNil(stash.load())
-    }
-
-    func testAPartyLeftWhileItWasStillBeingJoinedEndsSolo() async throws {
-        // A kick (or the party closing) right behind the join: the leave must not be overtaken by
-        // the join's own start of the sync.
-        let stash = PartyPersonalQueueStash(store: JSONFileStore(directory: makeTemporaryDirectory(self)))
-        let harness = PlayerHarness(test: self, partyStash: stash)
-        let songs = try (1...2).map { try harness.song("kickedSong\($0)") }
-        harness.player.play(songs, startAt: 0)
-        await waitUntil("playing") { harness.engine.isPlaying }
-        let client = PartyClient(store: PartyServerStore(files: JSONFileStore(directory: makeTemporaryDirectory(self)), defaultServer: "http://127.0.0.1:9"))
-        let session = ListenTogetherSession(client: client, sync: PartySyncCoordinator(client: client, bridge: PartyPlaybackBridge(player: harness.player),
-                                                                                       stash: PartyQueueStashAdapter(queue: harness.queue)),
-                                            player: harness.player)
-
-        let join = Task { await session.apply(partyState()) }
-        let leave = Task { await session.apply(PartySessionState()) }
-        await join.value
-        await leave.value
-
-        XCTAssertFalse(session.isSyncing, "the sync is stopped, not restarted by the join finishing late")
-        XCTAssertEqual(harness.queue.party, .solo)
-        XCTAssertFalse(harness.player.isInParty)
-        XCTAssertFalse(harness.engine.transitionsSuspended)
-        XCTAssertEqual(harness.player.songs.map(\.videoId), songs.map(\.videoId), "the personal queue is still there")
-    }
-
-    func testAPartyMemberWhoStartedTheTrackIsNamed() async throws {
-        let harness = PlayerHarness(test: self)
-        let song = try harness.song("partyTrack0")
-        harness.player.play([song], startAt: 0)
-        let client = PartyClient(store: PartyServerStore(files: JSONFileStore(directory: makeTemporaryDirectory(self)), defaultServer: "http://127.0.0.1:9"))
-        let session = ListenTogetherSession(client: client, sync: PartySyncCoordinator(client: client, bridge: PartyPlaybackBridge(player: harness.player)),
-                                            player: harness.player)
-        var state = partyState(hostOnly: false)
-        state.playback.track = PartyTrack(videoId: song.videoId, title: song.title)
-        state.playback.startedBy = "m-host"
-        state.playback.startedByName = "Host"
-        await session.apply(state)
-
-        XCTAssertEqual(harness.player.playedBy?(song), "Host")
-        await session.apply(PartySessionState())
-        XCTAssertNil(harness.player.playedBy?(song))
     }
 }
 

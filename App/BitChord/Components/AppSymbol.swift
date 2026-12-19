@@ -51,7 +51,6 @@ enum AppSymbol {
     static let account = "person.crop.circle"
     static let equalizer = "slider.vertical.3"
     static let sources = "server.rack"
-    static let listenTogether = "person.2.wave.2"
     static let replay = "sparkles"
     static let history = "clock.arrow.circlepath"
     static let discord = "bubble.left.and.bubble.right"

@@ -1,107 +1,11 @@
 import BitChordCore
 import InnerTube
-import ListenTogether
-import Observation
 import Replay
 import SwiftUI
 import XCTest
 @testable import BitChord
 
-// Fakes and hosts for the Social tests: a party layer that records what it was asked, fixed
-// Replay data, and a window to lay a screen out in.
-
-@MainActor
-@Observable
-final class FakePartyService: ListenTogetherService {
-    var state = PartySessionState()
-    var activity: [PartyActivity] = []
-    var signedIn = true
-    var myAvatarUrl: String?
-    let defaultServer = "https://default.example"
-    var customServer = ""
-    var nickname = "Tester"
-    var active: String?
-    var idle = "https://default.example"
-    var connection: PartyServerConnectionState = .defaultOnline(latencyMs: 20)
-
-    var previewResult: Result<PartyPreview, PartyClientError> = .success(PartyPreview(code: "ABC123", hostName: "Host", memberCount: 2, maxMembers: 5))
-    var joinResult: Result<String, PartyClientError> = .success("ABC123")
-    var createResult: Result<String, PartyClientError> = .success("NEW123")
-    var switchResult: PartySwitchResult = .success(partyCode: "ABC123")
-    var probeResult = PartyProbeResult(isOnline: true, latencyMs: 33)
-
-    private(set) var previews: [(code: String, server: String?)] = []
-    private(set) var joins: [String] = []
-    private(set) var switches: [(server: String, code: String)] = []
-    private(set) var creates: [Int] = []
-    private(set) var kicked: [String] = []
-    private(set) var sizes: [Int] = []
-    private(set) var hostOnly: [Bool] = []
-    private(set) var savedServers: [String] = []
-    private(set) var left = 0
-
-    func setNickname(_ value: String) { nickname = value }
-    func hasServer() async -> Bool { true }
-    func serverConnection() async -> PartyServerConnectionState { connection }
-    /// How long the server lookups take, so tests can overlap two calls.
-    var lookupDelay: Duration?
-    func activePartyServer() async -> String? {
-        if let lookupDelay { try? await Task.sleep(for: lookupDelay) }
-        return active
-    }
-    func effectiveIdleServer() async -> String { idle }
-    func refreshServerHealth() async {}
-    func ensureConnected() async {}
-    func partyPositionMs() async -> Int64? { 61_000 }
-
-    /// How long a preview takes, so a test can land an invite while one is running.
-    var previewDelay: Duration?
-    func preview(code: String, server: String?) async -> Result<PartyPreview, PartyClientError> {
-        previews.append((code, server))
-        if let previewDelay { try? await Task.sleep(for: previewDelay) }
-        return previewResult
-    }
-
-    func createParty(nickname: String, maxMembers: Int) async -> Result<String, PartyClientError> {
-        creates.append(maxMembers)
-        if case .success(let code) = createResult { state = Self.party(code: code, host: true) }
-        return createResult
-    }
-
-    func joinParty(code: String, nickname: String) async -> Result<String, PartyClientError> {
-        joins.append(code)
-        if case .success = joinResult { state = Self.party(code: code, host: false) }
-        return joinResult
-    }
-
-    func switchParty(server: String, code: String, nickname: String) async -> PartySwitchResult {
-        switches.append((server, code))
-        return switchResult
-    }
-
-    func leaveParty() async {
-        left += 1
-        state = PartySessionState()
-    }
-
-    func kick(memberId: String) { kicked.append(memberId) }
-    func setHostOnlyControl(_ enabled: Bool) { hostOnly.append(enabled) }
-    func setMaxMembers(_ value: Int) { sizes.append(value) }
-
-    func setCustomServer(_ normalizedUrl: String) async -> PartyServerConnectionState {
-        savedServers.append(normalizedUrl)
-        customServer = normalizedUrl
-        return normalizedUrl.isEmpty ? .defaultOnline(latencyMs: 20) : .customOnline(latencyMs: 40)
-    }
-
-    func probe(_ normalizedUrl: String) async -> PartyProbeResult { probeResult }
-
-    static func party(code: String, host: Bool, members: Int = 2) -> PartySessionState {
-        let all = (0..<members).map { PartyMember(memberId: "m\($0)", displayName: "Member \($0)", isHost: $0 == 0, connected: true) }
-        return PartySessionState(code: code, you: host ? all[0] : all[min(1, members - 1)], members: all, maxMembers: 5,
-                                 connection: .live, clockSynced: true, roundTripMs: 12)
-    }
-}
+// Fakes and hosts for the Social tests: fixed Replay data, and a window to lay a screen out in.
 
 struct FixedReplaySource: ReplayDataSource {
     var summaries: [ReplayPeriod: ReplaySummary]

@@ -1,10 +1,9 @@
 import BitChordCore
 import Foundation
 import InnerTube
-import ListenTogether
 
 // Ports MainActivity.kt's intent handling (`handleIntent`): links into the app, shared text and
-// party invites, routed to the screen that shows them.
+// routed to the screen that shows them.
 
 /// What a URL opened into the app asks for.
 enum DeepLink: Hashable {
@@ -20,8 +19,6 @@ enum DeepLink: Hashable {
     case player
     /// Open the native Audio Output sheet (`bitchord://audio-output`).
     case audioOutput
-    /// Join a Listen Together party.
-    case party(code: String, server: String?)
     /// A screen of the app itself (`bitchord://settings`, `bitchord://downloads`, …).
     case route(AppRoute)
 
@@ -29,9 +26,6 @@ enum DeepLink: Hashable {
     /// app has nothing to show for (it has opened, which is the right answer).
     static func parse(_ url: URL) -> DeepLink? {
         if PlayerDeepLink.isOpenPlayer(url) { return .player }
-        if let invite = JamInviteLink.parseInvite(url.absoluteString) {
-            return .party(code: invite.code, server: invite.serverUrl)
-        }
         if url.scheme?.lowercased() == "bitchord" {
             return parseAppScheme(url)
         }
@@ -40,9 +34,6 @@ enum DeepLink: Hashable {
 
     /// A link in shared text ("Listen to X on YouTube Music: https://…").
     static func parse(sharedText: String) -> DeepLink? {
-        if let invite = JamInviteLink.parseInvite(sharedText.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            return .party(code: invite.code, server: invite.serverUrl)
-        }
         if let found = sharedText.firstHTTPURL, let link = parse(found) { return link }
         return MusicLink.parse(sharedText: sharedText).map(DeepLink.init(request:))
     }
@@ -89,7 +80,6 @@ enum DeepLink: Hashable {
         case "downloads": return .route(.downloads)
         case "history": return .route(.history)
         case "replay": return .route(.replay)
-        case "listen-together", "listentogether": return .route(.listenTogether)
         case "sources": return .route(.sources)
         case "account": return .route(.account)
         default: return nil

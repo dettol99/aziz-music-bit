@@ -687,14 +687,12 @@ struct PlayerActionRow: View {
     var shuffleEnabled: Bool
     var repeatMode: RepeatMode
     var autoplayEnabled: Bool
-    var party: PlayerPartyBadge
     var onToggleLyrics: () -> Void
     var onToggleQueue: () -> Void
     var onToggleShuffle: () -> Void
     var onCycleRepeat: () -> Void
     var onToggleAutoplay: () -> Void
     var onOpenOutput: () -> Void
-    var onParty: () -> Void
     var controlsLocked = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -723,15 +721,11 @@ struct PlayerActionRow: View {
             }
             .accessibilityIdentifier("nowPlaying.lyrics")
             Spacer(minLength: 8)
-            if settings.showListenTogetherButton || party.inParty {
-                outputPill
-            } else {
-                BottomGlyph(symbol: "headphones", label: L10n.audioOutput) {
-                    Haptics.shared.play(.tap)
-                    onOpenOutput()
-                }
-                .accessibilityIdentifier("nowPlaying.output")
+            BottomGlyph(symbol: "headphones", label: L10n.audioOutput) {
+                Haptics.shared.play(.tap)
+                onOpenOutput()
             }
+            .accessibilityIdentifier("nowPlaying.output")
             Spacer(minLength: 8)
             BottomGlyph(symbol: AppSymbol.queue, highlighted: panes.queueOpen, label: L10n.upNext) {
                 Haptics.shared.play(panes.queueOpen ? .tap : .expand)
@@ -778,22 +772,6 @@ struct PlayerActionRow: View {
             .offset(x: 14, y: bottom ? 12 : -12)
     }
 
-    private var outputPill: some View {
-        Pill {
-            PillSegment(symbol: "headphones", highlighted: false, width: 64, label: L10n.audioOutput) {
-                Haptics.shared.play(.tap)
-                onOpenOutput()
-            }
-            .accessibilityIdentifier("nowPlaying.output")
-            PillDivider()
-            PillSegment(symbol: "person.fill", highlighted: party.inParty, width: 64,
-                        trailing: party.inParty ? "\(party.members)" : nil,
-                        label: party.inParty ? L10n.listenTogetherOpenCount(party.members) : L10n.listenTogetherOpen) {
-                Haptics.shared.play(.tap)
-                onParty()
-            }
-        }
-    }
 }
 
 enum PlayerRepeatText {
@@ -860,106 +838,22 @@ private struct PlayerBottomDiscButtonStyle: ButtonStyle {
     }
 }
 
-/// Several controls joined into one capsule by hairlines: the shape the player uses for a set of
-/// choices that answer the same question.
-private struct Pill<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        let shape = Capsule(style: .continuous)
-        HStack(spacing: 0) { content }
-            .frame(height: 44)
-            .background {
-                if #available(iOS 26.0, *) {
-                    shape.fill(Color.white.opacity(0.06))
-                        .glassEffect(.clear.tint(Color.black.opacity(0.22)).interactive(), in: shape)
-                } else {
-                    shape.fill(Color.white.opacity(0.14))
-                }
-            }
-            .overlay {
-                shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
-            }
-            .clipShape(shape)
-    }
-}
-
-private struct PillDivider: View {
-    var body: some View {
-        Rectangle().fill(Color.white.opacity(0.16)).frame(width: 0.5, height: 24)
-    }
-}
-
-private struct PillSegment: View {
-    let symbol: String
-    var highlighted: Bool
-    var width: CGFloat
-    var trailing: String?
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
-                if let trailing {
-                    Text(trailing).font(.footnote.weight(.bold))
-                }
-            }
-            .foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
-            .artworkInk()
-            .frame(width: width, height: 44)
-            .background(Color.white.opacity(highlighted ? 0.14 : 0))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(highlighted ? .isSelected : [])
-        .animation(.easeOut(duration: 0.2), value: highlighted)
-    }
-}
-
-// MARK: - Party badge
-
-/// The three facts about a Listen Together party the player draws.
-struct PlayerPartyBadge: Hashable {
-    var inParty = false
-    var members = 0
-    var hostFirstName: String?
-
-    /// The host's first name, as the output line shortens the account's ("Kushagra's Jam").
-    static func firstName(of displayName: String?) -> String? {
-        guard let first = displayName?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: \.isWhitespace)
-            .first, !first.isEmpty else { return nil }
-        return String(first)
-    }
-
-    var jamName: String {
-        hostFirstName.map(L10n.listenTogetherJam) ?? L10n.listenTogetherJamUnnamed
-    }
-}
-
 // MARK: - Output caption
 
-/// The line under the controls: normally the output, and the party's name whenever there is one.
+/// The line under the controls: the output's name.
 /// It shimmers when the device is receiving hi-res music at the quality it was sent in.
 struct PlayerOutputCaption: View {
     let outputName: String
-    var party: PlayerPartyBadge
     var shines: Bool
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Group {
-                if !party.inParty && shines {
+                if shines {
                     PlayerShimmerText(text: outputName, font: .caption2.weight(.semibold))
                 } else {
-                    Text(party.inParty ? party.jamName : outputName)
+                    Text(outputName)
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.55))
                         .artworkInk()
