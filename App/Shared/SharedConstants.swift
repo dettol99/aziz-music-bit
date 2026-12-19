@@ -1,7 +1,6 @@
 // Shared constants and dynamic App Group resolution across the app and extensions (AltStore/SideStore, LC+SideStore, and mobileprovision fallback).
 
 import Foundation
-import Security
 
 /// Code compiled into the app, the widget extension and the Share Extension.
 enum SharedConstants {
@@ -37,12 +36,28 @@ enum SharedConstants {
 
     /// App Groups actually granted in this process's code signature (what Feather/zsign
     /// really signed, after Merge Entitlements rewrote the profile's wildcards).
+    // csops(CS_OPS_ENTITLEMENTS_BLOB) — SecTask is macOS-only, so read the
+    // signed entitlements blob of our own process directly.
+    @_silgen_name("csops")
+    private static func csops(_ pid: Int32, _ ops: UInt32, _ buffer: UnsafeMutableRawPointer?, _ size: Int) -> Int32
+
     static var signedAppGroups: [String] {
-        guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(
-                task, "com.apple.security.application-groups" as CFString, nil
-              ) as? [String] else { return [] }
-        return value
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        let result = buffer.withUnsafeMutableBytes { raw in
+            csops(getpid(), 7, raw.baseAddress, raw.count)
+        }
+        guard result == 0 else { return [] }
+        // Blob: uint32 magic, uint32 length (big-endian), then entitlements plist XML.
+        let length = buffer.withUnsafeBytes { raw -> Int in
+            Int(UInt32(bigEndian: raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self)))
+        }
+        guard length > 8, length <= buffer.count,
+              let plist = try? PropertyListSerialization.propertyList(
+                from: Data(buffer[8..<length]), options: [], format: nil
+              ) as? [String: Any],
+              let groups = plist["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups
     }
 
     /// Every plausible spelling of a granted group: verbatim, `*` expanded to the
