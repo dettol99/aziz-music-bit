@@ -67,7 +67,6 @@ final class AppModel {
     let settings: AppSettings
     // Home and its layout editor use the same fetched shelves.
     private(set) var homeFeed = HomeFeedModel()
-    let appUsage = AppUsageReporter()
     let likeState: LikeState
     let searchHistory: SearchHistory
     let router: AppRouter

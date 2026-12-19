@@ -349,9 +349,7 @@ enum SettingsCatalog {
                 row(.showBestPart, "Best Part button", "best part", "chorus", "skip", "replayed", "highlight"),
                 row(.showNerdStats, L10n.showNerdStats, "debug", "bitrate", "codec"),
                 row(.keepDiagnosticLog, L10n.keepDiagnosticLog, "debug", "logs", "bug report", "support"),
-            ] + (AppUsageReporter.isConfigured ? [
-                row(.appAnalytics, L10n.appAnalytics, "analytics", "privacy", "usage", "statistics"),
-            ] : []) + (v.diagnosticLog ? [row(.shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support", "export")] : [])
+            ] + (v.diagnosticLog ? [row(.shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support", "export")] : [])
               + (v.alternateIcons ? [row(.appIcon, L10n.appIcon, "icon", "launcher", "logo")] : [])),
             SettingsGroupSpec(id: "about", header: "About", rows: [
                 row(.about, "About & Developer", "developer", "karthik", "k007-k", "github", "discord", "website", "version", "info",

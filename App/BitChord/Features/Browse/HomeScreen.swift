@@ -124,6 +124,14 @@ struct HomeScreen: View {
             await homeFeed.refresh(model.repository, listener: listener, signedIn: model.accounts.isSignedIn)
             if listener == model.accounts.listenerKey { refreshTopPicks(force: true) }
         }
+        .background {
+            // Octave-style vibrant home: a rich colour wash, never plain black or white.
+            LinearGradient(colors: [Color(red: 0.05, green: 0.45, blue: 0.55),
+                                    Color(red: 0.35, green: 0.15, blue: 0.65),
+                                    Color(red: 0.85, green: 0.25, blue: 0.45)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            .ignoresSafeArea()
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {

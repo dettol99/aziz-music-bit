@@ -542,6 +542,7 @@ private struct PortraitPlayer: View {
                 case .default:
                     PlayerMeshBackdrop(
                         mesh: model.mesh.currentMesh(for: url),
+                        url: url,
                         seam: seam,
                         reduceBlur: settings.reduceDynamicBlur,
                         reduceMotion: reduceAnimation

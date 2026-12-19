@@ -9,6 +9,104 @@ import Theming
 // colours come from Theming; this is how they're drawn. iOS 18 draws the mesh with SwiftUI's
 // MeshGradient; iOS 17 stretches the resampled texture, as Android did.
 
+
+// MARK: - Octave backdrop (MeloX appleMusicBackdrop recipe)
+
+/// The Octave player backdrop: the artwork itself, shrunk under a heavy blur, drifting slowly.
+/// Recipe (MeloX `appleMusicBackdrop`, GPL-3.0): 300x300 art pre-blurred radius 28 on a 480px
+/// surface; a base layer at 1/1.45 scale rotating slowly, two 1/0.7 layers (offset
+/// (-0.175, 0.105) on a 70 s cycle; orbital (0.49, 0.49) on 120+90 s cycles), feathered edges
+/// (smoothstep 0 -> 0.24), black veil 0.35 light / 0.5 dark + white veil 0.1 + bottom gradient,
+/// saturation 1.0. The calm comes from the veils and the shrink, not from desaturating.
+struct OctaveBackdrop: View {
+    let url: URL?
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var image: UIImage?
+
+    var body: some View {
+        GeometryReader { proxy in
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    Color(red: 0.32, green: 0.38, blue: 0.42)
+                    if let image {
+                        layer(image, size: proxy.size, scale: 1.0 / 1.45,
+                              rotation: t * 360.0 / 240.0, offset: .zero, opacity: 1)
+                        layer(image, size: proxy.size, scale: 1.0 / 0.7,
+                              rotation: -t * 360.0 / 70.0,
+                              offset: CGSize(width: -0.175 * proxy.size.width, height: 0.105 * proxy.size.height),
+                              opacity: 0.55)
+                        layer(image, size: proxy.size, scale: 1.0 / 0.7,
+                              rotation: t * 360.0 / 120.0,
+                              offset: CGSize(width: 0.49 * proxy.size.width * cos(t * 2 * .pi / 90.0) * 0.25,
+                                             height: 0.49 * proxy.size.height * sin(t * 2 * .pi / 90.0) * 0.25),
+                              opacity: 0.45)
+                    }
+                    Color.black.opacity(colorScheme == .dark ? 0.5 : 0.35)
+                    Color.white.opacity(0.1)
+                    LinearGradient(stops: [.init(color: .clear, location: 0),
+                                           .init(color: .black.opacity(0.4), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: url) { await load() }
+    }
+
+    private func layer(_ image: UIImage, size: CGSize, scale: CGFloat, rotation: Double,
+                       offset: CGSize, opacity: Double) -> some View {
+        // 480px surface: the long side is drawn at 480pt before the shrink, so colours land as
+        // small soft patches (the pink dress stays a small patch low in the frame).
+        let side = max(size.width, size.height)
+        return Image(uiImage: image)
+            .resizable()
+            .interpolation(.medium)
+            .frame(width: 480 * scale * (side / 480) * 2.2, height: 480 * scale * (side / 480) * 2.2)
+            .blur(radius: 28)
+            .saturation(1.0)
+            .rotationEffect(.degrees(rotation))
+            .offset(offset)
+            .opacity(opacity)
+            .mask {
+                RadialGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black, location: 0.76),
+                                       .init(color: .clear, location: 1)],
+                               center: .center, startRadius: 0, endRadius: side * 0.75)
+            }
+    }
+
+    private func load() async {
+        guard let url else { image = nil; return }
+        // Ask the artwork CDN for the 300x300 rendition the recipe pre-blurs.
+        var small = url.absoluteString
+        small = small.replacingOccurrences(of: "=w544-h544", with: "=w300-h300")
+        small = small.replacingOccurrences(of: "=w1200-h1200", with: "=w300-h300")
+        guard let fetchURL = URL(string: small),
+              let (data, _) = try? await URLSession.shared.data(from: fetchURL),
+              let raw = UIImage(data: data) else { return }
+        // Pre-blur once at radius 28 on a 300x300 canvas.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: format)
+        let squared = renderer.image { _ in raw.draw(in: CGRect(x: 0, y: 0, width: 300, height: 300)) }
+        if let ci = CIImage(image: squared),
+           let filter = CIFilter(name: "CIGaussianBlur") {
+            filter.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
+            filter.setValue(28, forKey: kCIInputRadiusKey)
+            if let out = filter.outputImage,
+               let cg = CIContext().createCGImage(out, from: CGRect(x: 0, y: 0, width: 300, height: 300)) {
+                image = UIImage(cgImage: cg)
+                return
+            }
+        }
+        image = squared
+    }
+}
+
 // MARK: - Artwork mesh
 
 /// The player's backdrop: the mesh hung from `seam` (where the artwork stops) and stretched over
@@ -21,6 +119,7 @@ import Theming
 /// black for a beat every time a clip's colours arrived.
 struct PlayerMeshBackdrop: View {
     let mesh: ArtworkMesh?
+    var url: URL? = nil
     /// How far down the surface the artwork's bottom edge sits, in points; 0 puts the whole mesh
     /// on screen.
     var seam: CGFloat = 0
@@ -30,6 +129,14 @@ struct PlayerMeshBackdrop: View {
     @State private var fade = PlayerMeshFade()
 
     var body: some View {
+        if let url {
+            OctaveBackdrop(url: url)
+        } else {
+            meshBody
+        }
+    }
+
+    private var meshBody: some View {
         GeometryReader { proxy in
             let fraction = proxy.size.height > 0 ? min(max(seam / proxy.size.height, 0), 1) : 0
             TimelineView(.animation(minimumInterval: nil, paused: fade.incoming == nil)) { timeline in
@@ -136,42 +243,7 @@ struct PlayerArtworkBlurBackdrop: View {
     }
 
     var body: some View {
-        // The cover hangs in an overlay of the flexible base colour: a filled image laid out
-        // directly would size the surface to the picture (wider than a portrait window) and push
-        // everything beside it off screen.
-        ArtworkMeshBackdropStyle.fallback.color
-            .overlay {
-                if let image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(.medium)
-                        .scaledToFill()
-                        .transition(.opacity)
-                        .id(shownURL)
-                }
-            }
-            .overlay(PlayerScrimGradient(stops: ArtworkBlur.scrimStops))
-            .clipped()
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .animation(.easeOut(duration: ArtworkBlur.imageFadeDuration), value: shownURL)
-        .task(id: url) {
-            guard let url else {
-                // A track with no cover shows the floor, not the last track's.
-                image = nil
-                shownURL = nil
-                return
-            }
-            if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
-                image = cached
-                shownURL = url
-                return
-            }
-            guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
-                  !Task.isCancelled, let made = pixels.makeCGImage() else { return }
-            image = made
-            shownURL = url
-        }
+        OctaveBackdrop(url: url)
     }
 }
 

@@ -355,7 +355,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 // Shadow offset and blur are in device space, unaffected by the CTM.
                 let device = context.userSpaceToDeviceSpaceTransform
                 let offset = CGSize(width: throw_, height: 0).applying(device)
-                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.white.withAlphaComponent(CGFloat(growth.bloom)).cgColor)
+                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.black.withAlphaComponent(CGFloat(growth.bloom) * 0.55).cgColor)
                 context.translateBy(x: dx - throw_, y: dy)
                 context.translateBy(x: center.x, y: center.y)
                 context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
@@ -372,6 +372,8 @@ final class LyricLineUIView: UIView, LyricClockListener {
     private func drawText(_ layout: LyricTextLayout, in context: CGContext, position: Int, revealed: Float?) {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
+        // Octave's soft dark glow around the letters (two-layer halo, blur 9 + 3 in spirit).
+        context.setShadow(offset: .zero, blur: 9, color: UIColor.black.withAlphaComponent(0.38).cgColor)
         let lifted = style.rises && !line.words.isEmpty && line.isLifted(position)
         let em = layout.typeface.size
         for (rowIndex, row) in layout.rows.enumerated() {
