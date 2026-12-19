@@ -169,7 +169,7 @@ extension AppSettings {
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .localMusicOrder,
                  .downloadedMusicOrder, .cachedMusicSort, .cachedMusicOrder, .cachedMusicViewType, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
-                 .homeLayout, .homeRecentsViewType, .pinnedPlaylists, .syncedPlaylistIds, .searchHistory,
+                 .homeLayout, .homeRecentsViewType, .pinnedPlaylists, .syncedPlaylistIds, .searchHistory:
                 return .string
             default:
                 return .bool

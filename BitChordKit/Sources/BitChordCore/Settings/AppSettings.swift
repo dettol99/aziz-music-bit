@@ -97,7 +97,7 @@ public final class AppSettings {
         didSet { write(.downloadQuality, downloadQuality.rawValue) }
     }
 
- for YouTube playback and new downloads.
+    /// Codec preference for YouTube playback and new downloads.
     public var youtubeAudioCodec: YouTubeAudioCodec = .auto {
         didSet { write(.youtubeAudioCodec, youtubeAudioCodec.rawValue) }
     }
@@ -968,7 +968,7 @@ public final class AppSettings {
         }
     }
 
- this is called with a `currentVersionCode` other than the last recorded
+    /// Whether this is called with a `currentVersionCode` other than the last recorded
     /// one, which it then records: once per update, on the first launch after it installs. Call
     /// once per launch, before reading caches another build may have written.
     ///
