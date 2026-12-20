@@ -48,6 +48,7 @@ struct OctaveBackdrop: View {
                     if let shown {
                         layers(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
                     }
+                    Color(red: 0.34, green: 0.45, blue: 0.53).opacity(0.38)
                     LinearGradient(
                         stops: [.init(color: .clear, location: 0.72),
                                 .init(color: .black.opacity(0.10), location: 1)],
@@ -80,7 +81,7 @@ struct OctaveBackdrop: View {
                 .scaleEffect(breathe)
                 .offset(x: driftX, y: driftY)
                 .blur(radius: 44)
-                .saturation(0.62)
+                .saturation(0.85)
             // The same field turned over and sunk low: contrasting colour
             // gathers as a soft patch near the bottom centre, feathered by
             // the blur itself — no mask, no rectangle.
@@ -133,8 +134,8 @@ struct OctaveBackdrop: View {
             .applyingGaussianBlur(sigma: 6)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
         let settled = blurred.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 0.72,
-            kCIInputBrightnessKey: -0.03,
+            kCIInputSaturationKey: 0.90,
+            kCIInputBrightnessKey: 0.02,
             kCIInputContrastKey: 0.97,
         ])
         guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }
