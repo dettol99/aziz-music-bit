@@ -32,8 +32,13 @@ struct OctaveBackdrop: View {
     @State private var wash: UIImage?
     @State private var previousWash: UIImage?
     @State private var fade = 1.0
+    /// The sleeve the player already loaded, prepared the same way. This is
+    /// the poster itself, so it outranks the fetched wash: a wash fetched
+    /// for an earlier song (or one whose fetch failed) must never colour
+    /// this song's room.
+    @State private var preparedSleeve: UIImage?
 
-    private var shown: UIImage? { wash ?? fallbackImage }
+    private var shown: UIImage? { preparedSleeve ?? wash ?? fallbackImage }
 
     var body: some View {
         GeometryReader { proxy in
@@ -67,6 +72,10 @@ struct OctaveBackdrop: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: url) { await load() }
+        .task(id: fallbackImage.map(ObjectIdentifier.init)) {
+            guard let fallbackImage else { preparedSleeve = nil; return }
+            preparedSleeve = Self.prepare(fallbackImage)
+        }
     }
 
     private static var demoTurned: Bool {
