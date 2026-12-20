@@ -140,7 +140,9 @@ struct RootTabView: View {
                             artist: "عبدالمجيد عبدالله", durationText: "3:54")
             case "olivia":
                 song = Song(videoId: "Rt9tW3cMLhI", title: "stupid song",
-                            artist: "Olivia Rodrigo", durationText: "3:37")
+                            artist: "Olivia Rodrigo",
+                            thumbnailUrl: "https://i.ytimg.com/vi/Rt9tW3cMLhI/maxresdefault.jpg",
+                            durationText: "3:37")
             case "ahlam":
                 song = Song(videoId: "vRHtRH94Afk", title: "مدري خيال ومر",
                             artist: "أحلام", durationText: "5:34")
