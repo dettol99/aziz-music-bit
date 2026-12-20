@@ -37,19 +37,29 @@ struct OctaveBackdrop: View {
 
     var body: some View {
         GeometryReader { proxy in
+            // The CI demo turns the whole player sideways inside a portrait
+            // window; counter-turn the poster there so the proof photograph
+            // has the same axes as a real landscape window. DEBUG only.
+            let demoTurned = Self.demoTurned && proxy.size.height > proxy.size.width
+            let size = demoTurned
+                ? CGSize(width: proxy.size.height, height: proxy.size.width)
+                : proxy.size
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Color.black
                     if let previousWash, fade < 1 {
-                        poster(previousWash, size: proxy.size, t: t, seed: 0)
+                        poster(previousWash, size: size, t: t, seed: 0)
                     }
                     if let shown {
-                        poster(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
+                        poster(shown, size: size, t: t, seed: 1).opacity(fade)
                     }
                     // One uniform neutral darkening for lyric legibility.
                     Color.black.opacity(0.36)
                 }
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .rotationEffect(.degrees(demoTurned ? -90 : 0))
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
             }
@@ -57,6 +67,15 @@ struct OctaveBackdrop: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: url) { await load() }
+    }
+
+    private static var demoTurned: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "azizDemoPlayer")
+            && UserDefaults.standard.string(forKey: "nowPlayingOrientation") == "landscape"
+        #else
+        false
+        #endif
     }
 
     private func poster(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {

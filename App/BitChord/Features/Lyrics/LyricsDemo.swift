@@ -234,13 +234,13 @@ struct AzizLyricShotView: View {
         // word for word against his photo.
         [
             LyricsDemo.line(30_000, Self.words("i'm a car speeding down the boulevard without a brake", 420)),
-            LyricsDemo.line(34_500, Self.words("you should feel how i feel when somebody says your name", 420)),
-            LyricsDemo.line(40_000, Self.words("and i want you more than any stupid song could ever say", 420)),
-            LyricsDemo.line(45_500, Self.words("walking through the park with my head high", 420)),
-            LyricsDemo.line(50_000, Self.words("past all the college girls and the drunk guys", 460)),
-            LyricsDemo.line(55_500, Self.words("and if there is a god, he's the bond that's between us two", 420)),
-            LyricsDemo.line(61_500, Self.words("seven nights alone and a skipped meal", 420)),
-            LyricsDemo.line(66_500, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
+            LyricsDemo.line(33_780, Self.words("you should feel how i feel when somebody says your name", 420)),
+            LyricsDemo.line(37_980, Self.words("and i want you more than any stupid song could ever say", 420)),
+            LyricsDemo.line(42_600, Self.words("walking through the park with my head high", 420)),
+            LyricsDemo.line(45_540, Self.words("past all the college girls and the drunk guys", 460)),
+            LyricsDemo.line(49_680, Self.words("and if there is a god, he's the bond that's between us two", 420)),
+            LyricsDemo.line(53_880, Self.words("seven nights alone and a skipped meal", 420)),
+            LyricsDemo.line(56_820, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
         ]
     }
 
@@ -283,8 +283,8 @@ struct AzizLyricShotView: View {
             // whenever CI photographs or records, a word is mid-sweep and
             // the page is travelling — never parked in a gap between lines.
             let start = Date()
-            let base = 49_000
-            let span = 15_000
+            let base = 44_500
+            let span = 16_000
             clock.reset(positionMs: base, isPlaying: true)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(50))
