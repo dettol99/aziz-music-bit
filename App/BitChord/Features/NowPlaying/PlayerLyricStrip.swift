@@ -250,129 +250,49 @@ private struct SyncedLyricStripLine: View {
     }
 }
 
-/// The strip uses the same TextKit layers for plain and swept lines. Only the highlight
-/// needs redrawing during playback. Scrolling moves the entire rendered line as one unit.
-private struct LyricStripText: UIViewRepresentable {
+/// The one-line strip over the scrubber, drawn by the same new lyric layer
+/// as the panel. A line wider than its slot travels sideways as it is sung,
+/// holding the start, then easing to the last word.
+private struct LyricStripText: View {
     let line: LyricLine
     let endMs: Int
     let typeface: LyricTypeface
     let clock: LyricFrameClock
     let reduceMotion: Bool
 
-    func makeUIView(context: Context) -> Viewport {
-        let view = Viewport()
-        updateUIView(view, context: context)
-        return view
+    var body: some View {
+        GeometryReader { geo in
+            let style = LyricVoiceStyle(typeface: typeface, sweeps: line.isWordSynced,
+                                        rises: false, feather: line.isWordSynced,
+                                        maxLines: 1, hugs: true)
+            let layout = LyricLayoutEngine.layout(line: line, style: style, width: 4096)
+            let overflow = max(0, layout.inkedWidth - geo.size.width)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                    paused: reduceMotion || overflow == 0)) { _ in
+                LyricVoice(line: line, style: style,
+                           dimAlpha: line.isWordSynced ? LyricStripMetrics.unsungAlpha : 1,
+                           glowAlpha: 0, clock: clock)
+                    .frame(width: layout.inkedWidth, height: geo.size.height, alignment: .leading)
+                    .offset(x: -travel(overflow: overflow))
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            .clipped()
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0),
+                                       .init(color: .black, location: 0.04),
+                                       .init(color: .black, location: 0.96),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+        }
+        .frame(height: typeface.lineHeight)
     }
 
-    func updateUIView(_ view: Viewport, context: Context) {
-        view.configure(self, rtlLayout: context.environment.layoutDirection == .rightToLeft)
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Viewport, context: Context) -> CGSize? {
-        let size = uiView.textSize
-        return CGSize(width: min(proposal.width ?? size.width, size.width), height: size.height)
-    }
-
-    static func dismantleUIView(_ view: Viewport, coordinator: ()) {
-        view.detach()
-    }
-
-    final class Viewport: UIView, LyricClockListener {
-        private let voice = LyricLineUIView()
-        private let fade = CAGradientLayer()
-        private weak var clock: LyricFrameClock?
-        private(set) var textSize = CGSize.zero
-        private var rtlText = false
-        private var endMs = 0
-        private var overflow: CGFloat = 0
-        private var fadeWidth: CGFloat = 0
-        private var edgeOpacity: (left: CGFloat, right: CGFloat)?
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            isUserInteractionEnabled = false
-            clipsToBounds = true
-            addSubview(voice)
-            fade.startPoint = CGPoint(x: 0, y: 0.5)
-            fade.endPoint = CGPoint(x: 1, y: 0.5)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-        func configure(_ item: LyricStripText, rtlLayout: Bool) {
-            let measure = textSize == .zero || voice.line.text != item.line.text || voice.style.typeface != item.typeface
-            let swept = item.line.isWordSynced
-            let style = LyricVoiceStyle(typeface: item.typeface, sweeps: swept, rises: false,
-                                        feather: swept, maxLines: 1, hugs: true)
-            voice.configure(line: item.line, style: style, rightToLeftLayout: rtlLayout,
-                            dimAlpha: swept ? LyricStripMetrics.unsungAlpha : 1, glowAlpha: 0,
-                            clock: swept ? item.clock : nil, animated: false)
-            if measure {
-                // Bound the backing layers even if a provider sends an entire song as one line.
-                let limit: CGFloat = 4_096
-                textSize = voice.fittingSize(forWidth: limit)
-                rtlText = voice.textLayout(forWidth: limit).rightToLeftText
-            }
-            let source = item.reduceMotion || item.endMs <= item.line.timeMs ? nil : item.clock
-            if clock !== source {
-                clock?.removeListener(self)
-                clock = source
-                source?.addListener(self)
-            }
-            endMs = item.endMs
-            setNeedsLayout()
-        }
-
-        func detach() {
-            clock?.removeListener(self)
-            voice.detach()
-        }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            overflow = clock == nil ? 0 : max(0, textSize.width - bounds.width)
-            fadeWidth = min(22, bounds.width / 3)
-            edgeOpacity = nil
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            voice.transform = .identity
-            voice.frame = CGRect(x: 0, y: 0, width: bounds.width + overflow, height: bounds.height)
-            if overflow > 0, fadeWidth > 0, let clock {
-                let edge = fadeWidth / bounds.width
-                fade.frame = bounds
-                fade.locations = [0, NSNumber(value: Double(edge)), NSNumber(value: Double(1 - edge)), 1]
-                layer.mask = fade
-                lyricClockDidTick(clock.positionMs)
-            } else {
-                layer.mask = nil
-            }
-            CATransaction.commit()
-        }
-
-        func lyricClockDidTick(_ positionMs: Int) {
-            guard overflow > 0, fadeWidth > 0, endMs > voice.line.timeMs else { return }
-            // Android holds the start for 12% and reaches the last word at 82%.
-            let start = voice.line.timeMs
-            let progress = CGFloat(positionMs - start) / CGFloat(endMs - start)
-            let t = min(1, max(0, (progress - 0.12) / 0.70))
-            let distance = overflow * t * t * (3 - 2 * t)
-            let left = rtlText ? overflow - distance : distance
-            let right = overflow - left
-            let opacity = (left: max(0, 1 - left / fadeWidth), right: max(0, 1 - right / fadeWidth))
-            guard voice.transform.tx != -left || edgeOpacity == nil else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            voice.transform = CGAffineTransform(translationX: -left, y: 0)
-            if edgeOpacity?.left != opacity.left || edgeOpacity?.right != opacity.right {
-                let solid = UIColor.white
-                fade.colors = [solid.withAlphaComponent(opacity.left).cgColor, solid.cgColor,
-                               solid.cgColor, solid.withAlphaComponent(opacity.right).cgColor]
-                edgeOpacity = opacity
-            }
-            CATransaction.commit()
-        }
+    private func travel(overflow: CGFloat) -> CGFloat {
+        guard overflow > 0, endMs > line.timeMs else { return 0 }
+        let progress = CGFloat(clock.positionMs - line.timeMs) / CGFloat(endMs - line.timeMs)
+        let t = min(1, max(0, (progress - 0.12) / 0.70))
+        return overflow * t * t * (3 - 2 * t)
     }
 }
 
