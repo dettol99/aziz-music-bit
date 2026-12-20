@@ -910,7 +910,7 @@ private struct LyricRow: View {
                     }
                 }
             }
-            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 13 : 6)
+            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 9 : 6)
             .frame(maxWidth: .infinity, alignment: alignEnd ? .trailing : .leading)
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }

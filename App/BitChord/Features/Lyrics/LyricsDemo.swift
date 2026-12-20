@@ -277,7 +277,16 @@ struct AzizLyricShotView: View {
                 }
             }
         }
-        .onAppear { clock.reset(positionMs: 47_800, isPlaying: true) }
+        .task {
+            // Drive the clock explicitly so CI motion proof actually moves:
+            // report a steadily advancing position like the real player does.
+            let start = Date()
+            clock.reset(positionMs: 47_800, isPlaying: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                clock.report(positionMs: 47_800 + Int(Date().timeIntervalSince(start) * 1_000), isPlaying: true)
+            }
+        }
     }
 }
 

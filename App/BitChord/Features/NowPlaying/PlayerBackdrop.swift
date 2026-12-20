@@ -48,7 +48,7 @@ struct OctaveBackdrop: View {
                     if let shown {
                         layers(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
                     }
-                    Color(red: 0.34, green: 0.45, blue: 0.53).opacity(0.38)
+                    Color(red: 0.16, green: 0.32, blue: 0.38).opacity(0.22)
                     LinearGradient(
                         stops: [.init(color: .clear, location: 0.72),
                                 .init(color: .black.opacity(0.10), location: 1)],
@@ -81,7 +81,7 @@ struct OctaveBackdrop: View {
                 .scaleEffect(breathe)
                 .offset(x: driftX, y: driftY)
                 .blur(radius: 44)
-                .saturation(0.85)
+                .saturation(1.02)
             // The same field turned over and sunk low: contrasting colour
             // gathers as a soft patch near the bottom centre, feathered by
             // the blur itself — no mask, no rectangle.
@@ -89,13 +89,13 @@ struct OctaveBackdrop: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFill()
-                .frame(width: over.width * 0.44, height: over.height * 0.44)
+                .frame(width: over.width * 0.50, height: over.height * 0.50)
                 .scaleEffect(breathe * 1.12)
                 .rotationEffect(.degrees(180))
-                .offset(x: counterX, y: size.height * 0.34 + counterY)
+                .offset(x: counterX, y: size.height * 0.36 + counterY)
                 .blur(radius: 64)
-                .saturation(0.70)
-                .opacity(0.30)
+                .saturation(1.05)
+                .opacity(0.48)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -134,8 +134,8 @@ struct OctaveBackdrop: View {
             .applyingGaussianBlur(sigma: 6)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
         let settled = blurred.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 0.90,
-            kCIInputBrightnessKey: 0.02,
+            kCIInputSaturationKey: 1.05,
+            kCIInputBrightnessKey: -0.03,
             kCIInputContrastKey: 0.97,
         ])
         guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }

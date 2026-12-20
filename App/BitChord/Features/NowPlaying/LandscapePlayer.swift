@@ -42,7 +42,7 @@ struct LandscapePlayer: View {
     /// player's frame, not a wider stand-in.
     static func lyricColumnWidth(screenWidth: CGFloat) -> CGFloat {
         guard screenWidth >= 880 else { return .infinity }
-        return min(screenWidth * 0.408, 562)
+        return min(screenWidth * 0.420, 578)
     }
 
     var body: some View {

@@ -45,7 +45,7 @@ enum LyricsPanelMetrics {
     /// PLAYER_GUTTER.
     static let gutter: CGFloat = 30
     /// GLOW_ROOM: room inside each lead line for the bloom.
-    static let glowRoom: CGFloat = 10
+    static let glowRoom: CGFloat = 18
     /// The list's top padding before the glow room is taken back (40 dp).
     static let topPadding: CGFloat = 40
     /// DUET_LANE: the lane kept clear on the far side of a duet line.

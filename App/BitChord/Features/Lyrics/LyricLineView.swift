@@ -220,20 +220,17 @@ struct LyricVoice: View {
                 if glowAlpha > 0 {
                     // Halo: the letterforms themselves, blurred wide then
                     // tighter, black and faint — depth, never an edge.
-                    var wide = layer
-                    wide.addFilter(.blur(radius: style.typeface.size * 0.34))
-                    wide.draw(
-                        Text(word.text).font(font)
-                            .foregroundColor(.black.opacity(0.30 * Double(glowAlpha) / 0.35)),
-                        at: word.center, anchor: .center
-                    )
-                    var tight = layer
-                    tight.addFilter(.blur(radius: style.typeface.size * 0.13))
-                    tight.draw(
-                        Text(word.text).font(font)
-                            .foregroundColor(.black.opacity(0.26 * Double(glowAlpha) / 0.35)),
-                        at: word.center, anchor: .center
-                    )
+                    // Three passes, widest first: Octave's halo is broad and
+                    // smooth with a clear dark core, never a hard outline.
+                    for (radius, alpha) in [(0.55, 0.34), (0.30, 0.38), (0.14, 0.32)] {
+                        var pass = layer
+                        pass.addFilter(.blur(radius: style.typeface.size * radius))
+                        pass.draw(
+                            Text(word.text).font(font)
+                                .foregroundColor(.black.opacity(alpha * Double(glowAlpha) / 0.35)),
+                            at: word.center, anchor: .center
+                        )
+                    }
                 }
                 layer.draw(
                     Text(word.text).font(font).foregroundColor(.white),
