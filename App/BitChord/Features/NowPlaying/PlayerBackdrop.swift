@@ -31,8 +31,6 @@ struct OctaveBackdrop: View {
 
     @State private var wash: UIImage?
     @State private var washURL: URL?
-    @State private var previousWash: UIImage?
-    @State private var fade = 1.0
     /// The sleeve the player already loaded, prepared the same way. This is
     /// the poster itself, so it outranks the fetched wash: a wash fetched
     /// for an earlier song (or one whose fetch failed) must never colour
@@ -59,11 +57,8 @@ struct OctaveBackdrop: View {
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Color.black
-                    if let previousWash, fade < 1 {
-                        poster(previousWash, size: size, t: t, seed: 0)
-                    }
                     if let shown {
-                        poster(shown, size: size, t: t, seed: 1).opacity(fade)
+                        poster(shown, size: size, t: t, seed: 1)
                     }
                     // One uniform neutral darkening for lyric legibility.
                     Color.black.opacity(0.36)
@@ -128,11 +123,8 @@ struct OctaveBackdrop: View {
         guard let fetchURL = URL(string: small),
               let raw = await ArtworkImageCache.shared.image(for: fetchURL),
               let prepared = Self.prepare(raw) else { return }
-        previousWash = washURL == url ? wash : nil
         wash = prepared
         washURL = url
-        fade = 0
-        withAnimation(.easeInOut(duration: 1.1)) { fade = 1 }
     }
 
     /// Square-crop and shrink to 96px. The shrink is most of the blur and
