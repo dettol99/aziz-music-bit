@@ -42,7 +42,7 @@ struct LandscapePlayer: View {
     /// player's frame, not a wider stand-in.
     static func lyricColumnWidth(screenWidth: CGFloat) -> CGFloat {
         guard screenWidth >= 880 else { return .infinity }
-        return min(screenWidth * 0.435, 600)
+        return min(screenWidth * 0.408, 562)
     }
 
     var body: some View {
@@ -51,16 +51,7 @@ struct LandscapePlayer: View {
         ZStack(alignment: .top) {
             PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image)
                 .dockFade()
-            if model.panes.lyricsOpen, let canvas = model.canvas.canvas, !settings.reduceDynamicBlur {
-                PlayerCanvasBlurBackdrop(
-                    canvas: canvas.lyricsBackdropCanvas,
-                    isPlaying: player.isPlaying,
-                    pausedForTransition: router.nowPlaying.isMoving || model.sheet != nil,
-                    blurRadius: CGFloat(settings.lyricsCanvasBlurRadius)
-                )
-                .dockFade()
-                .transition(.opacity.animation(.easeInOut(duration: 0.36)))
-            }
+            // OctaveBackdrop alone: canvas overlay washed the sky purple/pink (build54 proof).
             HStack(spacing: 0) {
                 // Octave card: sleeve and the whole control deck in the left column.
                 VStack(spacing: 0) {
