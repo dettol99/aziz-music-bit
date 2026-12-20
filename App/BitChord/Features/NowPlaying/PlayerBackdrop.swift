@@ -73,7 +73,7 @@ struct OctaveBackdrop: View {
                         poster(shown, size: size, t: t, seed: 1)
                     }
                     // One uniform neutral darkening for lyric legibility.
-                    Color.black.opacity(0.40)
+                    Color.black.opacity(0.38)
                 }
                 .frame(width: size.width, height: size.height)
                 .clipped()
@@ -106,12 +106,12 @@ struct OctaveBackdrop: View {
         // the poster's upper field across the screen and lets its subject
         // sink to a small patch at the bottom. A slow drift and breathe so
         // the room feels alive without ever revealing an edge.
-        let side = max(size.width, size.height) * 2.8
+        let side = max(size.width, size.height) * 2.7
         let breathe = 1.02 + 0.025 * sin(t * 2 * .pi / 83 + seed)
         let driftX = sin(t * 2 * .pi / 67 + seed) * size.width * 0.012
         let driftY = cos(t * 2 * .pi / 79 + seed * 2) * size.height * 0.010
         // Crop a little left of centre, as in the reference frame.
-        let offsetX = (side - size.width) * -0.02 + driftX
+        let offsetX = (side - size.width) * 0.03 + driftX
         let offsetY = (side - size.height) * 0.46 + driftY
         return Image(uiImage: image)
             .resizable()
@@ -120,7 +120,7 @@ struct OctaveBackdrop: View {
             .frame(width: side, height: side)
             .scaleEffect(breathe)
             .offset(x: offsetX, y: offsetY)
-            .blur(radius: 85)
+            .blur(radius: 80)
             .frame(width: size.width, height: size.height)
             .clipped()
     }
