@@ -122,7 +122,7 @@ struct OctaveBackdrop: View {
             .scaledToFill()
             .frame(width: side, height: side)
             .offset(x: driftX, y: driftY)
-            .blur(radius: min(size.width, size.height) * 0.35)
+            .blur(radius: min(size.width, size.height) * 0.35, opaque: true)
             .frame(width: size.width, height: size.height)
             .clipped()
     }

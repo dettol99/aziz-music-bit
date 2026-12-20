@@ -115,8 +115,9 @@ jobs:
             REC=$!
             sleep 7
             kill -INT $REC || true
-            sleep 3
+            for i in $(seq 1 15); do kill -0 $REC 2>/dev/null || break; sleep 1; done
             kill -9 $REC 2>/dev/null || true
+            wait $REC 2>/dev/null || true
             rm -f screenshots/motion.mp4.sb-*
             ls -lh screenshots/motion.mp4 || true
           done
