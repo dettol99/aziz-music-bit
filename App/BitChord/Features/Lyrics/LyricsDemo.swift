@@ -260,15 +260,21 @@ struct AzizLyricShotView: View {
             RadialGradient(colors: [Color(red: 0.62, green: 0.45, blue: 0.44).opacity(0.28), .clear],
                            center: UnitPoint(x: 0.58, y: 1.02), startRadius: 0, endRadius: 260)
                 .ignoresSafeArea()
-            HStack(spacing: 0) {
-                Color.clear.frame(maxWidth: .infinity)
-                LyricsPanelContent(
-                    lines: lines, subLines: nil, looking: false, trackKey: "shot",
-                    clock: clock, isPlaying: true, translation: translation,
-                    onSeek: { _ in }
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 30)
+            // The landscape player's own framing: sleeve column on the left,
+            // the lyric column at its Octave width, breathing room on the right.
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: min(max(geo.size.width * 0.44, 360), 620))
+                    LyricsPanelContent(
+                        lines: lines, subLines: nil, looking: false, trackKey: "shot",
+                        clock: clock, isPlaying: true, translation: translation,
+                        onSeek: { _ in }
+                    )
+                    .environment(\.lyricsPanelChrome, LyricsPanelChrome(followFraction: 0.43))
+                    .padding(.horizontal, 30)
+                    .frame(maxWidth: LandscapePlayer.lyricColumnWidth(screenWidth: geo.size.width), alignment: .leading)
+                    Spacer(minLength: 0)
+                }
             }
         }
         .onAppear { clock.reset(positionMs: 47_800, isPlaying: true) }

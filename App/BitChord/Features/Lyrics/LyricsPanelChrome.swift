@@ -22,6 +22,11 @@ struct LyricsPanelChrome {
     /// column by its gutter; the lyrics bleed back out to the screen edge and put the gutter back
     /// as content padding (Android's `bleedHorizontally(PLAYER_GUTTER)`), so the bloom has room.
     var bleed: CGFloat = LyricsPanelMetrics.gutter
+    /// Where the followed line rests, as a fraction of the panel's height, when
+    /// the player around the panel wants it held low (the landscape card: in
+    /// Aziz's Octave frame the sung line sits just above the middle, with the
+    /// two lines before it still on the page). Nil keeps the fixed top inset.
+    var followFraction: CGFloat? = nil
 }
 
 private struct LyricsPanelChromeKey: EnvironmentKey {

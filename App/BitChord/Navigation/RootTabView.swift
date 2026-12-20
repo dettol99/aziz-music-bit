@@ -37,6 +37,17 @@ struct RootTabView: View {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "azizLyricShot") {
                 AzizLyricShotView()
+            } else if Self.demoLandscape {
+                // The real player at a real landscape size, turned on its side
+                // because the simulator cannot be rotated from the command line:
+                // CI photographs the landscape card itself, not a stand-in.
+                GeometryReader { geo in
+                    NowPlayingScreen()
+                        .frame(width: geo.size.height, height: geo.size.width)
+                        .rotationEffect(.degrees(90))
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                }
+                .ignoresSafeArea()
             } else {
                 tabShell
             }
@@ -91,7 +102,7 @@ struct RootTabView: View {
         .sheet(item: modalSheetBinding) { sheet in
             presented(SheetDestination(sheet: sheet))
         }
-        .fullScreenCover(isPresented: router.nowPlaying.presentation) {
+        .fullScreenCover(isPresented: Self.demoLandscape ? .constant(false) : router.nowPlaying.presentation) {
             // Not themed: the player is always dark, and a forced Light theme from here would
             // compete with its own `.preferredColorScheme(.dark)`.
             presented(NowPlayingScreen(), themed: false)
@@ -156,12 +167,33 @@ struct RootTabView: View {
                     isVideo: true
                 )
             }
+            if demo == "olivia" {
+                // Hold this exact song for the backdrop photograph: repeat-one
+                // so a stream failure or the queue's autoplay cannot move on
+                // to another cover, then pause at the reference frame's place.
+                player.setRepeatMode(.one)
+            }
             _ = player.play([song])
             try? await Task.sleep(for: .seconds(3))
+            if demo == "olivia" {
+                player.pause()
+                player.seek(to: 76)
+            }
             router.nowPlaying.open()
         }
         .task { await openAccountDebugTarget() }
         .dockProbe()
+        #endif
+    }
+
+    /// DEBUG screenshot seed only: `-azizDemoPlayer YES -nowPlayingOrientation landscape`
+    /// shows the real player turned sideways (see body). Always false in Release.
+    private static var demoLandscape: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "azizDemoPlayer")
+            && UserDefaults.standard.string(forKey: "nowPlayingOrientation") == "landscape"
+        #else
+        false
         #endif
     }
 

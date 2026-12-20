@@ -359,6 +359,9 @@ private struct LyricsList: View {
     // each layout so the deck's animation doesn't retarget the scroll every frame.
     private var followTop: CGFloat {
         guard model.isSynced else { return LyricsPanelMetrics.followTop }
+        if let fraction = chrome.followFraction, viewportHeight > 0 {
+            return (viewportHeight * fraction).rounded()
+        }
         if isPad && viewportHeight >= 640 { return 128 }
         if !isPad && !chrome.controlsOpen { return LyricsPanelMetrics.followTop + 48 }
         return LyricsPanelMetrics.followTop

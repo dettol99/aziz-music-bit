@@ -94,8 +94,10 @@ jobs:
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
-            sleep 18
+            sleep 20
             xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo.png"
+            sleep 7
+            xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo-b.png"
             xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
           done

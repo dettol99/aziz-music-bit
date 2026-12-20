@@ -33,6 +33,18 @@ struct LandscapePlayer: View {
     /// The widest the two columns get between them; lyrics are read down, not across.
     static let maxWidth: CGFloat = 1320
 
+    /// The lyric column's width on a roomy landscape window, measured from Aziz's
+    /// Octave frame: the words occupy about 37% of the screen's width (this frame
+    /// includes the panel's side gutter) and
+    /// wrap there ("past all the college girls / and the drunk guys"), with the
+    /// rest of the right side left as breathing room. Narrower windows keep the
+    /// full column. The CI lyric shot uses this same width so its frame is the
+    /// player's frame, not a wider stand-in.
+    static func lyricColumnWidth(screenWidth: CGFloat) -> CGFloat {
+        guard screenWidth >= 880 else { return .infinity }
+        return min(screenWidth * 0.435, 600)
+    }
+
     var body: some View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
         let gutter: CGFloat = compact ? 20 : NowPlayingLayout.gutter
@@ -68,7 +80,9 @@ struct LandscapePlayer: View {
                     switch model.panes.pane {
                     case .main, .lyrics:
                         LyricsPanel()
+                            .environment(\.lyricsPanelChrome, LyricsPanelChrome(followFraction: 0.43))
                             .padding(.horizontal, NowPlayingLayout.gutter)
+                            .frame(maxWidth: Self.lyricColumnWidth(screenWidth: size.width), alignment: .leading)
                             .transition(.opacity)
                     case .queue:
                         QueuePanel()
@@ -76,7 +90,7 @@ struct LandscapePlayer: View {
                             .transition(.opacity)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .clipped()
                 .animation(.easeInOut(duration: 0.22), value: model.panes.pane)
             }
