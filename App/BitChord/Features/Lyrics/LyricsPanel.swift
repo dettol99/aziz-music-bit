@@ -822,7 +822,7 @@ private struct LyricRowButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(LyricRowStyle.scale(pressed: configuration.isPressed, active: active), anchor: alignEnd ? .trailing : .leading)
             .animation(LyricMotion.easing(milliseconds: configuration.isPressed ? 120 : 400, reduceMotion: systemReduceMotion), value: configuration.isPressed)
-            .animation(LyricMotion.easing(milliseconds: 550, reduceMotion: systemReduceMotion), value: active)
+            .animation(systemReduceMotion ? nil : .smooth(duration: 0.45), value: active)
     }
 }
 
