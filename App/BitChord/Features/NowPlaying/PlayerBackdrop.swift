@@ -47,8 +47,8 @@ struct OctaveBackdrop: View {
                             .frame(width: proxy.size.width, height: proxy.size.height)
                             .blur(radius: 130)
                             .saturation(0.88)
-                            .brightness(-0.14)
-                            .opacity(0.82)
+                            .brightness(-0.08)
+                            .opacity(0.88)
                             .clipped()
                         // The shrunk copy low in the frame: a contrasting colour (the pink
                         // dress) stays a small patch near the bottom, feathered to nothing

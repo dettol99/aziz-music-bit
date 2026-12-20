@@ -253,8 +253,8 @@ struct AzizLyricShotView: View {
     private var shot: some View {
         ZStack {
             Color(red: 0.345, green: 0.412, blue: 0.451).ignoresSafeArea()
-            RadialGradient(colors: [Color(red: 0.62, green: 0.45, blue: 0.44).opacity(0.35), .clear],
-                           center: UnitPoint(x: 0.55, y: 1.05), startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [Color(red: 0.62, green: 0.45, blue: 0.44).opacity(0.28), .clear],
+                           center: UnitPoint(x: 0.58, y: 1.02), startRadius: 0, endRadius: 260)
                 .ignoresSafeArea()
             HStack(spacing: 0) {
                 Color.clear.frame(maxWidth: .infinity)

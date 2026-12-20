@@ -376,8 +376,8 @@ final class LyricLineUIView: UIView, LyricClockListener {
         if revealed != nil {
             context.saveGState()
             let device = context.userSpaceToDeviceSpaceTransform
-            context.setShadow(offset: .zero, blur: 20 * abs(device.a),
-                              color: UIColor.black.withAlphaComponent(0.30).cgColor)
+            context.setShadow(offset: .zero, blur: 22 * abs(device.a),
+                              color: UIColor.black.withAlphaComponent(0.34).cgColor)
             drawTextPass(layout, in: context, position: position, revealed: revealed)
             context.restoreGState()
         } else {

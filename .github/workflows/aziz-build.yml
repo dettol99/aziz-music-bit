@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -49,6 +53,13 @@ jobs:
         with:
           name: AzizMusic-IPA
           path: AzizMusic.ipa
+      - name: Release (verified code only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aziz-build-${{ github.run_number }}
+          name: AzizMusic (BitChord base) build ${{ github.run_number }}
+          files: AzizMusic.ipa
       - name: Simulator screenshots (landscape iPad)
         continue-on-error: true
         timeout-minutes: 18
