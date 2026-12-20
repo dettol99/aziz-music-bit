@@ -30,6 +30,7 @@ struct OctaveBackdrop: View {
     var fallbackImage: UIImage? = nil
 
     @State private var wash: UIImage?
+    @State private var washURL: URL?
     @State private var previousWash: UIImage?
     @State private var fade = 1.0
     /// The sleeve the player already loaded, prepared the same way. This is
@@ -38,7 +39,12 @@ struct OctaveBackdrop: View {
     /// this song's room.
     @State private var preparedSleeve: UIImage?
 
-    private var shown: UIImage? { preparedSleeve ?? wash ?? fallbackImage }
+    private var shown: UIImage? {
+        if let preparedSleeve { return preparedSleeve }
+        // A wash fetched for another song must never colour this room.
+        if washURL == url, let wash { return wash }
+        return fallbackImage
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -120,8 +126,9 @@ struct OctaveBackdrop: View {
               let (data, _) = try? await URLSession.shared.data(from: fetchURL),
               let raw = UIImage(data: data),
               let prepared = Self.prepare(raw) else { return }
-        previousWash = wash
+        previousWash = washURL == url ? wash : nil
         wash = prepared
+        washURL = url
         fade = 0
         withAnimation(.easeInOut(duration: 1.1)) { fade = 1 }
     }
