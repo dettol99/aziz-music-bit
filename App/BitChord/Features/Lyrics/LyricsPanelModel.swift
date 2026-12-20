@@ -73,8 +73,8 @@ enum LyricRowStyle {
     static let falloffAlpha: [Double] = [1, 0.55, 0.44, 0.35, 0.28]
     static let falloffBlur: [CGFloat] = [0, 2.6, 3.8, 5.0, 6.5]
     static let browsingAlpha = 0.8
-    static let inactiveScale: CGFloat = 0.98
-    static let activeScale: CGFloat = 1.02
+    static let inactiveScale: CGFloat = 0.96
+    static let activeScale: CGFloat = 1.0
     static let pressedScale: CGFloat = 0.92
     /// The unsung tail of a word-synced line, and a not-yet-sung line on a line-synced source.
     static let unsungAlpha = 0.45
