@@ -76,7 +76,7 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           mkdir -p screenshots
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
-          sleep 15
+          sleep 8
           xcrun simctl io "$UDID" screenshot screenshots/home.png
           for demo in olivia; do
             xcrun simctl terminate "$UDID" "$BID" || true
@@ -86,21 +86,21 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force screenshots/motion.mp4 &
             REC=$!
-            sleep 12
+            sleep 8
             kill -INT $REC || true
             wait $REC || true
             ls -lh screenshots/motion.mp4 || true
             mkdir -p screenshots/frames
-            for i in $(seq -w 1 10); do xcrun simctl io "$UDID" screenshot "screenshots/frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
+            for i in $(seq -w 1 6); do xcrun simctl io "$UDID" screenshot "screenshots/frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
             ls screenshots/frames | wc -l
             sleep 6
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
-            sleep 20
+            sleep 14
             xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo.png"
-            sleep 7
+            sleep 4
             xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo-b.png"
             xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true

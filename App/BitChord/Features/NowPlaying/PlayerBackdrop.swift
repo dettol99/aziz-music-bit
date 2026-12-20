@@ -37,6 +37,12 @@ struct OctaveBackdrop: View {
     /// this song's room.
     @State private var preparedSleeve: UIImage?
 
+    private var sourceName: String {
+        if preparedSleeve != nil { return "sleeve" }
+        if washURL == url, wash != nil { return "wash" }
+        return fallbackImage != nil ? "fallback" : "none"
+    }
+
     private var shown: UIImage? {
         if let preparedSleeve { return preparedSleeve }
         // A wash fetched for another song must never colour this room.
@@ -62,6 +68,16 @@ struct OctaveBackdrop: View {
                     }
                     // One uniform neutral darkening for lyric legibility.
                     Color.black.opacity(0.36)
+                    #if DEBUG
+                    if UserDefaults.standard.bool(forKey: "azizDemoPlayer") {
+                        Text("src=\(sourceName) url=\(url?.host() ?? "nil")\(url?.path() ?? "") fb=\(fallbackImage.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "nil") wash=\(wash != nil) sleeve=\(preparedSleeve != nil) size=\(Int(size.width))x\(Int(size.height))")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundColor(.yellow)
+                            .background(Color.black.opacity(0.7))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(8)
+                    }
+                    #endif
                 }
                 .frame(width: size.width, height: size.height)
                 .clipped()
