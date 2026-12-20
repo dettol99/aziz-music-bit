@@ -355,7 +355,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 // Shadow offset and blur are in device space, unaffected by the CTM.
                 let device = context.userSpaceToDeviceSpaceTransform
                 let offset = CGSize(width: throw_, height: 0).applying(device)
-                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.black.withAlphaComponent(CGFloat(growth.bloom) * 0.55).cgColor)
+                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.black.withAlphaComponent(CGFloat(growth.bloom) * 0.28).cgColor)
                 context.translateBy(x: dx - throw_, y: dy)
                 context.translateBy(x: center.x, y: center.y)
                 context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
@@ -374,9 +374,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
         // a wide soft shadow, then a tight darker one. The ink is opaque white, so the
         // second pass only deepens the halo, never the letters.
         drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 36, shadowAlpha: 0.35)
-        drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 18, shadowAlpha: 0.30)
+                     shadowBlur: 28, shadowAlpha: 0.20)
     }
 
     private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
@@ -392,9 +390,10 @@ final class LyricLineUIView: UIView, LyricClockListener {
             context.saveGState()
             if let revealed {
                 clipToSweep(layout, row: rowIndex, revealed: revealed, in: context)
-            } else {
-                // Each row keeps to its own band, so a lifted piece never redraws the one above.
-                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - wordRise * growHeadroom - 60, width: bounds.width * 3, height: row.bottom - row.top + wordRise * growHeadroom + 120))
+            } else if lifted {
+                // Wide band only while pieces lift; clipping every row cut the halo into
+                // hard horizontal edges between lines.
+                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - 160, width: bounds.width * 3, height: row.bottom - row.top + 320))
             }
             guard lifted else {
                 layout.draw(row.glyphs, at: origin)
