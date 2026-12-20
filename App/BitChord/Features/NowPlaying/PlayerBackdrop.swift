@@ -35,40 +35,34 @@ struct OctaveBackdrop: View {
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    Color(red: 0.32, green: 0.38, blue: 0.42)
+                    Color(red: 0.35, green: 0.42, blue: 0.47)
                     if let shown {
-                        // Base: the artwork itself across the whole surface, heavily blurred.
-                        // This is what makes the backdrop the song's colours edge to edge.
+                        // Floor wash: the artwork edge to edge under a heavy blur, saturation
+                        // lifted so the dominant colour (sky blue, maroon) stays itself instead
+                        // of washing to grey, brightness pulled down to Octave's slate.
                         Image(uiImage: shown)
                             .resizable()
                             .interpolation(.medium)
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
-                            .blur(radius: 60)
-                            .saturation(1.05)
+                            .blur(radius: 90)
+                            .saturation(1.15)
+                            .brightness(-0.10)
                             .clipped()
-                        // Shrunk drifting copies on top: colours move slowly, and a small
-                        // contrasting patch (the pink dress) stays small and low.
-                        layer(shown, size: proxy.size, scale: 1.0 / 1.45,
-                              rotation: t * 360.0 / 240.0, offset: CGSize(width: 0, height: 0.20 * proxy.size.height), opacity: 0.35)
-                        layer(shown, size: proxy.size, scale: 1.0 / 0.7,
-                              rotation: -t * 360.0 / 70.0,
-                              offset: CGSize(width: -0.175 * proxy.size.width, height: 0.105 * proxy.size.height),
-                              opacity: 0.15)
-                        layer(shown, size: proxy.size, scale: 1.0 / 0.7,
-                              rotation: t * 360.0 / 120.0,
-                              offset: CGSize(width: 0.49 * proxy.size.width * cos(t * 2 * .pi / 90.0) * 0.25,
-                                             height: 0.49 * proxy.size.height * sin(t * 2 * .pi / 90.0) * 0.25),
-                              opacity: 0.12)
+                        // The shrunk copy low in the frame: a contrasting colour (the pink
+                        // dress) stays a small patch near the bottom, feathered to nothing
+                        // well before its edges so no rectangle ever shows. It breathes
+                        // sideways a few points over a minute; it never rotates.
+                        shrunk(shown, size: proxy.size,
+                               offset: CGSize(width: sin(t * 2 * .pi / 70.0) * 14,
+                                              height: 0.28 * proxy.size.height))
                     }
-                    // MeloX's full veil stack: this is what calms the artwork into Octave's
-                    // quiet sky-blue / maroon wash instead of saturated patches. The shrink
-                    // keeps a contrasting colour (the pink dress) a small low patch.
-                    Rectangle().fill(.ultraThinMaterial).opacity(0.55)
-                    Color.black.opacity(0.08)
+                    // Veils only — no material: a dark material layer is what turned the
+                    // sky grey-pink. Black calms, white lifts a touch, bottom deepens.
+                    Color.black.opacity(0.25)
                     Color.white.opacity(0.05)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.18), location: 1)],
+                                           .init(color: .black.opacity(0.20), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -80,26 +74,23 @@ struct OctaveBackdrop: View {
         .task(id: url) { await load() }
     }
 
-    private func layer(_ image: UIImage, size: CGSize, scale: CGFloat, rotation: Double,
-                       offset: CGSize, opacity: Double) -> some View {
-        // 480px surface: the long side is drawn at 480pt before the shrink, so colours land as
-        // small soft patches (the pink dress stays a small patch low in the frame).
-        let side = max(size.width, size.height)
+    private func shrunk(_ image: UIImage, size: CGSize, offset: CGSize) -> some View {
+        let side = size.width * 0.55
         return Image(uiImage: image)
             .resizable()
             .interpolation(.medium)
-            .frame(width: 480 * scale * (side / 480) * 2.2, height: 480 * scale * (side / 480) * 2.2)
-            .blur(radius: 28)
-            .saturation(1.0)
-            .rotationEffect(.degrees(rotation))
-            .offset(offset)
-            .opacity(opacity)
+            .frame(width: side, height: side)
+            .blur(radius: 70)
+            .saturation(1.05)
             .mask {
                 RadialGradient(stops: [.init(color: .black, location: 0),
-                                       .init(color: .black, location: 0.76),
-                                       .init(color: .clear, location: 1)],
-                               center: .center, startRadius: 0, endRadius: side * 0.75)
+                                       .init(color: .black.opacity(0.55), location: 0.45),
+                                       .init(color: .clear, location: 0.72)],
+                               center: .center, startRadius: 0, endRadius: side * 0.62)
+                    .frame(width: side, height: side)
             }
+            .offset(offset)
+            .opacity(0.9)
     }
 
     private func load() async {
