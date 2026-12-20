@@ -33,7 +33,17 @@ struct RootTabView: View {
 
     var body: some View {
         @Bindable var router = router
-        tabShell
+        Group {
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "azizLyricShot") {
+                AzizLyricShotView()
+            } else {
+                tabShell
+            }
+            #else
+            tabShell
+            #endif
+        }
         .overlay(alignment: .bottom) {
             if #available(iOS 26.1, *), !router.nowPlaying.isPresented {
                 VStack(spacing: 8) {

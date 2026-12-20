@@ -206,4 +206,45 @@ private struct LyricsDebugHost: View {
         clock.reset(positionMs: ms, isPlaying: playing)
     }
 }
+
+/// Deterministic lyric-text screenshot: canned word-synced lines over a calm slate
+/// backdrop, clock playing from a fixed position. No network, no playback engine,
+/// so CI photographs the text itself (glow, sweep, blur, scale) every run.
+/// Launch: `-azizLyricShot YES`.
+struct AzizLyricShotView: View {
+    @State private var clock = LyricFrameClock()
+    @State private var translation = LyricsTranslationController()
+
+    private static func words(_ text: String, _ ms: Int) -> [(String, Int)] {
+        text.split(separator: " ").map { (String($0), ms) }
+    }
+
+    private var lines: [LyricLine] {
+        [
+            LyricsDemo.line(40_000, Self.words("you should feel how i feel when somebody says your name", 420)),
+            LyricsDemo.line(45_000, Self.words("i'm a car speeding down the boulevard without a brake", 420)),
+            LyricsDemo.line(50_000, Self.words("and i want you more than any stupid song could ever say", 420)),
+            LyricsDemo.line(55_500, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
+            LyricsDemo.line(60_500, Self.words("i'm a thread on your shirt that is coming undone", 420)),
+            LyricsDemo.line(65_500, Self.words("i feel right, i feel wrong, i feel totally insane", 420)),
+        ]
+    }
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.36, green: 0.43, blue: 0.47).ignoresSafeArea()
+            HStack(spacing: 0) {
+                Color.clear.frame(maxWidth: .infinity)
+                LyricsPanelContent(
+                    lines: lines, subLines: nil, looking: false, trackKey: "shot",
+                    clock: clock, isPlaying: true, translation: translation,
+                    onSeek: { _ in }
+                )
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .onAppear { clock.reset(positionMs: 51_200, isPlaying: true) }
+    }
+}
+
 #endif

@@ -76,8 +76,8 @@ jobs:
           for demo in olivia; do
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong "$demo" -nowPlayingOrientation landscape || true
-            sleep 35
+            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
+            sleep 12
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
             sleep 10
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
