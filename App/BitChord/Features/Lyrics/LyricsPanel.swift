@@ -549,6 +549,10 @@ private struct LyricsList: View {
     /// lands mid-move; here a move still under way just drops its offsets and the new one goes
     /// without them, which only a line shorter than the run-up reaches.
     private func startFan(to focus: Int, durationMs: Int) {
+        // Octave's page travels as one sheet; the staggered fan made rows cross and
+        // overlap mid-move, so it stays off and only the scroll + scale animate.
+        if fan.elapsedMs != 0 { endFan(run: fan.run) }
+        return
         let idle = fan.elapsedMs == 0
         // Onto a break, the row opening under the page pushes the rows behind it back down: they
         // barely move, and there is nothing to trail.
@@ -822,7 +826,7 @@ private struct LyricRowButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(LyricRowStyle.scale(pressed: configuration.isPressed, active: active), anchor: alignEnd ? .trailing : .leading)
             .animation(LyricMotion.easing(milliseconds: configuration.isPressed ? 120 : 400, reduceMotion: systemReduceMotion), value: configuration.isPressed)
-            .animation(systemReduceMotion ? nil : .smooth(duration: 0.45), value: active)
+            .animation(systemReduceMotion ? nil : .smooth(duration: 0.55), value: active)
     }
 }
 
