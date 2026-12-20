@@ -135,29 +135,19 @@ struct OctaveBackdrop: View {
         withAnimation(.easeInOut(duration: 1.1)) { fade = 1 }
     }
 
-    /// Square-crop and shrink to 96px, then one gaussian pass. The shrink is
-    /// most of the blur; colour is left alone apart from a slight settle so a
-    /// saturated sleeve does not shout over the words. Done once per song,
-    /// off the frame path.
+    /// Square-crop and shrink to 96px. The shrink is most of the blur and
+    /// the view's own blur does the rest; colour is left exactly as the
+    /// poster has it — a Core Image pass here shifted Olivia's sky olive.
+    /// Done once per song, off the frame path.
     private static func prepare(_ raw: UIImage) -> UIImage? {
         let side: CGFloat = 96
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let squared = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             let scale = max(side / raw.size.width, side / raw.size.height)
             let w = raw.size.width * scale, h = raw.size.height * scale
             raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
-        guard let ci = CIImage(image: squared) else { return squared }
-        let blurred = ci
-            .clampedToExtent()
-            .applyingGaussianBlur(sigma: 6)
-            .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
-        let settled = blurred.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 0.85,
-        ])
-        guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }
-        return UIImage(cgImage: cg)
     }
 }
 
