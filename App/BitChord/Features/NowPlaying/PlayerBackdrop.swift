@@ -122,9 +122,11 @@ struct OctaveBackdrop: View {
         var small = url.absoluteString
         small = small.replacingOccurrences(of: "=w544-h544", with: "=w300-h300")
         small = small.replacingOccurrences(of: "=w1200-h1200", with: "=w300-h300")
+        // Through the sleeve's own cache and session: a raw URLSession fetch
+        // could fail where the sleeve succeeds, leaving the room coloured
+        // by whatever was behind the player.
         guard let fetchURL = URL(string: small),
-              let (data, _) = try? await URLSession.shared.data(from: fetchURL),
-              let raw = UIImage(data: data),
+              let raw = await ArtworkImageCache.shared.image(for: fetchURL),
               let prepared = Self.prepare(raw) else { return }
         previousWash = washURL == url ? wash : nil
         wash = prepared
