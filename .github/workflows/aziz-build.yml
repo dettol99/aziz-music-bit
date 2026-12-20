@@ -72,7 +72,7 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 15
           xcrun simctl io "$UDID" screenshot screenshots/home.png
-          for demo in abdul ahlam; do
+          for demo in olivia abdul; do
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong "$demo" -nowPlayingOrientation landscape || true
