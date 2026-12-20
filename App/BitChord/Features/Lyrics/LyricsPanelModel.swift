@@ -73,8 +73,8 @@ enum LyricRowStyle {
     static let falloffAlpha: [Double] = [1, 0.55, 0.44, 0.35, 0.28]
     static let falloffBlur: [CGFloat] = [0, 2.6, 3.8, 5.0, 6.5]
     static let browsingAlpha = 0.8
-    static let inactiveScale: CGFloat = 0.92
-    static let activeScale: CGFloat = 1.06
+    static let inactiveScale: CGFloat = 0.98
+    static let activeScale: CGFloat = 1.02
     static let pressedScale: CGFloat = 0.92
     /// The unsung tail of a word-synced line, and a not-yet-sung line on a line-synced source.
     static let unsungAlpha = 0.45
@@ -198,7 +198,7 @@ enum LyricFollow: Equatable {
 /// with the list and carry no offset at all.
 enum LyricHandover {
     static let steps = 3
-    static let fraction = 0.06
+    static let fraction = 0.02
     private static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.41, y: 0), endControlPoint: UnitPoint(x: 0.12, y: 0.99))
 
     /// The last row to arrive does so this long after the page sets off.
