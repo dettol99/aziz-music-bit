@@ -16,7 +16,7 @@ import UIKit
 // and only on lines the clock is actually inside.
 
 /// How far the word being sung lifts off the line (WORD_RISE).
-private let wordRise: CGFloat = 2
+private let wordRise: CGFloat = 1
 /// Extra room above a row holding a swelling letter, in rises (GROW_HEADROOM).
 private let growHeadroom: CGFloat = 3
 /// The sweep's leading edge fades over this rather than ending on a cut (WIPE_FEATHER).
@@ -374,9 +374,9 @@ final class LyricLineUIView: UIView, LyricClockListener {
         // a wide soft shadow, then a tight darker one. The ink is opaque white, so the
         // second pass only deepens the halo, never the letters.
         drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 24, shadowAlpha: 0.68)
+                     shadowBlur: 36, shadowAlpha: 0.35)
         drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 7, shadowAlpha: 0.72)
+                     shadowBlur: 18, shadowAlpha: 0.30)
     }
 
     private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
@@ -394,7 +394,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 clipToSweep(layout, row: rowIndex, revealed: revealed, in: context)
             } else {
                 // Each row keeps to its own band, so a lifted piece never redraws the one above.
-                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - wordRise * growHeadroom - 18, width: bounds.width * 3, height: row.bottom - row.top + wordRise * growHeadroom + 36))
+                context.clip(to: CGRect(x: -bounds.width, y: row.top + origin.y - wordRise * growHeadroom - 60, width: bounds.width * 3, height: row.bottom - row.top + wordRise * growHeadroom + 120))
             }
             guard lifted else {
                 layout.draw(row.glyphs, at: origin)
