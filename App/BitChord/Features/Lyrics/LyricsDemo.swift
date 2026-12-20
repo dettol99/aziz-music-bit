@@ -241,8 +241,21 @@ struct AzizLyricShotView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+            shot
+                .frame(width: geo.size.height, height: geo.size.width)
+                .rotationEffect(.degrees(90))
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var shot: some View {
         ZStack {
-            Color(red: 0.36, green: 0.43, blue: 0.47).ignoresSafeArea()
+            Color(red: 0.345, green: 0.412, blue: 0.451).ignoresSafeArea()
+            RadialGradient(colors: [Color(red: 0.62, green: 0.45, blue: 0.44).opacity(0.35), .clear],
+                           center: UnitPoint(x: 0.55, y: 1.05), startRadius: 0, endRadius: 420)
+                .ignoresSafeArea()
             HStack(spacing: 0) {
                 Color.clear.frame(maxWidth: .infinity)
                 LyricsPanelContent(

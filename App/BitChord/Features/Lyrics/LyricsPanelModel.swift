@@ -70,14 +70,14 @@ final class LyricsPanelModel {
 /// browsing flatten, INACTIVE_SCALE / PRESSED_SCALE). Pure, so the hierarchy is testable.
 enum LyricRowStyle {
     /// Indexed by distance from the playing line; the last entry stands for everything further.
-    static let falloffAlpha: [Double] = [1, 0.52, 0.43, 0.35, 0.28]
-    static let falloffBlur: [CGFloat] = [0, 2.4, 3.8, 5.2, 6.8]
+    static let falloffAlpha: [Double] = [1, 0.55, 0.46, 0.38, 0.30]
+    static let falloffBlur: [CGFloat] = [0, 2.0, 3.4, 4.8, 6.2]
     static let browsingAlpha = 0.8
-    static let inactiveScale: CGFloat = 0.985
+    static let inactiveScale: CGFloat = 0.970
     static let activeScale: CGFloat = 1.0
     static let pressedScale: CGFloat = 0.92
     /// The unsung tail of a word-synced line, and a not-yet-sung line on a line-synced source.
-    static let unsungAlpha = 0.55
+    static let unsungAlpha = 0.50
     static let plainAlpha = 0.95
     static let backingAlpha = 0.72
     static let subAlpha = 0.85

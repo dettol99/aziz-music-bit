@@ -45,9 +45,10 @@ struct OctaveBackdrop: View {
                             .interpolation(.medium)
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
-                            .blur(radius: 90)
-                            .saturation(1.15)
-                            .brightness(-0.10)
+                            .blur(radius: 130)
+                            .saturation(0.88)
+                            .brightness(-0.14)
+                            .opacity(0.82)
                             .clipped()
                         // The shrunk copy low in the frame: a contrasting colour (the pink
                         // dress) stays a small patch near the bottom, feathered to nothing
@@ -55,14 +56,14 @@ struct OctaveBackdrop: View {
                         // sideways a few points over a minute; it never rotates.
                         shrunk(shown, size: proxy.size,
                                offset: CGSize(width: sin(t * 2 * .pi / 70.0) * 14,
-                                              height: 0.28 * proxy.size.height))
+                                              height: 0.36 * proxy.size.height))
                     }
                     // Veils only — no material: a dark material layer is what turned the
                     // sky grey-pink. Black calms, white lifts a touch, bottom deepens.
-                    Color.black.opacity(0.25)
-                    Color.white.opacity(0.05)
+                    Color.black.opacity(0.18)
+                    Color.white.opacity(0.03)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.20), location: 1)],
+                                           .init(color: .black.opacity(0.14), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -75,13 +76,13 @@ struct OctaveBackdrop: View {
     }
 
     private func shrunk(_ image: UIImage, size: CGSize, offset: CGSize) -> some View {
-        let side = size.width * 0.55
+        let side = size.width * 0.40
         return Image(uiImage: image)
             .resizable()
             .interpolation(.medium)
             .frame(width: side, height: side)
-            .blur(radius: 70)
-            .saturation(1.05)
+            .blur(radius: 85)
+            .saturation(0.95)
             .mask {
                 RadialGradient(stops: [.init(color: .black, location: 0),
                                        .init(color: .black.opacity(0.55), location: 0.45),
@@ -90,7 +91,7 @@ struct OctaveBackdrop: View {
                     .frame(width: side, height: side)
             }
             .offset(offset)
-            .opacity(0.9)
+            .opacity(0.62)
     }
 
     private func load() async {
@@ -115,7 +116,7 @@ struct OctaveBackdrop: View {
         if let ci = CIImage(image: squared),
            let filter = CIFilter(name: "CIGaussianBlur") {
             filter.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
-            filter.setValue(28, forKey: kCIInputRadiusKey)
+            filter.setValue(55, forKey: kCIInputRadiusKey)
             if let out = filter.outputImage,
                let cg = CIContext().createCGImage(out, from: CGRect(x: 0, y: 0, width: 300, height: 300)) {
                 image = UIImage(cgImage: cg)

@@ -20,7 +20,7 @@ private let wordRise: CGFloat = 1
 /// Extra room above a row holding a swelling letter, in rises (GROW_HEADROOM).
 private let growHeadroom: CGFloat = 3
 /// The sweep's leading edge fades over this rather than ending on a cut (WIPE_FEATHER).
-private let wipeFeather: CGFloat = 14
+private let wipeFeather: CGFloat = 24
 /// How far the bloom spreads off a letter (GLOW_RADIUS).
 private let glowRadius: CGFloat = 14
 
@@ -370,10 +370,19 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// clipped to the first `revealed` characters (the sweep). Pieces with nothing happening to
     /// them go down as one run.
     private func drawText(_ layout: LyricTextLayout, in context: CGContext, position: Int, revealed: Float?) {
-        // Rebuilt from Octave frame study (2026-12-20): the sung text is sharp pure
-        // white with NO dark shadow or halo at all. Depth comes only from inactive
-        // lines being blurred and dimmed, never from a shadow around the letters.
-        drawTextPass(layout, in: context, position: position, revealed: revealed)
+        // Octave frame study (2026-12-20, Aziz's video): a soft, light DARK halo
+        // sits behind the sung white letters — wide and faint, never a hard black
+        // edge. Drawn as a shadow under the lit pass only; the dim tail stays flat.
+        if revealed != nil {
+            context.saveGState()
+            let device = context.userSpaceToDeviceSpaceTransform
+            context.setShadow(offset: .zero, blur: 20 * abs(device.a),
+                              color: UIColor.black.withAlphaComponent(0.30).cgColor)
+            drawTextPass(layout, in: context, position: position, revealed: revealed)
+            context.restoreGState()
+        } else {
+            drawTextPass(layout, in: context, position: position, revealed: revealed)
+        }
     }
 
     private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
@@ -442,8 +451,8 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// boundary row up to the edge.
     private func clipToSweep(_ layout: LyricTextLayout, row index: Int, revealed: Float, in context: CGContext) {
         let row = layout.rows[index]
-        let top = row.top + origin.y - wordRise * growHeadroom
-        let height = row.bottom - row.top + wordRise * growHeadroom
+        let top = row.top + origin.y - 42
+        let height = row.bottom - row.top + 84
         // Generous horizontal slack past the row's ends: letters that swell or lean reach beyond
         // the inked box and must not be shaved.
         let slack: CGFloat = 40

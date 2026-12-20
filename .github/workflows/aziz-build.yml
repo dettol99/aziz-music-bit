@@ -49,12 +49,6 @@ jobs:
         with:
           name: AzizMusic-IPA
           path: AzizMusic.ipa
-      - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: aziz-build-${{ github.run_number }}
-          name: AzizMusic (BitChord base) build ${{ github.run_number }}
-          files: AzizMusic.ipa
       - name: Simulator screenshots (landscape iPad)
         continue-on-error: true
         timeout-minutes: 18
@@ -77,10 +71,20 @@ jobs:
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
-            sleep 12
+            sleep 6
+            xcrun simctl io "$UDID" recordVideo --codec=h264 screenshots/lyric-motion.mp4 &
+            REC=$!
+            sleep 16
+            kill -INT $REC || true
+            wait $REC || true
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
-            sleep 10
+            sleep 6
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
+            xcrun simctl terminate "$UDID" "$BID" || true
+            sleep 2
+            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
+            sleep 18
+            xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo.png"
             xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
           done
