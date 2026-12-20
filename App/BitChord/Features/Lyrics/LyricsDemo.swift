@@ -230,13 +230,15 @@ struct AzizLyricShotView: View {
     }
 
     private var lines: [LyricLine] {
+        // The exact lines from Aziz's Octave frame, so CI frames compare
+        // word for word against his photo.
         [
-            LyricsDemo.line(40_000, Self.words("you should feel how i feel when somebody says your name", 420)),
-            LyricsDemo.line(45_000, Self.words("i'm a car speeding down the boulevard without a brake", 420)),
-            LyricsDemo.line(50_000, Self.words("and i want you more than any stupid song could ever say", 420)),
-            LyricsDemo.line(55_500, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
-            LyricsDemo.line(60_500, Self.words("i'm a thread on your shirt that is coming undone", 420)),
-            LyricsDemo.line(65_500, Self.words("i feel right, i feel wrong, i feel totally insane", 420)),
+            LyricsDemo.line(40_000, Self.words("and i want you more than any stupid song could ever say", 420)),
+            LyricsDemo.line(45_500, Self.words("walking through the park with my head high", 420)),
+            LyricsDemo.line(50_000, Self.words("past all the college girls and the drunk guys", 460)),
+            LyricsDemo.line(55_500, Self.words("and if there is a god, he's the bond that's between us two", 420)),
+            LyricsDemo.line(61_500, Self.words("seven nights alone and a skipped meal", 420)),
+            LyricsDemo.line(66_500, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
         ]
     }
 
@@ -266,7 +268,7 @@ struct AzizLyricShotView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .onAppear { clock.reset(positionMs: 38_000, isPlaying: true) }
+        .onAppear { clock.reset(positionMs: 48_600, isPlaying: true) }
     }
 }
 
