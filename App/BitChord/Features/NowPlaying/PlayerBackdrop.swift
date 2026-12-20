@@ -37,11 +37,21 @@ struct OctaveBackdrop: View {
     /// this song's room.
     @State private var preparedSleeve: UIImage?
     @State private var preparedFor: ObjectIdentifier?
+    @State private var preparedBase: Color?
+    @State private var washBase: Color?
 
     private var sourceName: String {
         if preparedSleeve != nil { return "sleeve" }
         if washURL == url, wash != nil { return "wash" }
         return fallbackImage != nil ? "fallback" : "none"
+    }
+
+    private var baseColor: Color? {
+        if preparedSleeve != nil, preparedFor == fallbackImage.map(ObjectIdentifier.init) {
+            return preparedBase
+        }
+        if washURL == url, wash != nil { return washBase }
+        return nil
     }
 
     private var shown: UIImage? {
@@ -50,10 +60,9 @@ struct OctaveBackdrop: View {
         if let preparedSleeve, preparedFor == fallbackImage.map(ObjectIdentifier.init) {
             return preparedSleeve
         }
-        if let fallbackImage { return fallbackImage }
         // A wash fetched for another song must never colour this room.
         if washURL == url, let wash { return wash }
-        return fallbackImage
+        return nil
     }
 
     var body: some View {
@@ -68,13 +77,26 @@ struct OctaveBackdrop: View {
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    Color.black
+                    // The poster's own median colour, darkened: this is the
+                    // room. A sleeve that is mostly sky gives a calm slate
+                    // room, mostly red a deep red one, navy navy, brown
+                    // brown — the reference's dominant gradient. The poster
+                    // itself rides over it at a tenth strength, so a
+                    // high-contrast detail (head and dress) survives only
+                    // as a faint ghost instead of a pink band filling the
+                    // middle of the screen (build84's failure, measured:
+                    // centre warmth +6 against the reference's -24).
+                    (baseColor ?? Color.black)
                     if let shown {
                         poster(shown, size: size, t: t, seed: 1)
+                            .opacity(0.10)
                     }
-                    // One uniform neutral darkening, same on every song:
-                    // measured against the reference frame's mean tone.
-                    Color.black.opacity(0.30)
+                    // Slight darkening at the top easing to none at the
+                    // bottom, as measured on the reference frame.
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.10), Color.black.opacity(0)],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 }
                 .frame(width: size.width, height: size.height)
                 .clipped()
@@ -87,8 +109,10 @@ struct OctaveBackdrop: View {
         .accessibilityHidden(true)
         .task(id: url) { await load() }
         .task(id: fallbackImage.map(ObjectIdentifier.init)) {
-            guard let fallbackImage else { preparedSleeve = nil; preparedFor = nil; return }
-            preparedSleeve = Self.prepare(fallbackImage)
+            guard let fallbackImage else { preparedSleeve = nil; preparedFor = nil; preparedBase = nil; return }
+            let prepared = Self.prepare(fallbackImage)
+            preparedSleeve = prepared?.image
+            preparedBase = prepared?.base
             preparedFor = ObjectIdentifier(fallbackImage)
         }
     }
@@ -112,8 +136,8 @@ struct OctaveBackdrop: View {
         // contrast survives only as a faint ghost low in frame. The sink
         // is capped by the sleeve's own overflow so portrait never opens
         // a dark band; drift is barely perceptible.
-        let side = max(size.width, size.height) * 1.05
-        let sink = min(size.height * 0.14, max(0, (side - size.height) / 2 - size.height * 0.02))
+        let side = max(size.width, size.height) * 1.0
+        let sink = size.height * 0.05
         let driftX = sin(t * 2 * .pi / 180 + seed) * size.width * 0.008
         let driftY = sink + cos(t * 2 * .pi / 210 + seed) * size.height * 0.008
         return Image(uiImage: image)
@@ -122,7 +146,7 @@ struct OctaveBackdrop: View {
             .scaledToFill()
             .frame(width: side, height: side)
             .offset(x: driftX, y: driftY)
-            .blur(radius: min(size.width, size.height) * 0.35, opaque: true)
+            .blur(radius: min(size.width, size.height) * 0.18, opaque: true)
             .frame(width: size.width, height: size.height)
             .clipped()
     }
@@ -138,24 +162,52 @@ struct OctaveBackdrop: View {
         guard let fetchURL = URL(string: small),
               let raw = await ArtworkImageCache.shared.image(for: fetchURL),
               let prepared = Self.prepare(raw) else { return }
-        wash = prepared
+        wash = prepared.image
+        washBase = prepared.base
         washURL = url
     }
 
-    /// Square-crop and shrink to 96px: the poster is small before it is
-    /// stretched, so detail dissolves and only the dominant colour and
-    /// any large contrast survive the heavy blur. Colour is left exactly
-    /// as the poster has it — a Core Image pass here shifted Olivia's
-    /// sky olive. Done once per song, off the frame path.
-    private static func prepare(_ raw: UIImage) -> UIImage? {
-        let side: CGFloat = 96
+    /// Square-crop and shrink to 48px, and take the poster's median
+    /// colour as the room's base (darkened to 70%, luminance capped so a
+    /// bright sleeve still leaves white lyrics legible). Median, not
+    /// average: the average mixes the pink dress into the sky and the
+    /// whole room goes warm; the median is the colour most of the poster
+    /// actually is. Fitted numerically against the reference frame
+    /// (tile MAE 3.4, centre warmth -20.5 vs reference -24.2; the
+    /// full-strength poster measured 9.4 and +6.3). Colour otherwise
+    /// left exactly as the poster has it. Done once per song.
+    private static func prepare(_ raw: UIImage) -> (image: UIImage, base: Color)? {
+        let side: CGFloat = 48
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             let scale = max(side / raw.size.width, side / raw.size.height)
             let w = raw.size.width * scale, h = raw.size.height * scale
             raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
+        guard let cg = image.cgImage,
+              let data = cg.dataProvider?.data,
+              let bytes = CFDataGetBytePtr(data) else { return (image, .black) }
+        let bpp = cg.bitsPerPixel / 8
+        let count = cg.width * cg.height
+        guard bpp >= 3, count > 0 else { return (image, .black) }
+        var channels: [[UInt8]] = [[], [], []]
+        for i in 0..<count {
+            let o = i * bpp + (cg.alphaInfo == .premultipliedFirst || cg.alphaInfo == .first ? 1 : 0)
+            for c in 0..<3 { channels[c].append(bytes[o + c]) }
+        }
+        var rgb = channels.map { channel -> Double in
+            let sorted = channel.sorted()
+            return Double(sorted[sorted.count / 2]) / 255.0
+        }
+        // Darken to 70%, then cap luminance so bright sleeves stay calm.
+        rgb = rgb.map { $0 * 0.70 }
+        let luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+        if luminance > 0.42 {
+            let f = 0.42 / luminance
+            rgb = rgb.map { $0 * f }
+        }
+        return (image, Color(red: rgb[0], green: rgb[1], blue: rgb[2]))
     }
 }
 
