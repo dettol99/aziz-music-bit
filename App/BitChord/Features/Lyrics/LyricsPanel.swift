@@ -907,7 +907,7 @@ private struct LyricRow: View {
                     }
                 }
             }
-            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 16 : 6)
+            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 13 : 6)
             .frame(maxWidth: .infinity, alignment: alignEnd ? .trailing : .leading)
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }
@@ -993,7 +993,7 @@ private struct ScaledLyricVoice: View {
         scaled.typeface = style.typeface.scaled(for: UIContentSizeCategory(dynamicTypeSize))
         // Octave on iPad: lyrics are display type, far larger than the phone setting.
         if UIDevice.current.userInterfaceIdiom == .pad, scaled.typeface.size >= 30 {
-            scaled.typeface = LyricTypeface(size: 46, lineHeight: 58, weight: .heavy)
+            scaled.typeface = LyricTypeface(size: 40, lineHeight: 52, weight: .heavy)
         }
         return LyricVoice(line: line, style: scaled, dimAlpha: dimAlpha, glowAlpha: glowAlpha, clock: clock,
                           particleTrigger: particleTrigger)
