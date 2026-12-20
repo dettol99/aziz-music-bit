@@ -40,7 +40,7 @@ struct LyricVoiceStyle: Equatable {
 // MARK: - Layout
 
 /// A word placed on a fixed row. Positions are in view coordinates, room included.
-private struct PlacedWord {
+struct PlacedWord {
     let text: String
     let origin: CGPoint          // top-left of the word's box
     let size: CGSize
@@ -49,14 +49,14 @@ private struct PlacedWord {
     var center: CGPoint { CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2) }
 }
 
-private struct LineLayout {
+struct LineLayout {
     let words: [PlacedWord]
     let height: CGFloat
     let inkedWidth: CGFloat
     let rightToLeft: Bool
 }
 
-private enum LyricLayoutEngine {
+enum LyricLayoutEngine {
     static func layout(line: LyricLine, style: LyricVoiceStyle, width: CGFloat) -> LineLayout {
         let font = style.typeface.font
         let room = style.room
