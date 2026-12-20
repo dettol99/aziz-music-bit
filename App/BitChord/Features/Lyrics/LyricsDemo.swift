@@ -233,6 +233,8 @@ struct AzizLyricShotView: View {
         // The exact lines from Aziz's Octave frame, so CI frames compare
         // word for word against his photo.
         [
+            LyricsDemo.line(30_000, Self.words("i'm a car speeding down the boulevard without a brake", 420)),
+            LyricsDemo.line(34_500, Self.words("you should feel how i feel when somebody says your name", 420)),
             LyricsDemo.line(40_000, Self.words("and i want you more than any stupid song could ever say", 420)),
             LyricsDemo.line(45_500, Self.words("walking through the park with my head high", 420)),
             LyricsDemo.line(50_000, Self.words("past all the college girls and the drunk guys", 460)),
@@ -266,9 +268,10 @@ struct AzizLyricShotView: View {
                     onSeek: { _ in }
                 )
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 30)
             }
         }
-        .onAppear { clock.reset(positionMs: 48_600, isPlaying: true) }
+        .onAppear { clock.reset(positionMs: 47_800, isPlaying: true) }
     }
 }
 
