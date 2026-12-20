@@ -299,11 +299,18 @@ final class GlyphLayers {
                 lastGradientEnd = gradientEnd
             }
         }
+        // Octave's halo belongs to the whole sung line, not only the
+        // emphasised word: every bright glyph casts the same wide soft
+        // dark shadow, strengthening as the white pass reaches it, with
+        // the emphasis envelope adding on top for the held word.
+        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.62 * lifetime
+        let haloOpacity = max(e.glowOpacity, lineHalo)
+        let haloRadius = max(e.glowRadius, fontSize * 0.5)
         let wantsGlow = config.glow
             && !config.coverBlurSuppressEmphasisGlow
             && glowVisible
-            && e.glowOpacity > 0.0001
-        let glowOpacity = wantsGlow ? e.glowOpacity : 0
+            && haloOpacity > 0.0001
+        let glowOpacity = wantsGlow ? haloOpacity : 0
         if abs(lastGlowOpacity-glowOpacity) > 0.0001 {
             glow.opacity = Float(glowOpacity)
             lastGlowOpacity = glowOpacity
@@ -325,9 +332,9 @@ final class GlyphLayers {
                 appliedGlowColor = config.palette.emphasisGlow
                 glow.shadowColor = config.palette.emphasisGlow.cgColor
             }
-            if abs(appliedGlowRadius-e.glowRadius)>0.001 {
-                appliedGlowRadius = e.glowRadius
-                glow.shadowRadius = CGFloat(max(0, e.glowRadius))
+            if abs(appliedGlowRadius-haloRadius)>0.001 {
+                appliedGlowRadius = haloRadius
+                glow.shadowRadius = CGFloat(max(0, haloRadius))
             }
         } else if glowInstalled {
             glowInstalled = false

@@ -390,7 +390,7 @@ struct EmphasisEnvelope {
             exitMedia: exitMedia,
             exitElapsed: exitElapsed
         )
-        return EmphasisSample(scale:1+e*0.1*amount,
+        return EmphasisSample(scale:1+e*0.13*amount,
                               x: -e*0.03*amount*(Double(characters)/2-Double(character))*fontSize,
                               y: -yEmphasis*0.025*amount*fontSize,
                               floatY: -float*0.05*fontSize*(isBackground ? 2 : 1),
