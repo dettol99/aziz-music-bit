@@ -1,7 +1,7 @@
 name: Aziz Build IPA
 on:
   push:
-    branches: [main]
+    branches: [main, melismakit]
   workflow_dispatch:
     inputs:
       publish:
@@ -64,9 +64,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 18
         run: |
+          mkdir -p screenshots
+          set -o pipefail
           xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
             -sdk iphonesimulator -derivedDataPath simbuild -jobs 3 \
-            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO 2>&1 | tail -5
+            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO 2>&1 | tee screenshots/simbuild.log | tail -5
           APP=$(find simbuild/Build/Products -name 'BitChord.app' | head -1); echo "APP=$APP"
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"); echo "BID=$BID"
           xcrun simctl list devices available | grep -i ipad | head -5
@@ -74,7 +76,6 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
-          mkdir -p screenshots
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 8
           xcrun simctl io "$UDID" screenshot screenshots/home.png
@@ -84,17 +85,19 @@ jobs:
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
             sleep 4
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
-            xcrun simctl io "$UDID" recordVideo --codec=h264 --force screenshots/motion.mp4 &
-            REC=$!
-            sleep 8
-            kill -INT $REC || true
-            wait $REC || true
-            ls -lh screenshots/motion.mp4 || true
             mkdir -p screenshots/frames
             for i in $(seq -w 1 6); do xcrun simctl io "$UDID" screenshot "screenshots/frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
             ls screenshots/frames | wc -l
             sleep 6
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
+            xcrun simctl terminate "$UDID" "$BID" || true
+            sleep 2
+            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "screenshots/arabic-$demo.png"
+            mkdir -p screenshots/arabic-frames
+            for i in $(seq -w 1 6); do xcrun simctl io "$UDID" screenshot "screenshots/arabic-frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
+            ls screenshots/arabic-frames | wc -l
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
@@ -104,6 +107,18 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo-b.png"
             xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
+            xcrun simctl terminate "$UDID" "$BID" || true
+            sleep 2
+            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
+            sleep 3
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force screenshots/motion.mp4 &
+            REC=$!
+            sleep 7
+            kill -INT $REC || true
+            sleep 3
+            kill -9 $REC 2>/dev/null || true
+            rm -f screenshots/motion.mp4.sb-*
+            ls -lh screenshots/motion.mp4 || true
           done
           ls -lh screenshots
       - uses: actions/upload-artifact@v4

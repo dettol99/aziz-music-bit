@@ -229,18 +229,32 @@ struct AzizLyricShotView: View {
         text.split(separator: " ").map { (String($0), ms) }
     }
 
+    private var arabic: Bool { UserDefaults.standard.bool(forKey: "azizArabicShot") }
+
     private var lines: [LyricLine] {
+        if arabic {
+            // Arabic acceptance: connected letters, right-to-left sweep.
+            return [
+                LyricsDemo.line(30_000, Self.words("أنوار المدينة تلمع في الليل الطويل", 520)),
+                LyricsDemo.line(33_640, Self.words("وأنا أمشي وحدي تحت ضوء القمر", 520)),
+                LyricsDemo.line(37_280, Self.words("يا ليل يا عين يا سلام على الحبايب", 520)),
+                LyricsDemo.line(41_440, Self.words("قلبي معاك وين ما تروح وتسافر", 520)),
+                LyricsDemo.line(45_080, [("حمامات", 1_400), ("الأشواق", 520), ("تطير", 520), ("فوق", 520), ("السحاب", 520)]),
+                LyricsDemo.line(49_600, Self.words("وتصحى الذكرى على صوت المطر", 520)),
+                LyricsDemo.line(53_240, Self.words("يا دارنا يا دار الأحبة والكرم", 520)),
+            ]
+        }
         // The exact lines from Aziz's Octave frame, so CI frames compare
         // word for word against his photo.
-        [
+        return [
             LyricsDemo.line(30_000, Self.words("i'm a car speeding down the boulevard without a brake", 420)),
             LyricsDemo.line(33_780, Self.words("you should feel how i feel when somebody says your name", 420)),
             LyricsDemo.line(37_980, Self.words("and i want you more than any stupid song could ever say", 420)),
             LyricsDemo.line(42_600, Self.words("walking through the park with my head high", 420)),
-            LyricsDemo.line(45_540, Self.words("past all the college girls and the drunk guys", 460)),
-            LyricsDemo.line(49_680, Self.words("and if there is a god, he's the bond that's between us two", 420)),
-            LyricsDemo.line(53_880, Self.words("seven nights alone and a skipped meal", 420)),
-            LyricsDemo.line(56_820, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
+            LyricsDemo.line(45_540, [("past", 1_400), ("all", 460), ("the", 460), ("college", 460), ("girls", 460), ("and", 460), ("the", 460), ("drunk", 460), ("guys", 460)]),
+            LyricsDemo.line(50_620, Self.words("and if there is a god, he's the bond that's between us two", 420)),
+            LyricsDemo.line(54_820, Self.words("seven nights alone and a skipped meal", 420)),
+            LyricsDemo.line(57_760, Self.words("i'm a heart made of wax, and i'm melting in the sun", 420)),
         ]
     }
 

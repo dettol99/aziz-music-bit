@@ -72,8 +72,9 @@ struct OctaveBackdrop: View {
                     if let shown {
                         poster(shown, size: size, t: t, seed: 1)
                     }
-                    // One uniform neutral darkening for lyric legibility.
-                    Color.black.opacity(0.38)
+                    // One uniform neutral darkening, same on every song:
+                    // measured against the reference frame's mean tone.
+                    Color.black.opacity(0.30)
                 }
                 .frame(width: size.width, height: size.height)
                 .clipped()
@@ -102,25 +103,23 @@ struct OctaveBackdrop: View {
     }
 
     private func poster(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
-        // Square poster at twice the long side, top anchored: the crop keeps
-        // the poster's upper field across the screen and lets its subject
-        // sink to a small patch at the bottom. A slow drift and breathe so
-        // the room feels alive without ever revealing an edge.
-        let side = max(size.width, size.height) * 2.7
-        let breathe = 1.02 + 0.025 * sin(t * 2 * .pi / 83 + seed)
-        let driftX = sin(t * 2 * .pi / 67 + seed) * size.width * 0.012
-        let driftY = cos(t * 2 * .pi / 79 + seed * 2) * size.height * 0.010
-        // Crop a little left of centre, as in the reference frame.
-        let offsetX = (side - size.width) * 0.03 + driftX
-        let offsetY = (side - size.height) * 0.46 + driftY
+        // Octave's room is simply the sleeve itself, small and stretched
+        // across the screen under one heavy blur — no stacked copies, no
+        // tint, no designed patch. Measured against Aziz's reference
+        // frame: side ~1.12x the long edge, centred, blur ~16% of the
+        // short edge. The sky then fills the room and the dress stays a
+        // small faint warmth low in frame, as in his photo. A barely
+        // perceptible drift keeps it alive without moving the patch.
+        let side = max(size.width, size.height) * 1.12
+        let driftX = size.width * 0.03 + sin(t * 2 * .pi / 180 + seed) * size.width * 0.008
+        let driftY = -size.height * 0.05 + cos(t * 2 * .pi / 210 + seed) * size.height * 0.008
         return Image(uiImage: image)
             .resizable()
             .interpolation(.high)
             .scaledToFill()
             .frame(width: side, height: side)
-            .scaleEffect(breathe)
-            .offset(x: offsetX, y: offsetY)
-            .blur(radius: 80)
+            .offset(x: driftX, y: driftY)
+            .blur(radius: min(size.width, size.height) * 0.16)
             .frame(width: size.width, height: size.height)
             .clipped()
     }
@@ -140,12 +139,13 @@ struct OctaveBackdrop: View {
         washURL = url
     }
 
-    /// Square-crop and shrink to 96px. The shrink is most of the blur and
+    /// Square-crop and shrink to 512px (shrinking further dissolves the
+    /// dress pink into the sky). The stack's blur does the softening and
     /// the view's own blur does the rest; colour is left exactly as the
     /// poster has it — a Core Image pass here shifted Olivia's sky olive.
     /// Done once per song, off the frame path.
     private static func prepare(_ raw: UIImage) -> UIImage? {
-        let side: CGFloat = 96
+        let side: CGFloat = 512
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in

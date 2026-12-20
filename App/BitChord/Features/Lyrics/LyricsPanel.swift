@@ -218,6 +218,9 @@ struct LyricsPanelContent: View {
         ZStack(alignment: .bottom) {
             if lines.isEmpty {
                 emptyState
+            } else if !picking, subLines == nil, lines.contains(where: { $0.timeMs > 0 }) {
+                MelismaLyricsPanel(lines: lines, trackKey: trackKey, clock: clock,
+                                   isPlaying: isPlaying, onSeek: onSeek)
             } else {
                 LyricsList(
                     model: model,
