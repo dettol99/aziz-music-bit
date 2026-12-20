@@ -44,30 +44,31 @@ struct OctaveBackdrop: View {
                             .interpolation(.medium)
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
-                            .blur(radius: 45)
-                            .saturation(1.0)
+                            .blur(radius: 60)
+                            .saturation(1.05)
                             .clipped()
                         // Shrunk drifting copies on top: colours move slowly, and a small
                         // contrasting patch (the pink dress) stays small and low.
                         layer(shown, size: proxy.size, scale: 1.0 / 1.45,
-                              rotation: t * 360.0 / 240.0, offset: CGSize(width: 0, height: 0.20 * proxy.size.height), opacity: 0.55)
+                              rotation: t * 360.0 / 240.0, offset: CGSize(width: 0, height: 0.20 * proxy.size.height), opacity: 0.35)
                         layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: -t * 360.0 / 70.0,
                               offset: CGSize(width: -0.175 * proxy.size.width, height: 0.105 * proxy.size.height),
-                              opacity: 0.26)
+                              opacity: 0.15)
                         layer(shown, size: proxy.size, scale: 1.0 / 0.7,
                               rotation: t * 360.0 / 120.0,
                               offset: CGSize(width: 0.49 * proxy.size.width * cos(t * 2 * .pi / 90.0) * 0.25,
                                              height: 0.49 * proxy.size.height * sin(t * 2 * .pi / 90.0) * 0.25),
-                              opacity: 0.22)
+                              opacity: 0.12)
                     }
                     // MeloX's full veil stack: this is what calms the artwork into Octave's
                     // quiet sky-blue / maroon wash instead of saturated patches. The shrink
                     // keeps a contrasting colour (the pink dress) a small low patch.
-                    Color.black.opacity(0.20)
-                    Color.white.opacity(0.16)
+                    Rectangle().fill(.ultraThinMaterial).opacity(0.55)
+                    Color.black.opacity(0.08)
+                    Color.white.opacity(0.05)
                     LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.26), location: 1)],
+                                           .init(color: .black.opacity(0.18), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
