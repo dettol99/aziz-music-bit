@@ -228,7 +228,7 @@ struct LyricsPanelContent: View {
                     playing: isPlaying && chrome.active,
                     blurEnabled: settings.lyricsBlur && !settings.reduceDynamicBlur,
                     glowing: !reduceMotion && !settings.reduceDynamicBlur && settings.lyricsBlur,
-                    rises: !systemReduceMotion,
+                    rises: false,
                     reduceMotion: reduceMotion,
                     systemReduceMotion: systemReduceMotion,
                     particleTrigger: reduceMotion ? 0 : translation.transition,

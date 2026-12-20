@@ -20,9 +20,9 @@ private let wordRise: CGFloat = 1
 /// Extra room above a row holding a swelling letter, in rises (GROW_HEADROOM).
 private let growHeadroom: CGFloat = 3
 /// The sweep's leading edge fades over this rather than ending on a cut (WIPE_FEATHER).
-private let wipeFeather: CGFloat = 30
+private let wipeFeather: CGFloat = 14
 /// How far the bloom spreads off a letter (GLOW_RADIUS).
-private let glowRadius: CGFloat = 6
+private let glowRadius: CGFloat = 14
 
 /// What the line view needs to draw one voice.
 struct LyricVoiceStyle: Equatable {
@@ -355,7 +355,7 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 // Shadow offset and blur are in device space, unaffected by the CTM.
                 let device = context.userSpaceToDeviceSpaceTransform
                 let offset = CGSize(width: throw_, height: 0).applying(device)
-                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.black.withAlphaComponent(CGFloat(growth.bloom) * 0.28).cgColor)
+                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.white.withAlphaComponent(CGFloat(growth.bloom) * 0.16).cgColor)
                 context.translateBy(x: dx - throw_, y: dy)
                 context.translateBy(x: center.x, y: center.y)
                 context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
@@ -370,19 +370,16 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// clipped to the first `revealed` characters (the sweep). Pieces with nothing happening to
     /// them go down as one run.
     private func drawText(_ layout: LyricTextLayout, in context: CGContext, position: Int, revealed: Float?) {
-        // Octave's dark halo, drawn as two passes so it actually reads around the letters:
-        // a wide soft shadow, then a tight darker one. The ink is opaque white, so the
-        // second pass only deepens the halo, never the letters.
-        drawTextPass(layout, in: context, position: position, revealed: revealed,
-                     shadowBlur: 28, shadowAlpha: 0.20)
+        // Rebuilt from Octave frame study (2026-12-20): the sung text is sharp pure
+        // white with NO dark shadow or halo at all. Depth comes only from inactive
+        // lines being blurred and dimmed, never from a shadow around the letters.
+        drawTextPass(layout, in: context, position: position, revealed: revealed)
     }
 
     private func drawTextPass(_ layout: LyricTextLayout, in context: CGContext, position: Int,
-                              revealed: Float?, shadowBlur: CGFloat, shadowAlpha: CGFloat) {
+                              revealed: Float?) {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
-        context.setShadow(offset: .zero, blur: shadowBlur,
-                          color: UIColor.black.withAlphaComponent(shadowAlpha).cgColor)
         let lifted = style.rises && !line.words.isEmpty && line.isLifted(position)
         let em = layout.typeface.size
         for (rowIndex, row) in layout.rows.enumerated() {

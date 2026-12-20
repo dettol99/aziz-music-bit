@@ -57,6 +57,7 @@ jobs:
           files: AzizMusic.ipa
       - name: Simulator screenshots (landscape iPad)
         continue-on-error: true
+        timeout-minutes: 18
         run: |
           xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
             -sdk iphonesimulator -derivedDataPath simbuild -jobs 3 \
@@ -72,11 +73,11 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 15
           xcrun simctl io "$UDID" screenshot screenshots/home.png
-          for demo in olivia abdul; do
+          for demo in olivia; do
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong "$demo" -nowPlayingOrientation landscape || true
-            sleep 45
+            sleep 35
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
             sleep 10
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
