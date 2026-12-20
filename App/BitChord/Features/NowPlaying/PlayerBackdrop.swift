@@ -12,59 +12,47 @@ import UIKit
 // MeshGradient; iOS 17 stretches the resampled texture, as Android did.
 
 
-// MARK: - Octave backdrop (MeloX appleMusicBackdrop recipe)
-
-/// The Octave player backdrop: the artwork itself, shrunk under a heavy blur, drifting slowly.
-/// Recipe (MeloX `appleMusicBackdrop`, GPL-3.0): 300x300 art pre-blurred radius 28 on a 480px
-/// surface; a base layer at 1/1.45 scale rotating slowly, two 1/0.7 layers (offset
-/// (-0.175, 0.105) on a 70 s cycle; orbital (0.49, 0.49) on 120+90 s cycles), feathered edges
-/// (smoothstep 0 -> 0.24), black veil 0.35 light / 0.5 dark + white veil 0.1 + bottom gradient,
-/// saturation 1.0. The calm comes from the veils and the shrink, not from desaturating.
+// MARK: - Artwork wash backdrop (built from scratch, 2026-12-20)
+//
+// The cover itself becomes the room: pre-blurred once into a small, calm
+// colour field, then drawn as two oversized layers drifting against each
+// other on long, incommensurate periods, so the colours breathe and a
+// contrasting patch (a pink dress on sky) stays small and low instead of
+// washing the whole screen. No material, no black veil — veils are what
+// turned the sky grey-pink. The calm comes from the shrink and the blur;
+// the only shading is a whisper of gradient at the very bottom so the
+// transport stays legible.
 struct OctaveBackdrop: View {
     let url: URL?
-    /// The cover the player already loaded. Shown at once and kept if the backdrop's own
-    /// fetch fails, so the background is always this song's artwork, never a grey floor.
+    /// The cover the player already loaded, so the wash is this song's colours
+    /// from the first frame and never a grey floor.
     var fallbackImage: UIImage? = nil
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var image: UIImage?
 
-    private var shown: UIImage? { image ?? fallbackImage }
+    @State private var wash: UIImage?
+    @State private var previousWash: UIImage?
+    @State private var fade = 1.0
+
+    private var shown: UIImage? { wash ?? fallbackImage }
 
     var body: some View {
         GeometryReader { proxy in
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    Color(red: 0.35, green: 0.42, blue: 0.47)
-                    if let shown {
-                        // Floor wash: the artwork edge to edge under a heavy blur, saturation
-                        // lifted so the dominant colour (sky blue, maroon) stays itself instead
-                        // of washing to grey, brightness pulled down to Octave's slate.
-                        Image(uiImage: shown)
-                            .resizable()
-                            .interpolation(.medium)
-                            .scaledToFill()
-                            .frame(width: proxy.size.width, height: proxy.size.height)
-                            .blur(radius: 130)
-                            .saturation(0.88)
-                            .brightness(-0.08)
-                            .opacity(0.88)
-                            .clipped()
-                        // The shrunk copy low in the frame: a contrasting colour (the pink
-                        // dress) stays a small patch near the bottom, feathered to nothing
-                        // well before its edges so no rectangle ever shows. It breathes
-                        // sideways a few points over a minute; it never rotates.
-                        shrunk(shown, size: proxy.size,
-                               offset: CGSize(width: sin(t * 2 * .pi / 70.0) * 14,
-                                              height: 0.36 * proxy.size.height))
+                    // Floor: the artwork's own dominant tone, approximated by
+                    // the wash itself stretched — never a fixed grey.
+                    Color(red: 0.34, green: 0.42, blue: 0.47)
+                    if let previousWash, fade < 1 {
+                        layers(previousWash, size: proxy.size, t: t, seed: 0)
                     }
-                    // Veils only — no material: a dark material layer is what turned the
-                    // sky grey-pink. Black calms, white lifts a touch, bottom deepens.
-                    Color.black.opacity(0.18)
-                    Color.white.opacity(0.03)
-                    LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black.opacity(0.14), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
+                    if let shown {
+                        layers(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
+                    }
+                    LinearGradient(
+                        stops: [.init(color: .clear, location: 0.72),
+                                .init(color: .black.opacity(0.10), location: 1)],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
@@ -75,55 +63,82 @@ struct OctaveBackdrop: View {
         .task(id: url) { await load() }
     }
 
-    private func shrunk(_ image: UIImage, size: CGSize, offset: CGSize) -> some View {
-        let side = size.width * 0.40
-        return Image(uiImage: image)
-            .resizable()
-            .interpolation(.medium)
-            .frame(width: side, height: side)
-            .blur(radius: 85)
-            .saturation(0.95)
-            .mask {
-                RadialGradient(stops: [.init(color: .black, location: 0),
-                                       .init(color: .black.opacity(0.55), location: 0.45),
-                                       .init(color: .clear, location: 0.72)],
-                               center: .center, startRadius: 0, endRadius: side * 0.62)
-                    .frame(width: side, height: side)
-            }
-            .offset(offset)
-            .opacity(0.62)
+    private func layers(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
+        // Oversized so blur falloff and drift never reveal an edge.
+        let over = CGSize(width: size.width * 1.45, height: size.height * 1.45)
+        let driftX = sin(t * 2 * .pi / 47 + seed) * size.width * 0.045
+        let driftY = cos(t * 2 * .pi / 61 + seed * 2) * size.height * 0.04
+        let counterX = cos(t * 2 * .pi / 53 + seed) * size.width * 0.035
+        let counterY = sin(t * 2 * .pi / 71 + seed * 3) * size.height * 0.045
+        let breathe = 1.06 + 0.05 * sin(t * 2 * .pi / 59 + seed)
+        return ZStack {
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: over.width, height: over.height)
+                .scaleEffect(breathe)
+                .offset(x: driftX, y: driftY)
+                .blur(radius: 60)
+                .saturation(0.94)
+            // The same field turned over and sunk low: contrasting colour
+            // gathers as a soft patch near the bottom centre, feathered by
+            // the blur itself — no mask, no rectangle.
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: over.width * 0.82, height: over.height * 0.82)
+                .scaleEffect(breathe * 1.12)
+                .rotationEffect(.degrees(180))
+                .offset(x: counterX, y: size.height * 0.30 + counterY)
+                .blur(radius: 78)
+                .saturation(0.98)
+                .opacity(0.42)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
     private func load() async {
-        guard let url else { image = nil; return }
-        // Ask the artwork CDN for the 300x300 rendition the recipe pre-blurs.
+        guard let url else { return }
         var small = url.absoluteString
         small = small.replacingOccurrences(of: "=w544-h544", with: "=w300-h300")
         small = small.replacingOccurrences(of: "=w1200-h1200", with: "=w300-h300")
         guard let fetchURL = URL(string: small),
               let (data, _) = try? await URLSession.shared.data(from: fetchURL),
-              let raw = UIImage(data: data) else { return }
-        // Pre-blur once at radius 28 on a 300x300 canvas, centre-cropped square so a 16:9
-        // video thumbnail is not stretched.
+              let raw = UIImage(data: data),
+              let prepared = Self.prepare(raw) else { return }
+        previousWash = wash
+        wash = prepared
+        fade = 0
+        withAnimation(.easeInOut(duration: 1.1)) { fade = 1 }
+    }
+
+    /// Square-crop, shrink to 128px (the shrink itself is most of the blur),
+    /// then one gaussian pass and a gentle colour settle. Done once per song,
+    /// off the frame path.
+    private static func prepare(_ raw: UIImage) -> UIImage? {
+        let side: CGFloat = 128
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: format)
-        let squared = renderer.image { _ in
-            let scale = max(300 / raw.size.width, 300 / raw.size.height)
+        let squared = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let scale = max(side / raw.size.width, side / raw.size.height)
             let w = raw.size.width * scale, h = raw.size.height * scale
-            raw.draw(in: CGRect(x: (300 - w) / 2, y: (300 - h) / 2, width: w, height: h))
+            raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
-        if let ci = CIImage(image: squared),
-           let filter = CIFilter(name: "CIGaussianBlur") {
-            filter.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
-            filter.setValue(55, forKey: kCIInputRadiusKey)
-            if let out = filter.outputImage,
-               let cg = CIContext().createCGImage(out, from: CGRect(x: 0, y: 0, width: 300, height: 300)) {
-                image = UIImage(cgImage: cg)
-                return
-            }
-        }
-        image = squared
+        guard let ci = CIImage(image: squared) else { return squared }
+        let blurred = ci
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: 14)
+            .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
+        let settled = blurred.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: 0.94,
+            kCIInputBrightnessKey: -0.03,
+            kCIInputContrastKey: 0.97,
+        ])
+        guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }
+        return UIImage(cgImage: cg)
     }
 }
 
