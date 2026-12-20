@@ -79,8 +79,8 @@ struct OctaveBackdrop: View {
                 .frame(width: over.width, height: over.height)
                 .scaleEffect(breathe)
                 .offset(x: driftX, y: driftY)
-                .blur(radius: 60)
-                .saturation(0.94)
+                .blur(radius: 26)
+                .saturation(1.02)
             // The same field turned over and sunk low: contrasting colour
             // gathers as a soft patch near the bottom centre, feathered by
             // the blur itself — no mask, no rectangle.
@@ -88,13 +88,13 @@ struct OctaveBackdrop: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFill()
-                .frame(width: over.width * 0.82, height: over.height * 0.82)
+                .frame(width: over.width * 0.62, height: over.height * 0.62)
                 .scaleEffect(breathe * 1.12)
                 .rotationEffect(.degrees(180))
-                .offset(x: counterX, y: size.height * 0.30 + counterY)
-                .blur(radius: 78)
-                .saturation(0.98)
-                .opacity(0.42)
+                .offset(x: counterX, y: size.height * 0.34 + counterY)
+                .blur(radius: 42)
+                .saturation(1.05)
+                .opacity(0.55)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -130,11 +130,11 @@ struct OctaveBackdrop: View {
         guard let ci = CIImage(image: squared) else { return squared }
         let blurred = ci
             .clampedToExtent()
-            .applyingGaussianBlur(sigma: 14)
+            .applyingGaussianBlur(sigma: 6)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
         let settled = blurred.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 0.94,
-            kCIInputBrightnessKey: -0.03,
+            kCIInputSaturationKey: 1.0,
+            kCIInputBrightnessKey: -0.01,
             kCIInputContrastKey: 0.97,
         ])
         guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }
