@@ -214,42 +214,44 @@ struct LyricVoice: View {
                 at: word.center, anchor: .center
             )
             guard fill > 0 else { continue }
-            // Lit pass inside a transparency layer so the feathered clip and
-            // the halo are masked together by the singer's progress.
-            ctx.drawLayer { layer in
-                if glowAlpha > 0 {
-                    // Halo: the letterforms themselves, blurred wide then
-                    // tighter, black and faint — depth, never an edge.
-                    // Three passes, widest first: Octave's halo is broad and
-                    // smooth with a clear dark core, never a hard outline.
-                    for (radius, alpha) in [(0.55, 0.34), (0.30, 0.38), (0.14, 0.32)] {
-                        var pass = layer
-                        pass.addFilter(.blur(radius: style.typeface.size * radius))
-                        pass.draw(
-                            Text(word.text).font(font)
-                                .foregroundColor(.black.opacity(alpha * Double(glowAlpha) / 0.35)),
-                            at: word.center, anchor: .center
-                        )
-                    }
+            // Halo first, outside any mask: the letterforms themselves,
+            // blurred wide then tighter, black and faint. Its strength is
+            // the singer's progress through the word, so it deepens as the
+            // white arrives — and because nothing clips it, no band or hard
+            // edge can form around the line (build58's masked halo did).
+            if glowAlpha > 0 {
+                for (radius, alpha) in [(0.62, 0.30), (0.34, 0.34), (0.16, 0.30)] {
+                    var pass = ctx
+                    pass.addFilter(.blur(radius: style.typeface.size * radius))
+                    pass.draw(
+                        Text(word.text).font(font)
+                            .foregroundColor(.black.opacity(alpha * Double(fill) * Double(glowAlpha) / 0.35)),
+                        at: word.center, anchor: .center
+                    )
                 }
+            }
+            // Lit pass inside a transparency layer so the feathered clip
+            // masks only the white glyphs, never the halo. The mask rect is
+            // far taller than the word so nothing vertical can clip.
+            ctx.drawLayer { layer in
                 layer.draw(
                     Text(word.text).font(font).foregroundColor(.white),
                     at: word.center, anchor: .center
                 )
-                // Feathered white-pass edge travelling through the word.
                 let feather = style.feather ? style.typeface.size * 0.45 : 0
                 let edge: CGFloat
                 let rect: CGRect
+                let tall: CGFloat = 160
                 if layout.rightToLeft {
                     edge = word.origin.x + word.size.width * (1 - fill)
-                    rect = CGRect(x: edge - feather, y: word.origin.y - style.room,
+                    rect = CGRect(x: edge - feather, y: word.origin.y - tall,
                                   width: word.origin.x + word.size.width - edge + feather,
-                                  height: word.size.height + style.room * 2)
+                                  height: word.size.height + tall * 2)
                 } else {
                     edge = word.origin.x + word.size.width * fill
-                    rect = CGRect(x: word.origin.x - style.room, y: word.origin.y - style.room,
+                    rect = CGRect(x: word.origin.x - style.room, y: word.origin.y - tall,
                                   width: edge - word.origin.x + style.room + feather,
-                                  height: word.size.height + style.room * 2)
+                                  height: word.size.height + tall * 2)
                 }
                 var mask = layer
                 mask.blendMode = .destinationIn

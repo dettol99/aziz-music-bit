@@ -14,14 +14,15 @@ import UIKit
 
 // MARK: - Artwork wash backdrop (built from scratch, 2026-12-20)
 //
-// The cover itself becomes the room: pre-blurred once into a small, calm
-// colour field, then drawn as two oversized layers drifting against each
-// other on long, incommensurate periods, so the colours breathe and a
-// contrasting patch (a pink dress on sky) stays small and low instead of
-// washing the whole screen. No material, no black veil — veils are what
-// turned the sky grey-pink. The calm comes from the shrink and the blur;
-// the only shading is a whisper of gradient at the very bottom so the
-// transport stays legible.
+// The poster itself, nothing designed on top of it: the cover is shrunk and
+// blurred once, then drawn oversized — about twice the screen's long side —
+// anchored to the top, so the poster's own sky (or red, or navy, or brown)
+// fills the room and a contrasting detail like a pink dress falls to a small
+// soft patch near the bottom instead of washing the whole screen. No colour
+// tint, no second flipped layer, no material: those are what turned Olivia's
+// sky purple-green in build58. The only shading is one uniform neutral
+// darkening, the same on every song, which is how the reference keeps white
+// lyrics legible over a bright sleeve. It breathes very slowly.
 struct OctaveBackdrop: View {
     let url: URL?
     /// The cover the player already loaded, so the wash is this song's colours
@@ -39,21 +40,15 @@ struct OctaveBackdrop: View {
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    // Floor: the artwork's own dominant tone, approximated by
-                    // the wash itself stretched — never a fixed grey.
-                    Color(red: 0.34, green: 0.42, blue: 0.47)
+                    Color.black
                     if let previousWash, fade < 1 {
-                        layers(previousWash, size: proxy.size, t: t, seed: 0)
+                        poster(previousWash, size: proxy.size, t: t, seed: 0)
                     }
                     if let shown {
-                        layers(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
+                        poster(shown, size: proxy.size, t: t, seed: 1).opacity(fade)
                     }
-                    Color(red: 0.16, green: 0.32, blue: 0.38).opacity(0.22)
-                    LinearGradient(
-                        stops: [.init(color: .clear, location: 0.72),
-                                .init(color: .black.opacity(0.10), location: 1)],
-                        startPoint: .top, endPoint: .bottom
-                    )
+                    // One uniform neutral darkening for lyric legibility.
+                    Color.black.opacity(0.36)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
@@ -64,41 +59,28 @@ struct OctaveBackdrop: View {
         .task(id: url) { await load() }
     }
 
-    private func layers(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
-        // Oversized so blur falloff and drift never reveal an edge.
-        let over = CGSize(width: size.width * 1.45, height: size.height * 1.45)
-        let driftX = sin(t * 2 * .pi / 47 + seed) * size.width * 0.045
-        let driftY = cos(t * 2 * .pi / 61 + seed * 2) * size.height * 0.04
-        let counterX = cos(t * 2 * .pi / 53 + seed) * size.width * 0.035
-        let counterY = sin(t * 2 * .pi / 71 + seed * 3) * size.height * 0.045
-        let breathe = 1.06 + 0.05 * sin(t * 2 * .pi / 59 + seed)
-        return ZStack {
-            Image(uiImage: image)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: over.width, height: over.height)
-                .scaleEffect(breathe)
-                .offset(x: driftX, y: driftY)
-                .blur(radius: 44)
-                .saturation(1.02)
-            // The same field turned over and sunk low: contrasting colour
-            // gathers as a soft patch near the bottom centre, feathered by
-            // the blur itself — no mask, no rectangle.
-            Image(uiImage: image)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: over.width * 0.50, height: over.height * 0.50)
-                .scaleEffect(breathe * 1.12)
-                .rotationEffect(.degrees(180))
-                .offset(x: counterX, y: size.height * 0.36 + counterY)
-                .blur(radius: 64)
-                .saturation(1.05)
-                .opacity(0.48)
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
+    private func poster(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
+        // Square poster at twice the long side, top anchored: the crop keeps
+        // the poster's upper field across the screen and lets its subject
+        // sink to a small patch at the bottom. A slow drift and breathe so
+        // the room feels alive without ever revealing an edge.
+        let side = max(size.width, size.height) * 2.0
+        let breathe = 1.02 + 0.025 * sin(t * 2 * .pi / 83 + seed)
+        let driftX = sin(t * 2 * .pi / 67 + seed) * size.width * 0.012
+        let driftY = cos(t * 2 * .pi / 79 + seed * 2) * size.height * 0.010
+        // Crop a little left of centre, as in the reference frame.
+        let offsetX = (side - size.width) * 0.18 + driftX
+        let offsetY = (side - size.height) / 2 + driftY
+        return Image(uiImage: image)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: side, height: side)
+            .scaleEffect(breathe)
+            .offset(x: offsetX, y: offsetY)
+            .blur(radius: 50)
+            .frame(width: size.width, height: size.height)
+            .clipped()
     }
 
     private func load() async {
@@ -116,11 +98,12 @@ struct OctaveBackdrop: View {
         withAnimation(.easeInOut(duration: 1.1)) { fade = 1 }
     }
 
-    /// Square-crop, shrink to 128px (the shrink itself is most of the blur),
-    /// then one gaussian pass and a gentle colour settle. Done once per song,
+    /// Square-crop and shrink to 96px, then one gaussian pass. The shrink is
+    /// most of the blur; colour is left alone apart from a slight settle so a
+    /// saturated sleeve does not shout over the words. Done once per song,
     /// off the frame path.
     private static func prepare(_ raw: UIImage) -> UIImage? {
-        let side: CGFloat = 128
+        let side: CGFloat = 96
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let squared = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
@@ -134,9 +117,7 @@ struct OctaveBackdrop: View {
             .applyingGaussianBlur(sigma: 6)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
         let settled = blurred.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 1.05,
-            kCIInputBrightnessKey: -0.03,
-            kCIInputContrastKey: 0.97,
+            kCIInputSaturationKey: 0.85,
         ])
         guard let cg = CIContext().createCGImage(settled, from: settled.extent) else { return squared }
         return UIImage(cgImage: cg)

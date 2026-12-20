@@ -82,7 +82,7 @@ jobs:
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
-            sleep 5
+            sleep 4
             xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force screenshots/motion.mp4 &
             REC=$!

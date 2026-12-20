@@ -279,12 +279,17 @@ struct AzizLyricShotView: View {
         }
         .task {
             // Drive the clock explicitly so CI motion proof actually moves:
-            // report a steadily advancing position like the real player does.
+            // loop inside sung lines (the "past all the…" line onwards), so
+            // whenever CI photographs or records, a word is mid-sweep and
+            // the page is travelling — never parked in a gap between lines.
             let start = Date()
-            clock.reset(positionMs: 47_800, isPlaying: true)
+            let base = 49_000
+            let span = 15_000
+            clock.reset(positionMs: base, isPlaying: true)
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
-                clock.report(positionMs: 47_800 + Int(Date().timeIntervalSince(start) * 1_000), isPlaying: true)
+                try? await Task.sleep(for: .milliseconds(50))
+                let elapsed = Int(Date().timeIntervalSince(start) * 1_000)
+                clock.report(positionMs: base + elapsed % span, isPlaying: true)
             }
         }
     }
