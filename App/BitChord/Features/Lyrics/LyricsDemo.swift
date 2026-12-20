@@ -129,6 +129,16 @@ private struct LyricsDebugHost: View {
         || UserDefaults.standard.bool(forKey: "lyricsDebugPlaying")
 
     var body: some View {
+        GeometryReader { geo in
+            shot
+                .frame(width: geo.size.height, height: geo.size.width)
+                .rotationEffect(.degrees(90))
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var shot: some View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.16, green: 0.20, blue: 0.34), Color(red: 0.05, green: 0.06, blue: 0.10)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -243,7 +253,7 @@ struct AzizLyricShotView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .onAppear { clock.reset(positionMs: 51_200, isPlaying: true) }
+        .onAppear { clock.reset(positionMs: 38_000, isPlaying: true) }
     }
 }
 
