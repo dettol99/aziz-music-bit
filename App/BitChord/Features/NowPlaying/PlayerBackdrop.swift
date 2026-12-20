@@ -36,6 +36,7 @@ struct OctaveBackdrop: View {
     /// for an earlier song (or one whose fetch failed) must never colour
     /// this song's room.
     @State private var preparedSleeve: UIImage?
+    @State private var preparedFor: ObjectIdentifier?
 
     private var sourceName: String {
         if preparedSleeve != nil { return "sleeve" }
@@ -44,7 +45,12 @@ struct OctaveBackdrop: View {
     }
 
     private var shown: UIImage? {
-        if let preparedSleeve { return preparedSleeve }
+        // The prepared sleeve is only this song's if it was prepared from the
+        // cover now loaded; a stale one coloured the room with another song.
+        if let preparedSleeve, preparedFor == fallbackImage.map(ObjectIdentifier.init) {
+            return preparedSleeve
+        }
+        if let fallbackImage { return fallbackImage }
         // A wash fetched for another song must never colour this room.
         if washURL == url, let wash { return wash }
         return fallbackImage
@@ -90,8 +96,9 @@ struct OctaveBackdrop: View {
         .accessibilityHidden(true)
         .task(id: url) { await load() }
         .task(id: fallbackImage.map(ObjectIdentifier.init)) {
-            guard let fallbackImage else { preparedSleeve = nil; return }
+            guard let fallbackImage else { preparedSleeve = nil; preparedFor = nil; return }
             preparedSleeve = Self.prepare(fallbackImage)
+            preparedFor = ObjectIdentifier(fallbackImage)
         }
     }
 
