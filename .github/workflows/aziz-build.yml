@@ -76,48 +76,41 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
+          # A hung simctl screenshot ate the whole step in builds
+          # 98 (artifact stopped after frames/f1.png: no arabic, no
+          # real player, no motion). Every shot now has a hard
+          # 15s timeout and the proof order is real player first,
+          # arabic second, lyric/motion last, so a stall in the
+          # frame sequence can no longer starve the other proofs.
+          shot() {
+            perl -e 'alarm 15; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
+          }
           xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 8
-          xcrun simctl io "$UDID" screenshot screenshots/home.png
+          shot screenshots/home.png
           for demo in olivia; do
-            xcrun simctl terminate "$UDID" "$BID" || true
-            sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
-            sleep 4
-            xcrun simctl io "$UDID" screenshot "screenshots/player-$demo.png"
-            mkdir -p screenshots/frames
-            for i in $(seq -w 1 6); do xcrun simctl io "$UDID" screenshot "screenshots/frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
-            ls screenshots/frames | wc -l
-            sleep 6
-            xcrun simctl io "$UDID" screenshot "screenshots/player-$demo-t10.png"
-            xcrun simctl terminate "$UDID" "$BID" || true
-            sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
-            sleep 4
-            xcrun simctl io "$UDID" screenshot "screenshots/arabic-$demo.png"
-            mkdir -p screenshots/arabic-frames
-            for i in $(seq -w 1 6); do xcrun simctl io "$UDID" screenshot "screenshots/arabic-frames/f$i.png" >/dev/null 2>&1; sleep 0.5; done
-            ls screenshots/arabic-frames | wc -l
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
             sleep 14
-            xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo.png"
+            shot "screenshots/realplayer-$demo.png"
             sleep 4
-            xcrun simctl io "$UDID" screenshot "screenshots/realplayer-$demo-b.png"
+            shot "screenshots/realplayer-$demo-b.png"
             xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
             xcrun simctl terminate "$UDID" "$BID" || true
             sleep 2
+            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
+            sleep 4
+            shot "screenshots/arabic-$demo.png"
+            xcrun simctl terminate "$UDID" "$BID" || true
+            sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
-            sleep 3
-            # recordVideo never finalised in CI (empty/absent file in
-            # builds 83-92 despite SIGINT handling), so capture a
-            # frame sequence instead and encode it: screenshots are
-            # the one simctl output that has never failed here.
+            sleep 4
+            shot "screenshots/player-$demo.png"
             mkdir -p screenshots/motion-frames
-            for i in $(seq -w 1 30); do
-              xcrun simctl io "$UDID" screenshot "screenshots/motion-frames/f$i.png" >/dev/null 2>&1 || true
+            for i in $(seq -w 1 24); do
+              shot "screenshots/motion-frames/f$i.png"
               sleep 0.2
             done
             ls screenshots/motion-frames | wc -l

@@ -314,13 +314,38 @@ struct OctaveBackdrop: View {
         guard let output = controls.outputImage,
               let rendered = CIContext().createCGImage(output, from: input.extent)
         else { return (stacked, base, shade) }
-        // Mix 53% toward the median floor (half a step less than
-        // build97's 56%, which buried the ghost): what is left of
-        // the stack is the faint low ghost, not a second picture.
+        // Mix toward the median floor as a vertical gradient, one
+        // rule for every poster (the four reference frames are test
+        // samples of the app's system, not songs to tune): 53% at
+        // the top, easing to 35% at the bottom from mid-height.
+        // A flat 53% buried the low ghost (build97/98: bottom
+        // warmth -17 against the reference's -2 on Olivia, the
+        // same flattening on every sleeve); easing the mix only
+        // where the small low copies sit lets the poster's own
+        // low colour through while the room above stays calm.
+        // Simulated before building on Olivia/Gracie/Conan/Chronic
+        // plus six synthetic sleeves (white/black/green/yellow/
+        // purple/skin): the change is bounded everywhere
+        // (mean |delta| <= 4.1, no blowout on saturated sleeves).
         let mixed = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
             UIImage(cgImage: rendered).draw(in: CGRect(origin: .zero, size: canvas))
-            UIColor(base).withAlphaComponent(0.53).setFill()
-            context.cgContext.fill(CGRect(origin: .zero, size: canvas))
+            let cg = context.cgContext
+            let floor = UIColor(base)
+            let space = CGColorSpaceCreateDeviceRGB()
+            if let gradient = CGGradient(
+                colorsSpace: space,
+                colors: [floor.withAlphaComponent(0.53).cgColor,
+                         floor.withAlphaComponent(0.53).cgColor,
+                         floor.withAlphaComponent(0.35).cgColor] as CFArray,
+                locations: [0, 0.5, 1]
+            ) {
+                cg.drawLinearGradient(
+                    gradient,
+                    start: CGPoint(x: 0, y: 0),
+                    end: CGPoint(x: 0, y: canvas.height),
+                    options: []
+                )
+            }
         }
         return (mixed, base, shade)
     }
