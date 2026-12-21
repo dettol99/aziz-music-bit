@@ -89,10 +89,35 @@ struct OctaveBackdrop: View {
                     // Build86's tenth was too faint low in frame (bottom
                     // centre 99,112,118 against the reference's warm
                     // 101,99,103), so the ghost rides a step stronger.
-                    (baseColor ?? Color.black)
+                    // Measured on the reference frame (design-from-app
+                    // method, build88): the room is not flat — it lightens
+                    // about 11% toward the bottom (top 88,105,115, bottom
+                    // right 94,118,130), and its warmth stays at -27 for
+                    // the top 60% then rises to -7 at the bottom centre.
+                    // A uniform ghost (build87, opacity 0.16 over the whole
+                    // frame) spreads warmth evenly (-17..-22 everywhere)
+                    // and never reaches the bottom: that was the bug.
+                    LinearGradient(
+                        colors: [baseColor ?? Color.black, Self.lightened(baseColor ?? Color.black)],
+                        startPoint: .top, endPoint: .bottom
+                    )
                     if let shown {
+                        // The ghost is masked in only over the lower half,
+                        // reaching 0.7 at the bottom edge, darkened to 65%
+                        // so the poster's bright sky does not lift the room.
+                        // Simulated against the reference before building:
+                        // warmth profile within 3 of it at every decile.
                         poster(shown, size: size, t: t, seed: 1)
-                            .opacity(0.16)
+                            .colorMultiply(Color(white: 0.65))
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color.black.opacity(0), location: 0.45),
+                                        .init(color: Color.black.opacity(0.7), location: 1),
+                                    ],
+                                    startPoint: .top, endPoint: .bottom
+                                )
+                            )
                     }
                     // Slight darkening at the top easing to none at the
                     // bottom, as measured on the reference frame.
@@ -129,6 +154,14 @@ struct OctaveBackdrop: View {
         #endif
     }
 
+    /// The room's floor: the same base colour lightened ~11%, as
+    /// measured between the reference frame's top and bottom.
+    private static func lightened(_ color: Color) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return Color(red: min(r * 1.11, 1), green: min(g * 1.11, 1), blue: min(b * 1.11, 1))
+    }
+
     private func poster(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
         // One method for every song: the sleeve itself, shrunk tiny in
         // prepare() and drawn just past the long edge under one heavy
@@ -139,17 +172,23 @@ struct OctaveBackdrop: View {
         // contrast survives only as a faint ghost low in frame. The sink
         // is capped by the sleeve's own overflow so portrait never opens
         // a dark band; drift is barely perceptible.
-        let side = max(size.width, size.height) * 1.0
-        let sink = size.height * 0.05
+        // Small, not screen-filling: side is 55% of the long edge and
+        // its top edge sits at 40% of the height, so a contrasting
+        // detail in the poster's middle lands low in frame as a faint
+        // ghost while the upper room stays the dominant colour. The
+        // 48px prepared sleeve is already soft; a light blur finishes it.
+        let side = max(size.width, size.height) * 0.55
         let driftX = sin(t * 2 * .pi / 180 + seed) * size.width * 0.008
-        let driftY = sink + cos(t * 2 * .pi / 210 + seed) * size.height * 0.008
+        let centerY = size.height * 0.40 + side / 2
+        let driftY = centerY - size.height / 2
+            + cos(t * 2 * .pi / 210 + seed) * size.height * 0.008
         return Image(uiImage: image)
             .resizable()
             .interpolation(.high)
             .scaledToFill()
             .frame(width: side, height: side)
             .offset(x: driftX, y: driftY)
-            .blur(radius: min(size.width, size.height) * 0.18, opaque: true)
+            .blur(radius: min(size.width, size.height) * 0.06, opaque: true)
             .frame(width: size.width, height: size.height)
             .clipped()
     }
