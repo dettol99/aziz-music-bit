@@ -116,7 +116,7 @@ final class TextLayoutEngine {
     func group(_ group: PreparedGroup, width: Double, config: LyricsConfiguration, dynamic: Bool, hasDuet: Bool) -> GroupTextLayout {
         layoutCount += 1
         let size = max(10,config.fontSize)
-        let pad = width <= 500 ? 20.0 : size
+        let pad = width <= 500 ? 20.0 : min(size, 24.0)
         let inner = max(20,width-pad*2)
         let content = max(10,hasDuet ? inner*0.85-size*0.2 : inner-size*0.4)
         return GroupTextLayout(main:line(group.main,width:content,config:config,dynamic:dynamic,fontSize:size),

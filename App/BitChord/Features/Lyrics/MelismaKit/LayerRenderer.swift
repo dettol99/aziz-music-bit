@@ -299,11 +299,17 @@ final class GlyphLayers {
                 lastGradientEnd = gradientEnd
             }
         }
-        // Octave's halo belongs to the whole sung line, not only the
-        // emphasised word: every bright glyph casts the same wide soft
-        // dark shadow, strengthening as the white pass reaches it, with
-        // the emphasis envelope adding on top for the held word.
-        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.62 * lifetime
+        // Octave's halo sits only under the white, already-sung part:
+        // unsung grey glyphs of the active line cast no shadow (Aziz,
+        // build89 verdict). Scale the line halo by how much of this
+        // glyph the white pass has covered; Arabic sweeps right-to-left.
+        let rtlGlyph = placement.text.unicodeScalars.contains { (0x0590...0x08FF).contains($0.value) }
+        let glyphStart = logicalX + placement.origin.x
+        let sungRaw = rtlGlyph
+            ? (glyphStart + placement.width - cursor) / max(1, placement.width)
+            : (cursor - glyphStart) / max(1, placement.width)
+        let sung = min(1, max(0, sungRaw))
+        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.62 * lifetime * sung
         let haloOpacity = max(e.glowOpacity, lineHalo)
         let haloRadius = max(e.glowRadius, fontSize * 0.5)
         let wantsGlow = config.glow

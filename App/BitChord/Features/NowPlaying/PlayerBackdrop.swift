@@ -273,9 +273,9 @@ struct OctaveBackdrop: View {
         }
         // Darken to 72%, lift saturation 15% around the mean, then cap
         // luminance so bright sleeves stay calm.
-        rgb = rgb.map { $0 * 0.72 }
+        rgb = rgb.map { $0 * 0.77 }
         let mean = rgb.reduce(0, +) / 3
-        rgb = rgb.map { min(max(mean + ($0 - mean) * 1.15, 0), 1) }
+        rgb = rgb.map { min(max(mean + ($0 - mean) * 1.30, 0), 1) }
         let luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
         if luminance > 0.42 {
             let f = 0.42 / luminance

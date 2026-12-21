@@ -43,7 +43,7 @@ private final class MelismaHost {
     init() {
         var config = LyricsConfiguration()
         // Octave's iPad column: ~40pt bold, focus slightly above centre.
-        config.fontSize = 40
+        config.fontSize = 43
         config.fontWeight = 0.6
         config.alignPosition = 0.43
         config.springDuration = 0.63
@@ -53,6 +53,11 @@ private final class MelismaHost {
         // white glow: black shadow from the glyphs themselves.
         config.palette.emphasisGlow = .black
         config.glowRadiusScale = 2.4
+        // Octave's inactive rows melt softer than AMLL's default blur
+        // (measured gradient energy far below ours in build89).
+        config.motion.blurRadius = 3.4
+        config.motion.maximumBlurRadius = 7.0
+        config.motion.blurTransition = 0.6
         config.showTranslation = false
         config.showRomanization = false
         config.showRuby = false

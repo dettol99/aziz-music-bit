@@ -854,7 +854,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
             let groupBounds = CGRect(x:0,y:0,width:bounds.width,height:heights[i])
             group.updateCompositor(configuration)
             let blur = group.blur.value(now)
-            let pad = bounds.width<=500 ? 20.0 : configuration.fontSize
+            let pad = bounds.width<=500 ? 20.0 : min(configuration.fontSize, 24.0)
             let duet = prepared[i].main.isDuet
             let x = duet ? bounds.width-pad-group.layout.main.width : pad
             leadingXs.append(x)
@@ -1324,7 +1324,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
         let nextIndex = min(frames.count-1,max(0,gap.anchor+1))
         let leadingX = leadingXs.indices.contains(nextIndex)
             ? leadingXs[nextIndex]
-            : (bounds.width <= 500 ? 20.0 : configuration.fontSize)
+            : (bounds.width <= 500 ? 20.0 : min(configuration.fontSize, 24.0))
         let nextLineIsDuet = prepared.indices.contains(nextIndex)
             && prepared[nextIndex].main.isDuet
         let dotWidth = size + step*2
@@ -1333,7 +1333,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
         // line and right-edge for a duet line. Keep that edge pinned while the
         // centered layer breathes so the marker does not drift across the row.
         let peakScale = 0.7*1.05
-        let pad = bounds.width <= 500 ? 20.0 : configuration.fontSize
+        let pad = bounds.width <= 500 ? 20.0 : min(configuration.fontSize, 24.0)
         let alignmentEdgeX = nextLineIsDuet ? bounds.width-pad : leadingX
         let dotX = nextLineIsDuet
             ? alignmentEdgeX-dotWidth*(1+peakScale)/2
