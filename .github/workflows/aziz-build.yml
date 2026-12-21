@@ -66,9 +66,16 @@ jobs:
         run: |
           mkdir -p screenshots
           set -o pipefail
-          xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
-            -sdk iphonesimulator -derivedDataPath simbuild -jobs 3 \
-            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO 2>&1 | tee screenshots/simbuild.log | tail -5
+          # build99: the simulator build itself hung to the step
+          # timeout with an empty log, starving every proof. Hard
+          # 9-minute alarm per attempt, one retry at fewer jobs.
+          simbuild() {
+            perl -e 'alarm 540; exec @ARGV' xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
+              -sdk iphonesimulator -derivedDataPath simbuild -jobs "$1" \
+              -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
+          }
+          simbuild 3 > screenshots/simbuild.log 2>&1 || simbuild 2 >> screenshots/simbuild.log 2>&1 || true
+          tail -5 screenshots/simbuild.log
           APP=$(find simbuild/Build/Products -name 'BitChord.app' | head -1); echo "APP=$APP"
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"); echo "BID=$BID"
           xcrun simctl list devices available | grep -i ipad | head -5
