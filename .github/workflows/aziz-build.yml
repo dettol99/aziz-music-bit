@@ -69,7 +69,7 @@ jobs:
           sc() { perl -e 'alarm 60; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
           sc_long() { perl -e 'alarm 240; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
           shot() {
-            perl -e 'alarm 15; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
+            perl -e 'alarm 30; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
           }
           # build99: the simulator build itself hung to the step
           # timeout with an empty log, starving every proof. Hard
@@ -115,7 +115,7 @@ jobs:
             sc terminate "$UDID" "$BID" || true
             sleep 2
             sc launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
-            sleep 4
+            sleep 9
             shot "screenshots/arabic-$demo.png"
             sc terminate "$UDID" "$BID" || true
             sleep 2
