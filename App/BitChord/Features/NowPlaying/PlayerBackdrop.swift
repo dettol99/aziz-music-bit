@@ -81,15 +81,18 @@ struct OctaveBackdrop: View {
                     // room. A sleeve that is mostly sky gives a calm slate
                     // room, mostly red a deep red one, navy navy, brown
                     // brown — the reference's dominant gradient. The poster
-                    // itself rides over it at a tenth strength, so a
+                    // itself rides over it at low strength, so a
                     // high-contrast detail (head and dress) survives only
                     // as a faint ghost instead of a pink band filling the
                     // middle of the screen (build84's failure, measured:
                     // centre warmth +6 against the reference's -24).
+                    // Build86's tenth was too faint low in frame (bottom
+                    // centre 99,112,118 against the reference's warm
+                    // 101,99,103), so the ghost rides a step stronger.
                     (baseColor ?? Color.black)
                     if let shown {
                         poster(shown, size: size, t: t, seed: 1)
-                            .opacity(0.10)
+                            .opacity(0.16)
                     }
                     // Slight darkening at the top easing to none at the
                     // bottom, as measured on the reference frame.
@@ -168,14 +171,15 @@ struct OctaveBackdrop: View {
     }
 
     /// Square-crop and shrink to 48px, and take the poster's median
-    /// colour as the room's base (darkened to 70%, luminance capped so a
-    /// bright sleeve still leaves white lyrics legible). Median, not
+    /// colour as the room's base (darkened to 72%, saturation lifted
+    /// 15% the same way on every song, luminance capped so a bright
+    /// sleeve still leaves white lyrics legible). Median, not
     /// average: the average mixes the pink dress into the sky and the
     /// whole room goes warm; the median is the colour most of the poster
-    /// actually is. Fitted numerically against the reference frame
-    /// (tile MAE 3.4, centre warmth -20.5 vs reference -24.2; the
-    /// full-strength poster measured 9.4 and +6.3). Colour otherwise
-    /// left exactly as the poster has it. Done once per song.
+    /// actually is. Build86 measured greyer and less blue than the
+    /// reference (top 88,103,110 vs 91,105,114); the saturation lift is
+    /// the generic fix, not a tint chosen for one sleeve. Done once
+    /// per song.
     private static func prepare(_ raw: UIImage) -> (image: UIImage, base: Color)? {
         let side: CGFloat = 48
         let format = UIGraphicsImageRendererFormat()
@@ -205,8 +209,11 @@ struct OctaveBackdrop: View {
             let sorted = channel.sorted()
             return Double(sorted[sorted.count / 2]) / 255.0
         }
-        // Darken to 70%, then cap luminance so bright sleeves stay calm.
-        rgb = rgb.map { $0 * 0.70 }
+        // Darken to 72%, lift saturation 15% around the mean, then cap
+        // luminance so bright sleeves stay calm.
+        rgb = rgb.map { $0 * 0.72 }
+        let mean = rgb.reduce(0, +) / 3
+        rgb = rgb.map { min(max(mean + ($0 - mean) * 1.15, 0), 1) }
         let luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
         if luminance > 0.42 {
             let f = 0.42 / luminance
