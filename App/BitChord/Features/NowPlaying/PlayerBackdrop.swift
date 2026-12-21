@@ -217,7 +217,6 @@ struct OctaveBackdrop: View {
         // at all on Olivia, whose bottom is lighter than its top;
         // this line through those points is the one rule.
         let luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
-        let shade = min(0.35, max(0.0, 0.40 - 0.60 * luminance))
         // Dominant colour of the poster: the most common coarse
         // colour bin (32-wide) of the thumbnail, taken at its centre.
         // Simulation on the four reference posters (2026-12-21,
@@ -229,30 +228,32 @@ struct OctaveBackdrop: View {
         // to 0.65, with the poster itself only as a faint ghost low
         // in frame. Raising saturation (the Apple/Melisma direction)
         // moved every poster away from the reference.
-        var bins: [Int: Int] = [:]
+        var bins: [Int: [Double]] = [:]
         for i in 0..<(w * h) {
             let key = (Int(pixels[i * 4]) / 32) * 64
                 + (Int(pixels[i * 4 + 1]) / 32) * 8
                 + (Int(pixels[i * 4 + 2]) / 32)
-            bins[key, default: 0] += 1
+            var acc = bins[key] ?? [0, 0, 0, 0]
+            acc[0] += Double(pixels[i * 4]); acc[1] += Double(pixels[i * 4 + 1])
+            acc[2] += Double(pixels[i * 4 + 2]); acc[3] += 1
+            bins[key] = acc
         }
-        let topBin = bins.max(by: { $0.value < $1.value })?.key ?? 0
-        var dominant = [
-            Double((topBin / 64) * 32 + 16) / 255.0,
-            Double(((topBin / 8) % 8) * 32 + 16) / 255.0,
-            Double((topBin % 8) * 32 + 16) / 255.0,
-        ]
+        let topAcc = bins.values.max(by: { $0[3] < $1[3] }) ?? [0, 0, 0, 1]
+        var dominant = [topAcc[0] / topAcc[3] / 255.0,
+                        topAcc[1] / topAcc[3] / 255.0,
+                        topAcc[2] / topAcc[3] / 255.0]
         // Cap the room's luminance so a near-white sleeve still
         // leaves white lyrics legible; none of the four reference
         // posters reaches the cap.
         let dominantLuminance = 0.2126 * dominant[0] + 0.7152 * dominant[1] + 0.0722 * dominant[2]
+        let shade = min(0.50, max(0.0, 0.70 - 1.00 * dominantLuminance))
         if dominantLuminance > 0.75 {
             let scale = 0.75 / dominantLuminance
             dominant = dominant.map { $0 * scale }
         }
         func adjusted(_ colour: [Double]) -> [Double] {
             let grey = colour.reduce(0, +) / 3
-            return colour.map { min(1, max(0, (grey + ($0 - grey) * 0.95) * 0.65)) }
+            return colour.map { min(1, max(0, (grey + ($0 - grey) * 0.95) * 0.65 + 8.0 / 255.0)) }
         }
         let room = adjusted(dominant)
         let base = Color(red: room[0], green: room[1], blue: room[2])
@@ -265,25 +266,28 @@ struct OctaveBackdrop: View {
         // The view drifts the baked image slowly, which is the
         // motion measured in the reference recording.
         let canvas = CGSize(width: 640, height: 480)
-        let ghostSide = canvas.width * 0.55
+        let ghostSide = canvas.width * 1.1
         let ghostRect = CGRect(
             x: (canvas.width - ghostSide) / 2,
             y: canvas.height * 0.40,
             width: ghostSide, height: ghostSide
         )
         let ghostRaw = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            UIColor(base).setFill()
+            UIRectFill(CGRect(origin: .zero, size: canvas))
             raw.draw(in: ghostRect)
         }
         var ghost: UIImage?
         if let input = CIImage(image: ghostRaw),
            let blur = CIFilter(name: "CIGaussianBlur") {
             blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-            blur.setValue(40, forKey: kCIInputRadiusKey)
+            blur.setValue(24, forKey: kCIInputRadiusKey)
             if let blurred = blur.outputImage?.cropped(to: input.extent),
                let controls = CIFilter(name: "CIColorControls") {
                 controls.setValue(blurred, forKey: kCIInputImageKey)
                 controls.setValue(0.95, forKey: kCIInputSaturationKey)
-                controls.setValue(1.0, forKey: kCIInputContrastKey)
+                                controls.setValue(0.65, forKey: kCIInputContrastKey)
+                controls.setValue(8.0 / 255.0, forKey: kCIInputBrightnessKey)
                 if let output = controls.outputImage,
                    let rendered = CIContext().createCGImage(output, from: input.extent) {
                     ghost = UIImage(cgImage: rendered)
@@ -310,12 +314,12 @@ struct OctaveBackdrop: View {
                     if let fade = CGGradient(
                         colorsSpace: space,
                         colors: [UIColor(base).withAlphaComponent(1).cgColor,
-                                 UIColor(base).withAlphaComponent(0.90).cgColor] as CFArray,
+                                 UIColor(base).withAlphaComponent(0.82).cgColor] as CFArray,
                         locations: [0, 1]
                     ) {
                         cg.drawLinearGradient(
                             fade,
-                            start: CGPoint(x: 0, y: ghostRect.minY),
+                            start: CGPoint(x: 0, y: canvas.height * 0.55),
                             end: CGPoint(x: 0, y: canvas.height),
                             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
                         )
