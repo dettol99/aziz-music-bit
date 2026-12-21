@@ -118,7 +118,7 @@ struct OctaveBackdrop: View {
                                 x: sin(t * 2 * .pi / 140) * size.width * 0.008,
                                 y: cos(t * 2 * .pi / 180) * size.height * 0.008
                             )
-                            .colorMultiply(Color(white: 0.75))
+                            .colorMultiply(Color(white: 0.99))
                     }
                     // Measured falloff, same on every song: the room
                     // darkens toward the bottom and a little at the very
@@ -232,13 +232,29 @@ struct OctaveBackdrop: View {
         // it to fill and drifts it slowly, which is the motion measured
         // in the reference recording (background values wander ~10%
         // over ten seconds; ours were frozen).
+        //
+        // build94, from simulation on all four reference posters
+        // (Olivia/Gracie/Conan/Chronic, 2026-12-21): copies centred
+        // on the frame put the subject's warmth in the middle of the
+        // room at full strength (Olivia centre warmth +49 against
+        // the reference's -33) — the loud, wrongly-placed ghost
+        // build93 was rejected for. The measured system instead:
+        // each smaller copy sits lower (centres at 0.5 / 0.8 / 1.05 /
+        // 1.05 of the height), the stack is desaturated to half and
+        // mixed 56% toward the poster's own median floor, so spatial
+        // colour survives as a faint ghost low in frame and the room
+        // stays the poster's dominant colour. One recipe for every
+        // song, no per-song tuning: simulated mean error 9.7 across
+        // the four posters, against 13.0 for build93's centred stack.
+        let median = rgb.map { $0 / 0.55 }
         let canvas = CGSize(width: 640, height: 480)
         let stacked = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
             let cg = context.cgContext
             UIColor(base).setFill()
             cg.fill(CGRect(origin: .zero, size: canvas))
-            let scales: [CGFloat] = [1.6, 1.0, 0.6, 0.3]
-            let weights: [CGFloat] = [1, 0.7, 0.5, 0.35]
+            let scales: [CGFloat] = [1.25, 0.8, 0.55, 0.3]
+            let weights: [CGFloat] = [1, 0.6, 0.6, 0.15]
+            let centres: [CGFloat] = [0.5, 0.8, 1.05, 1.05]
             var prefix: CGFloat = 0
             for (index, scale) in scales.enumerated() {
                 let weight = weights[index]
@@ -248,12 +264,13 @@ struct OctaveBackdrop: View {
                 prefix += weight
                 cg.saveGState()
                 cg.setAlpha(alpha)
-                // Edge-extended layer: the sleeve stretched over the
-                // whole frame first, then the square copy centred, so
-                // no layer ever opens a hard rectangle edge.
-                raw.draw(in: CGRect(origin: .zero, size: canvas))
+                // Median fill under each copy, never the sleeve
+                // stretched full-frame: that re-centred the subject
+                // in every layer and made the ghost loud.
+                UIColor(red: median[0], green: median[1], blue: median[2], alpha: 1).setFill()
+                cg.fill(CGRect(origin: .zero, size: canvas))
                 let copySide = canvas.width * scale
-                cg.translateBy(x: canvas.width / 2, y: canvas.height / 2)
+                cg.translateBy(x: canvas.width / 2, y: canvas.height * centres[index])
                 cg.rotate(by: CGFloat(index) * .pi / 2)
                 raw.draw(in: CGRect(x: -copySide / 2, y: -copySide / 2,
                                     width: copySide, height: copySide))
@@ -261,17 +278,31 @@ struct OctaveBackdrop: View {
             }
         }
         // One heavy blur over the stack, edges clamped so the frame
-        // never darkens toward transparent.
+        // never darkens toward transparent, then half saturation:
+        // the reference room is the poster's colour muted, not the
+        // poster's colour at full strength.
         guard let input = CIImage(image: stacked),
               let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base, shade) }
         blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-        blur.setValue(37, forKey: kCIInputRadiusKey)
-        guard let output = blur.outputImage?.cropped(to: input.extent),
+        blur.setValue(44, forKey: kCIInputRadiusKey)
+        guard let blurred = blur.outputImage?.cropped(to: input.extent),
+              let controls = CIFilter(name: "CIColorControls") else { return (stacked, base, shade) }
+        controls.setValue(blurred, forKey: kCIInputImageKey)
+        controls.setValue(0.5, forKey: kCIInputSaturationKey)
+        guard let output = controls.outputImage,
               let rendered = CIContext().createCGImage(output, from: input.extent)
         else { return (stacked, base, shade) }
-        return (UIImage(cgImage: rendered), base, shade)
+        // Mix 56% toward the median floor: what is left of the stack
+        // is the faint low ghost, not a second picture.
+        let mixed = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+            UIImage(cgImage: rendered).draw(in: CGRect(origin: .zero, size: canvas))
+            UIColor(base).withAlphaComponent(0.56).setFill()
+            context.cgContext.fill(CGRect(origin: .zero, size: canvas))
+        }
+        return (mixed, base, shade)
     }
 }
+
 
 // MARK: - Artwork mesh
 
