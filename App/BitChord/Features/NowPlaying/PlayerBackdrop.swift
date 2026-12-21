@@ -77,75 +77,47 @@ struct OctaveBackdrop: View {
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    // The poster's own median colour, darkened: this is the
-                    // room. A sleeve that is mostly sky gives a calm slate
-                    // room, mostly red a deep red one, navy navy, brown
-                    // brown — the reference's dominant gradient. The poster
-                    // itself rides over it at low strength, so a
-                    // high-contrast detail (head and dress) survives only
-                    // as a faint ghost instead of a pink band filling the
-                    // middle of the screen (build84's failure, measured:
-                    // centre warmth +6 against the reference's -24).
-                    // Build86's tenth was too faint low in frame (bottom
-                    // centre 99,112,118 against the reference's warm
-                    // 101,99,103), so the ghost rides a step stronger.
-                    // Measured on the reference frame (design-from-app
-                    // method, build88): the room is not flat — it lightens
-                    // about 11% toward the bottom (top 88,105,115, bottom
-                    // right 94,118,130), and its warmth stays at -27 for
-                    // the top 60% then rises to -7 at the bottom centre.
-                    // A uniform ghost (build87, opacity 0.16 over the whole
-                    // frame) spreads warmth evenly (-17..-22 everywhere)
-                    // and never reaches the bottom: that was the bug.
+                    // The system behind every reference frame (Olivia,
+                    // Gracie, Conan, Chronic), measured 2026-12-21: not a
+                    // flat median room (ours was perfectly uniform
+                    // horizontally and static; the reference varies across
+                    // the frame and drifts), and not the poster full-bleed
+                    // (its vertical profile is far flatter than the
+                    // poster's own rows). It is the poster stacked on
+                    // itself at several scales, turned a quarter each
+                    // time, blurred hard and darkened — spatial colour
+                    // survives, detail and layout do not. One recipe for
+                    // every song: a red sleeve becomes deep red, navy
+                    // navy, brown brown, and Olivia's sky stays slate
+                    // with the dress only a faint warmth low in frame.
+                    // Simulated on all four posters before building:
+                    // mean error 10.9 against the reference frames,
+                    // against 16.7 for the median-room system it replaces.
+                    (baseColor ?? Color.black)
+                    if let shown {
+                        Image(uiImage: shown)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                            .frame(width: size.width * 1.04, height: size.height * 1.04)
+                            .offset(
+                                x: sin(t * 2 * .pi / 140) * size.width * 0.008,
+                                y: cos(t * 2 * .pi / 180) * size.height * 0.008
+                            )
+                            .colorMultiply(Color(white: 0.75))
+                    }
+                    // Measured falloff, same on every song: the room
+                    // darkens toward the bottom and a little at the very
+                    // top, peaking around the middle height.
                     LinearGradient(
-                        colors: [baseColor ?? Color.black, Self.lightened(baseColor ?? Color.black)],
+                        colors: [Color.black.opacity(0), Color.black.opacity(0.20)],
                         startPoint: .top, endPoint: .bottom
                     )
-                    if let shown {
-                        // The ghost is masked in only over the lower half,
-                        // reaching 0.7 at the bottom edge, darkened to 65%
-                        // so the poster's bright sky does not lift the room.
-                        // Simulated against the reference before building:
-                        // warmth profile within 3 of it at every decile.
-                        poster(shown, size: size, t: t, seed: 1)
-                            .colorMultiply(Color(white: 0.60))
-                            // Smoothstep-shaped ramps (stops sampled from
-                            // the curve), vertical and horizontal: the
-                            // horizontal feather reaches zero at the
-                            // poster's own edges, or its rectangle shows
-                            // as faint vertical seams (build88, seen in
-                            // the screenshot though the numbers matched).
-                            .mask(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Color.black.opacity(0), location: 0.45),
-                                        .init(color: Color.black.opacity(0.10), location: 0.6),
-                                        .init(color: Color.black.opacity(0.30), location: 0.75),
-                                        .init(color: Color.black.opacity(0.48), location: 0.9),
-                                        .init(color: Color.black.opacity(0.52), location: 1),
-                                    ],
-                                    startPoint: .top, endPoint: .bottom
-                                )
-                            )
-                            .mask(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Color.black.opacity(0), location: 0.2),
-                                        .init(color: Color.black.opacity(0.35), location: 0.3),
-                                        .init(color: Color.black.opacity(0.9), location: 0.4),
-                                        .init(color: Color.black.opacity(1), location: 0.5),
-                                        .init(color: Color.black.opacity(0.9), location: 0.6),
-                                        .init(color: Color.black.opacity(0.35), location: 0.7),
-                                        .init(color: Color.black.opacity(0), location: 0.8),
-                                    ],
-                                    startPoint: .leading, endPoint: .trailing
-                                )
-                            )
-                    }
-                    // Slight darkening at the top easing to none at the
-                    // bottom, as measured on the reference frame.
                     LinearGradient(
-                        colors: [Color.black.opacity(0.10), Color.black.opacity(0)],
+                        stops: [
+                            .init(color: Color.black.opacity(0.15), location: 0),
+                            .init(color: Color.black.opacity(0), location: 0.6),
+                        ],
                         startPoint: .top, endPoint: .bottom
                     )
                 }
@@ -177,45 +149,6 @@ struct OctaveBackdrop: View {
         #endif
     }
 
-    /// The room's floor: the same base colour lightened ~11%, as
-    /// measured between the reference frame's top and bottom.
-    private static func lightened(_ color: Color) -> Color {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
-        return Color(red: min(r * 1.11, 1), green: min(g * 1.11, 1), blue: min(b * 1.11, 1))
-    }
-
-    private func poster(_ image: UIImage, size: CGSize, t: Double, seed: Double) -> some View {
-        // One method for every song: the sleeve itself, shrunk tiny in
-        // prepare() and drawn just past the long edge under one heavy
-        // blur — no stacked copies, no tint, no designed patch, no
-        // colour moved to a chosen place. What shows follows the poster:
-        // a red/brown/navy sleeve becomes its dominant colour in a soft
-        // gradient, while Olivia's sky stays sky and the head-and-dress
-        // contrast survives only as a faint ghost low in frame. The sink
-        // is capped by the sleeve's own overflow so portrait never opens
-        // a dark band; drift is barely perceptible.
-        // Small, not screen-filling: side is 55% of the long edge and
-        // its top edge sits at 40% of the height, so a contrasting
-        // detail in the poster's middle lands low in frame as a faint
-        // ghost while the upper room stays the dominant colour. The
-        // 48px prepared sleeve is already soft; a light blur finishes it.
-        let side = max(size.width, size.height) * 0.55
-        let driftX = sin(t * 2 * .pi / 180 + seed) * size.width * 0.008
-        let centerY = size.height * 0.40 + side / 2
-        let driftY = centerY - size.height / 2
-            + cos(t * 2 * .pi / 210 + seed) * size.height * 0.008
-        return Image(uiImage: image)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFill()
-            .frame(width: side, height: side)
-            .offset(x: driftX, y: driftY)
-            .blur(radius: min(size.width, size.height) * 0.09, opaque: true)
-            .frame(width: size.width, height: size.height)
-            .clipped()
-    }
-
     private func load() async {
         guard let url else { return }
         var small = url.absoluteString
@@ -232,21 +165,18 @@ struct OctaveBackdrop: View {
         washURL = url
     }
 
-    /// Square-crop and shrink to 48px, and take the poster's median
-    /// colour as the room's base (darkened to 72%, saturation lifted
-    /// 15% the same way on every song, luminance capped so a bright
-    /// sleeve still leaves white lyrics legible). Median, not
-    /// average: the average mixes the pink dress into the sky and the
-    /// whole room goes warm; the median is the colour most of the poster
-    /// actually is. Build86 measured greyer and less blue than the
-    /// reference (top 88,103,110 vs 91,105,114); the saturation lift is
-    /// the generic fix, not a tint chosen for one sleeve. Done once
-    /// per song.
+    /// Bake the stacked-poster backdrop once per song: the sleeve at
+    /// four scales (1.6 / 1.0 / 0.6 / 0.3 of the width), turned a
+    /// quarter each time, weighted 1 / 0.7 / 0.5 / 0.35, then one heavy
+    /// blur. Also take the poster's median colour as the floor under
+    /// it, so a song change never flashes grey. Median, not average:
+    /// the average mixes a pink dress into the sky and the whole room
+    /// goes warm.
     private static func prepare(_ raw: UIImage) -> (image: UIImage, base: Color)? {
         let side: CGFloat = 48
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             let scale = max(side / raw.size.width, side / raw.size.height)
             let w = raw.size.width * scale, h = raw.size.height * scale
             raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
@@ -256,12 +186,12 @@ struct OctaveBackdrop: View {
         // in build85.
         let w = Int(side), h = Int(side)
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
-        guard let cg = image.cgImage,
+        guard let cg = thumb.cgImage,
               let ctx = CGContext(data: &pixels, width: w, height: h,
                                   bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return (image, .black) }
+        else { return (thumb, .black) }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         var channels: [[UInt8]] = [[], [], []]
         for i in 0..<(w * h) {
@@ -271,17 +201,51 @@ struct OctaveBackdrop: View {
             let sorted = channel.sorted()
             return Double(sorted[sorted.count / 2]) / 255.0
         }
-        // Darken to 72%, lift saturation 15% around the mean, then cap
-        // luminance so bright sleeves stay calm.
-        rgb = rgb.map { $0 * 0.77 }
-        let mean = rgb.reduce(0, +) / 3
-        rgb = rgb.map { min(max(mean + ($0 - mean) * 1.30, 0), 1) }
-        let luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
-        if luminance > 0.42 {
-            let f = 0.42 / luminance
-            rgb = rgb.map { $0 * f }
+        rgb = rgb.map { $0 * 0.55 }
+        let base = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
+
+        // The stacked composition, baked at 640x480; the view stretches
+        // it to fill and drifts it slowly, which is the motion measured
+        // in the reference recording (background values wander ~10%
+        // over ten seconds; ours were frozen).
+        let canvas = CGSize(width: 640, height: 480)
+        let stacked = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+            let cg = context.cgContext
+            UIColor(base).setFill()
+            cg.fill(CGRect(origin: .zero, size: canvas))
+            let scales: [CGFloat] = [1.6, 1.0, 0.6, 0.3]
+            let weights: [CGFloat] = [1, 0.7, 0.5, 0.35]
+            var prefix: CGFloat = 0
+            for (index, scale) in scales.enumerated() {
+                let weight = weights[index]
+                // Cumulative alpha turns sequential drawing into the
+                // weighted average the simulation measured.
+                let alpha = prefix == 0 ? 1 : weight / (prefix + weight)
+                prefix += weight
+                cg.saveGState()
+                cg.setAlpha(alpha)
+                // Edge-extended layer: the sleeve stretched over the
+                // whole frame first, then the square copy centred, so
+                // no layer ever opens a hard rectangle edge.
+                raw.draw(in: CGRect(origin: .zero, size: canvas))
+                let copySide = canvas.width * scale
+                cg.translateBy(x: canvas.width / 2, y: canvas.height / 2)
+                cg.rotate(by: CGFloat(index) * .pi / 2)
+                raw.draw(in: CGRect(x: -copySide / 2, y: -copySide / 2,
+                                    width: copySide, height: copySide))
+                cg.restoreGState()
+            }
         }
-        return (image, Color(red: rgb[0], green: rgb[1], blue: rgb[2]))
+        // One heavy blur over the stack, edges clamped so the frame
+        // never darkens toward transparent.
+        guard let input = CIImage(image: stacked),
+              let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base) }
+        blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+        blur.setValue(37, forKey: kCIInputRadiusKey)
+        guard let output = blur.outputImage?.cropped(to: input.extent),
+              let rendered = CIContext().createCGImage(output, from: input.extent)
+        else { return (stacked, base) }
+        return (UIImage(cgImage: rendered), base)
     }
 }
 
