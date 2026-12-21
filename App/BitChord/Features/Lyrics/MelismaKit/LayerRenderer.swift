@@ -86,7 +86,7 @@ func compositeInk(base: LyricsColor, highlight: LyricsColor, baseAlpha: Double, 
 }
 
 final class GlyphLayers {
-    let root = CALayer(), glow = CALayer()
+    let root = CALayer(), glow = CALayer(), glowWide = CALayer()
     private(set) var baseOpacity = 0.0, highlightOpacity = 0.0
     private var inkColors: [LyricsColor] = []
     private var inkKey: InkKey?
@@ -139,6 +139,7 @@ final class GlyphLayers {
         x = SpringTrack(Double(previous?.x ?? placement.origin.x),spring); y = SpringTrack(Double(previous?.y ?? placement.origin.y),spring)
         x.retarget(placement.origin.x,at:now); y.retarget(placement.origin.y,at:now)
         root.bounds = CGRect(origin:.zero,size:bitmap.size); root.anchorPoint = CGPoint(x:0.5,y:0.5)
+        glowWide.frame = root.bounds; root.addSublayer(glowWide)
         glow.frame = root.bounds; root.addSublayer(glow)
         gradient.frame = root.bounds; root.addSublayer(gradient)
         let mask = CALayer(); mask.frame = root.bounds; mask.contents = bitmap.image; mask.contentsScale = scale
@@ -152,10 +153,12 @@ final class GlyphLayers {
     }
     func teardown() {
         glow.shadowPath = nil
+        glowWide.shadowPath = nil
         gradient.mask?.contents = nil
         gradient.mask = nil
         root.contents = nil
         glow.removeFromSuperlayer()
+        glowWide.removeFromSuperlayer()
         gradient.removeFromSuperlayer()
         root.removeFromSuperlayer()
     }
@@ -309,9 +312,9 @@ final class GlyphLayers {
             ? (glyphStart + placement.width - cursor) / max(1, placement.width)
             : (cursor - glyphStart) / max(1, placement.width)
         let sung = min(1, max(0, sungRaw))
-        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.62 * lifetime * sung
+        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.50 * lifetime * sung
         let haloOpacity = max(e.glowOpacity, lineHalo)
-        let haloRadius = max(e.glowRadius, fontSize * 0.5)
+        let haloRadius = max(e.glowRadius, fontSize * 0.16)
         let wantsGlow = config.glow
             && !config.coverBlurSuppressEmphasisGlow
             && glowVisible
@@ -337,7 +340,16 @@ final class GlyphLayers {
             if appliedGlowColor != config.palette.emphasisGlow {
                 appliedGlowColor = config.palette.emphasisGlow
                 glow.shadowColor = config.palette.emphasisGlow.cgColor
+                glowWide.shadowColor = config.palette.emphasisGlow.cgColor
             }
+            // Wide dissolving wash under the tight core: same glyph path,
+            // much larger radius, under half the opacity, so the shadow is
+            // strongest at the letter edges and melts outward.
+            glowWide.shadowPath = glowPath
+            glowWide.shadowOffset = .zero
+            glowWide.shadowOpacity = 1
+            glowWide.opacity = Float(haloOpacity * 0.45)
+            glowWide.shadowRadius = CGFloat(fontSize * 0.55)
             if abs(appliedGlowRadius-haloRadius)>0.001 {
                 appliedGlowRadius = haloRadius
                 glow.shadowRadius = CGFloat(max(0, haloRadius))
@@ -346,6 +358,9 @@ final class GlyphLayers {
             glowInstalled = false
             glow.shadowOpacity = 0
             glow.shadowPath = nil
+            glowWide.shadowOpacity = 0
+            glowWide.shadowPath = nil
+            glowWide.opacity = 0
             appliedGlowRadius = -1
             appliedGlowColor = nil
         }

@@ -108,7 +108,7 @@ struct OctaveBackdrop: View {
                         // Simulated against the reference before building:
                         // warmth profile within 3 of it at every decile.
                         poster(shown, size: size, t: t, seed: 1)
-                            .colorMultiply(Color(white: 0.65))
+                            .colorMultiply(Color(white: 0.60))
                             // Smoothstep-shaped ramps (stops sampled from
                             // the curve), vertical and horizontal: the
                             // horizontal feather reaches zero at the
@@ -119,10 +119,10 @@ struct OctaveBackdrop: View {
                                 LinearGradient(
                                     stops: [
                                         .init(color: Color.black.opacity(0), location: 0.45),
-                                        .init(color: Color.black.opacity(0.15), location: 0.6),
-                                        .init(color: Color.black.opacity(0.46), location: 0.75),
-                                        .init(color: Color.black.opacity(0.73), location: 0.9),
-                                        .init(color: Color.black.opacity(0.8), location: 1),
+                                        .init(color: Color.black.opacity(0.10), location: 0.6),
+                                        .init(color: Color.black.opacity(0.30), location: 0.75),
+                                        .init(color: Color.black.opacity(0.48), location: 0.9),
+                                        .init(color: Color.black.opacity(0.52), location: 1),
                                     ],
                                     startPoint: .top, endPoint: .bottom
                                 )
@@ -211,7 +211,7 @@ struct OctaveBackdrop: View {
             .scaledToFill()
             .frame(width: side, height: side)
             .offset(x: driftX, y: driftY)
-            .blur(radius: min(size.width, size.height) * 0.06, opaque: true)
+            .blur(radius: min(size.width, size.height) * 0.09, opaque: true)
             .frame(width: size.width, height: size.height)
             .clipped()
     }

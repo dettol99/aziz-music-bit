@@ -819,7 +819,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
             // neighbouring duet/main rows continue singing.
             let isFocus = snapshot.playing.contains(i) || snapshot.highlighted.contains(i)
             let blurTarget = configuration.blur && !clear && !isFocus && !highlightHold
-                ? min(configuration.motion.maximumBlurRadius,configuration.motion.blurRadius+distance*0.45)
+                ? min(configuration.motion.maximumBlurRadius,configuration.motion.blurRadius+distance*1.15)
                 : 0
             if seekPreview || highlightHold {
                 // Scrub previews and exit catch-up must remain readable without
