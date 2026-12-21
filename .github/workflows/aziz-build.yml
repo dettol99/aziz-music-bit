@@ -68,8 +68,34 @@ jobs:
           exec > >(tee -a screenshots/step.log) 2>&1
           sc() { perl -e 'alarm 60; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
           sc_long() { perl -e 'alarm 240; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
+          # build104 diagnosis (step.log): bootstatus ended
+          # "Waiting on System App" terminal -1, the first two
+          # simctl launches hung to the 60s alarm and were killed,
+          # so the app never started and realplayer shots were the
+          # simulator home screen ("found nothing to terminate");
+          # later launches returned PIDs instantly. Screenshots
+          # also hung transiently (arabic shot, motion f01-f03,
+          # f24) then recovered. So: settle after install, retry
+          # every launch until it returns a PID, retry every shot.
           shot() {
-            perl -e 'alarm 30; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
+            local tries="${2:-3}" i
+            for i in $(seq 1 "$tries"); do
+              if perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 && [ -s "$1" ]; then
+                return 0
+              fi
+              echo "shot retry $i: $1"; sleep 3
+            done
+            echo "shot failed: $1"; return 1
+          }
+          launch_app() {
+            local i out
+            for i in 1 2 3 4; do
+              if out=$(perl -e 'alarm 45; exec @ARGV' xcrun simctl launch "$UDID" "$BID" "$@" 2>&1); then
+                echo "launched ($i): $out"; return 0
+              fi
+              echo "launch retry $i: $out"; sleep 5
+            done
+            echo "LAUNCH FAILED: $*"; return 1
           }
           # build99: the simulator build itself hung to the step
           # timeout with an empty log, starving every proof. Hard
@@ -93,50 +119,51 @@ jobs:
           sc_long install "$UDID" "$APP"
           xcrun simctl listapps "$UDID" | grep -q "$BID" || { echo "INSTALL FAILED: $BID not on device"; exit 1; }
           echo "== installed $BID $(date -u +%H:%M:%S)"
+          sleep 20
           # A hung simctl screenshot ate the whole step in builds
           # 98 (artifact stopped after frames/f1.png: no arabic, no
           # real player, no motion). Every shot now has a hard
           # 15s timeout and the proof order is real player first,
           # arabic second, lyric/motion last, so a stall in the
           # frame sequence can no longer starve the other proofs.
-          sc launch "$UDID" "$BID" -onboarding_done YES || true
+          launch_app -onboarding_done YES || true
           sleep 8
-          shot screenshots/home.png
+          shot screenshots/home.png || true
           for demo in olivia; do
             sc terminate "$UDID" "$BID" || true
             sleep 2
-            sc launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
+            launch_app -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
             sleep 14
-            shot "screenshots/realplayer-$demo.png"
+            shot "screenshots/realplayer-$demo.png" || true
             sleep 4
-            shot "screenshots/realplayer-$demo-b.png"
+            shot "screenshots/realplayer-$demo-b.png" || true
             sc spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
             sc terminate "$UDID" "$BID" || true
             sleep 2
-            sc launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
+            launch_app -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
             sleep 9
-            shot "screenshots/arabic-$demo.png"
+            shot "screenshots/arabic-$demo.png" || true
             sc terminate "$UDID" "$BID" || true
             sleep 2
-            sc launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
+            launch_app -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
             sleep 4
-            shot "screenshots/player-$demo.png"
+            shot "screenshots/player-$demo.png" || true
             mkdir -p screenshots/motion-frames
             for i in $(seq -w 1 24); do
-              shot "screenshots/motion-frames/f$i.png"
+              shot "screenshots/motion-frames/f$i.png" 2 || true
               sleep 0.2
             done
             ls screenshots/motion-frames | wc -l
             if command -v ffmpeg >/dev/null; then
-              ffmpeg -y -framerate 5 -i screenshots/motion-frames/f%02d.png \
+              ffmpeg -y -framerate 5 -pattern_type glob -i 'screenshots/motion-frames/f*.png' \
                 -c:v libx264 -pix_fmt yuv420p -vf 'scale=trunc(iw/2)*2:trunc(ih/2)*2' \
                 screenshots/motion.mp4 >/dev/null 2>&1 || true
             fi
             ls -lh screenshots/motion.mp4 || echo 'no motion.mp4; frames kept'
           done
           ls -lh screenshots
-          for f in screenshots/realplayer-olivia.png screenshots/arabic-olivia.png; do
+          for f in screenshots/realplayer-olivia.png screenshots/arabic-olivia.png screenshots/player-olivia.png screenshots/motion.mp4; do
             [ -s "$f" ] || { echo "MISSING PROOF: $f"; exit 1; }
           done
           echo "== proofs present $(date -u +%H:%M:%S)"

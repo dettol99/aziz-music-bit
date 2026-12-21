@@ -18,12 +18,14 @@ struct LandscapePlayer: View {
     let song: Song
     let model: NowPlayingModel
     let size: CGSize
+    var insets: EdgeInsets = EdgeInsets()
 
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     /// True while the player's drag is alive. SwiftUI resets it even when the system cancels the
     /// drag and `onEnded` never runs.
     @GestureState private var dragging = false
@@ -49,7 +51,7 @@ struct LandscapePlayer: View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
         let gutter: CGFloat = compact ? 20 : NowPlayingLayout.gutter
         ZStack(alignment: .top) {
-            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song))
+            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song), isPlaying: player.isPlaying, reduceMotion: systemReduceMotion || settings.reduceAnimation)
                 .dockFade()
             // OctaveBackdrop alone: canvas overlay washed the sky purple/pink (build54 proof).
             HStack(spacing: 0) {
@@ -86,6 +88,7 @@ struct LandscapePlayer: View {
                 .animation(.easeInOut(duration: 0.22), value: model.panes.pane)
             }
             .frame(maxWidth: Self.maxWidth)
+            .safeAreaPadding(insets)
             .padding(.top, 24)
             .padding(.bottom, compact ? 8 : 20)
             .dockFade()
@@ -98,6 +101,7 @@ struct LandscapePlayer: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .safeAreaPadding(.top, insets.top)
             .padding(.top, 2)
             .accessibilityLabel(L10n.close)
             .accessibilityIdentifier("nowPlaying.close")
@@ -227,7 +231,7 @@ struct LandscapePlayer: View {
                         pausedForTransition: router.nowPlaying.isMoving || model.sheet != nil,
                         onCanvasRendered: { model.canvas.rendered = $0 }
                     )
-                    .docked(open: rect, shape: ArtworkShape(corner: 10, castsShadow: image != nil), pose: pose)
+                    .docked(open: rect, shape: ArtworkShape(corner: 14, castsShadow: image != nil), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
                     .allowsHitTesting(false)

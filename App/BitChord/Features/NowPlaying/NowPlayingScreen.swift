@@ -43,8 +43,7 @@ struct NowPlayingScreen: View {
                 ZStack {
                     if let song = player.currentSong {
                         if NowPlayingLayout.isLandscape(proxy.size) {
-                            LandscapePlayer(song: song, model: model, size: proxy.size)
-                                .safeAreaPadding(proxy.safeAreaInsets)
+                            LandscapePlayer(song: song, model: model, size: proxy.size, insets: proxy.safeAreaInsets)
                         } else {
                             PortraitPlayer(song: song, model: model, size: proxy.size, insets: proxy.safeAreaInsets)
                         }
@@ -514,41 +513,16 @@ private struct PortraitPlayer: View {
 
     @ViewBuilder
     private func backdrop(main: Bool, seam: CGFloat) -> some View {
-        let url = PlayerArtworkLoader.url(for: song)
-        ZStack {
-            ArtworkMeshBackdropStyle.fallback.color
-            if fillsWindow {
-                switch settings.playerTheme {
-                case .legacy:
-                    PlayerLegacyMeshBackdrop(palette: model.legacyPalette.palette, trackKey: song.videoId, reduceMotion: reduceAnimation)
-                case .default:
-                    PlayerMeshBackdrop(
-                        mesh: model.mesh.currentMesh(for: url),
-                        url: url,
-                        fallbackImage: model.artwork.image,
-                        seam: seam,
-                        reduceBlur: settings.reduceDynamicBlur,
-                        reduceMotion: reduceAnimation
-                    )
-                case .simple:
-                    EmptyView()
-                }
-            }
-            // Wide portrait windows keep the same blur behind the centered sleeve, lyrics and queue.
-            PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes, fallbackImage: model.artwork.image)
-                .opacity(main && fillsWindow && settings.playerTheme != .simple ? 0 : 1)
-                .animation(.easeInOut(duration: 0.36), value: main)
-
-            if !main, model.panes.lyricsOpen, let canvas = model.canvas.canvas, !settings.reduceDynamicBlur {
-                PlayerCanvasBlurBackdrop(
-                    canvas: canvas.lyricsBackdropCanvas,
-                    isPlaying: player.isPlaying,
-                    pausedForTransition: router.nowPlaying.isMoving || model.sheet != nil,
-                    blurRadius: CGFloat(settings.lyricsCanvasBlurRadius)
-                )
-                .transition(.opacity.animation(.easeInOut(duration: 0.36)))
-            }
-        }
+        // One unified ambient backdrop edge-to-edge behind main, lyrics and
+        // queue, portrait and wide windows alike (Gemini/Octave recipe).
+        PlayerArtworkBlurBackdrop(
+            url: PlayerArtworkLoader.url(for: song),
+            palettes: app.palettes,
+            fallbackImage: model.artwork.image,
+            isPlaying: player.isPlaying,
+            reduceMotion: reduceAnimation
+        )
+        .ignoresSafeArea()
     }
 
     /// The status bar always sits on light glyphs; this gradient gives them their contrast,
