@@ -62,7 +62,7 @@ jobs:
           files: AzizMusic.ipa
       - name: Simulator screenshots (landscape iPad)
         continue-on-error: true
-        timeout-minutes: 18
+        timeout-minutes: 30
         run: |
           mkdir -p screenshots
           set -o pipefail
@@ -80,9 +80,9 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"); echo "BID=$BID"
           xcrun simctl list devices available | grep -i ipad | head -5
           UDID=$(xcrun simctl list devices available | grep -i 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$APP"
+          sc boot "$UDID"
+          sc bootstatus "$UDID" -b
+          sc install "$UDID" "$APP"
           # A hung simctl screenshot ate the whole step in builds
           # 98 (artifact stopped after frames/f1.png: no arabic, no
           # real player, no motion). Every shot now has a hard
@@ -92,27 +92,31 @@ jobs:
           shot() {
             perl -e 'alarm 15; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
           }
-          xcrun simctl launch "$UDID" "$BID" -onboarding_done YES || true
+          # build100: sim build succeeded, then boot/install hung
+          # to the step timeout and only the log uploaded. Every
+          # simctl call gets a hard alarm now.
+          sc() { perl -e 'alarm 90; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
+          sc launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 8
           shot screenshots/home.png
           for demo in olivia; do
-            xcrun simctl terminate "$UDID" "$BID" || true
+            sc terminate "$UDID" "$BID" || true
             sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
+            sc launch "$UDID" "$BID" -onboarding_done YES -azizDemoPlayer YES -azizDemoSong olivia -nowPlayingOrientation landscape || true
             sleep 14
             shot "screenshots/realplayer-$demo.png"
             sleep 4
             shot "screenshots/realplayer-$demo-b.png"
-            xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
+            sc spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.music.bitchord"' --style compact > "screenshots/log-$demo.txt" 2>/dev/null || true
             grep -iE 'unavailable|exhausted|verdict|alternate|retrying|no client' "screenshots/log-$demo.txt" | tail -20 || true
-            xcrun simctl terminate "$UDID" "$BID" || true
+            sc terminate "$UDID" "$BID" || true
             sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
+            sc launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -azizArabicShot YES -nowPlayingOrientation landscape || true
             sleep 4
             shot "screenshots/arabic-$demo.png"
-            xcrun simctl terminate "$UDID" "$BID" || true
+            sc terminate "$UDID" "$BID" || true
             sleep 2
-            xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
+            sc launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
             sleep 4
             shot "screenshots/player-$demo.png"
             mkdir -p screenshots/motion-frames
