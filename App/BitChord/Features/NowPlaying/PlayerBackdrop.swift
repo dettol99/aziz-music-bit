@@ -185,16 +185,21 @@ struct OctaveBackdrop: View {
             let w = raw.size.width * scale, h = raw.size.height * scale
             raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
+        // Read pixels through a known RGBA context: the renderer's own
+        // byte order is BGRA, and reading it as RGB turned the room purple
+        // in build85.
+        let w = Int(side), h = Int(side)
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
         guard let cg = image.cgImage,
-              let data = cg.dataProvider?.data,
-              let bytes = CFDataGetBytePtr(data) else { return (image, .black) }
-        let bpp = cg.bitsPerPixel / 8
-        let count = cg.width * cg.height
-        guard bpp >= 3, count > 0 else { return (image, .black) }
+              let ctx = CGContext(data: &pixels, width: w, height: h,
+                                  bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return (image, .black) }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         var channels: [[UInt8]] = [[], [], []]
-        for i in 0..<count {
-            let o = i * bpp + (cg.alphaInfo == .premultipliedFirst || cg.alphaInfo == .first ? 1 : 0)
-            for c in 0..<3 { channels[c].append(bytes[o + c]) }
+        for i in 0..<(w * h) {
+            for c in 0..<3 { channels[c].append(pixels[i * 4 + c]) }
         }
         var rgb = channels.map { channel -> Double in
             let sorted = channel.sorted()
