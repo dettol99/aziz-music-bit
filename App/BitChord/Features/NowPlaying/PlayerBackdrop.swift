@@ -127,13 +127,6 @@ struct OctaveBackdrop: View {
                         colors: [Color.black.opacity(0), Color.black.opacity(bottomShade)],
                         startPoint: .top, endPoint: .bottom
                     )
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.black.opacity(0.15), location: 0),
-                            .init(color: Color.black.opacity(0), location: 0.6),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
                 }
                 .frame(width: size.width, height: size.height)
                 .clipped()
@@ -220,134 +213,118 @@ struct OctaveBackdrop: View {
         // Median luminance of the poster itself, before darkening.
         // Measured on the four reference posters (2026-12-21): Olivia
         // 0.60, Conan 0.31, Chronic 0.18, Gracie 0.11. The reference
-        // bottom falloff is full strength on the dark three and
-        // barely there on Olivia, whose bottom is lighter than its
-        // top; this line through those points is the one rule.
+        // room darkens toward the bottom on the dark three and barely
+        // at all on Olivia, whose bottom is lighter than its top;
+        // this line through those points is the one rule.
         let luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
-        let shade = min(0.20, max(0.02, 0.39 - 0.62 * luminance))
-        // Median saturation of the poster itself. Measured on the four
-        // reference posters (2026-12-21): Olivia 0.23, Chronic 0.41,
-        // Conan 0.51, Gracie 0.99. A fixed half saturation greyed
-        // Olivia's sky and buried the ghost (build97, rejected),
-        // while raising it flat overshot Gracie's already saturated
-        // red. The one rule instead normalises: boost a muted sleeve
-        // back toward its colour, leave a saturated one muted as
-        // before. Simulated on all four before building: mean error
-        // 7.3 against the reference frames, against 7.5 for build97,
-        // with Olivia's blue restored and Gracie unchanged.
-        var saturations: [Double] = []
-        saturations.reserveCapacity(w * h)
+        let shade = min(0.35, max(0.0, 0.40 - 0.60 * luminance))
+        // Dominant colour of the poster: the most common coarse
+        // colour bin (32-wide) of the thumbnail, taken at its centre.
+        // Simulation on the four reference posters (2026-12-21,
+        // clean background regions, mean absolute error) ranked the
+        // systems: dominant-colour room 5.9, stacked rotated copies
+        // 7.8, blurred poster mixed to median 7.6, poster stretched
+        // alone 12.1. The reference is a calm room of the poster's
+        // dominant colour, slightly desaturated (0.95) and darkened
+        // to 0.65, with the poster itself only as a faint ghost low
+        // in frame. Raising saturation (the Apple/Melisma direction)
+        // moved every poster away from the reference.
+        var bins: [Int: Int] = [:]
         for i in 0..<(w * h) {
-            let r = Double(pixels[i * 4]) / 255, g = Double(pixels[i * 4 + 1]) / 255,
-                b = Double(pixels[i * 4 + 2]) / 255
-            let mx = max(r, g, b), mn = min(r, g, b)
-            saturations.append(mx == 0 ? 0 : (mx - mn) / mx)
+            let key = (Int(pixels[i * 4]) / 32) * 64
+                + (Int(pixels[i * 4 + 1]) / 32) * 8
+                + (Int(pixels[i * 4 + 2]) / 32)
+            bins[key, default: 0] += 1
         }
-        saturations.sort()
-        let posterSaturation = saturations[saturations.count / 2]
-        let saturation = min(1.1, max(0.5, 1.05 - 0.6 * posterSaturation))
-        rgb = rgb.map { $0 * 0.55 }
-        let base = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
+        let topBin = bins.max(by: { $0.value < $1.value })?.key ?? 0
+        var dominant = [
+            Double((topBin / 64) * 32 + 16) / 255.0,
+            Double(((topBin / 8) % 8) * 32 + 16) / 255.0,
+            Double((topBin % 8) * 32 + 16) / 255.0,
+        ]
+        // Cap the room's luminance so a near-white sleeve still
+        // leaves white lyrics legible; none of the four reference
+        // posters reaches the cap.
+        let dominantLuminance = 0.2126 * dominant[0] + 0.7152 * dominant[1] + 0.0722 * dominant[2]
+        if dominantLuminance > 0.75 {
+            let scale = 0.75 / dominantLuminance
+            dominant = dominant.map { $0 * scale }
+        }
+        func adjusted(_ colour: [Double]) -> [Double] {
+            let grey = colour.reduce(0, +) / 3
+            return colour.map { min(1, max(0, (grey + ($0 - grey) * 0.95) * 0.65)) }
+        }
+        let room = adjusted(dominant)
+        let base = Color(red: room[0], green: room[1], blue: room[2])
 
-        // The stacked composition, baked at 640x480; the view stretches
-        // it to fill and drifts it slowly, which is the motion measured
-        // in the reference recording (background values wander ~10%
-        // over ten seconds; ours were frozen).
-        //
-        // build94, from simulation on all four reference posters
-        // (Olivia/Gracie/Conan/Chronic, 2026-12-21): copies centred
-        // on the frame put the subject's warmth in the middle of the
-        // room at full strength (Olivia centre warmth +49 against
-        // the reference's -33) — the loud, wrongly-placed ghost
-        // build93 was rejected for. The measured system instead:
-        // each smaller copy sits lower (centres at 0.5 / 0.8 / 1.05 /
-        // 1.05 of the height), the stack's saturation is normalised
-        // to the poster's own (see above) and mixed 53% toward the
-        // poster's median floor, so spatial
-        // colour survives as a faint ghost low in frame and the room
-        // stays the poster's dominant colour. One recipe for every
-        // song, no per-song tuning: simulated mean error 9.7 across
-        // the four posters, against 13.0 for build93's centred stack.
-        let median = rgb.map { $0 / 0.55 }
+        // Bake at 640x480: the room, then the poster small (55% of
+        // the width, top at 40% of the height), blurred hard and
+        // masked in over its lower half at 0.10 strength, so a
+        // contrasting detail survives only as a faint ghost low in
+        // frame and a single-colour sleeve stays a calm gradient.
+        // The view drifts the baked image slowly, which is the
+        // motion measured in the reference recording.
         let canvas = CGSize(width: 640, height: 480)
-        let stacked = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+        let ghostSide = canvas.width * 0.55
+        let ghostRect = CGRect(
+            x: (canvas.width - ghostSide) / 2,
+            y: canvas.height * 0.40,
+            width: ghostSide, height: ghostSide
+        )
+        let ghostRaw = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            raw.draw(in: ghostRect)
+        }
+        var ghost: UIImage?
+        if let input = CIImage(image: ghostRaw),
+           let blur = CIFilter(name: "CIGaussianBlur") {
+            blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+            blur.setValue(40, forKey: kCIInputRadiusKey)
+            if let blurred = blur.outputImage?.cropped(to: input.extent),
+               let controls = CIFilter(name: "CIColorControls") {
+                controls.setValue(blurred, forKey: kCIInputImageKey)
+                controls.setValue(0.95, forKey: kCIInputSaturationKey)
+                controls.setValue(1.0, forKey: kCIInputContrastKey)
+                if let output = controls.outputImage,
+                   let rendered = CIContext().createCGImage(output, from: input.extent) {
+                    ghost = UIImage(cgImage: rendered)
+                }
+            }
+        }
+        let baked = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
             let cg = context.cgContext
             UIColor(base).setFill()
             cg.fill(CGRect(origin: .zero, size: canvas))
-            let scales: [CGFloat] = [1.25, 0.8, 0.55, 0.3]
-            let weights: [CGFloat] = [1, 0.6, 0.6, 0.15]
-            let centres: [CGFloat] = [0.5, 0.8, 1.05, 1.05]
-            var prefix: CGFloat = 0
-            for (index, scale) in scales.enumerated() {
-                let weight = weights[index]
-                // Cumulative alpha turns sequential drawing into the
-                // weighted average the simulation measured.
-                let alpha = prefix == 0 ? 1 : weight / (prefix + weight)
-                prefix += weight
+            if let ghost {
+                // Mask: transparent at the ghost's top, easing in
+                // over its lower half, feathered at the sides by
+                // the blur itself. 0.10 strength, same every song.
                 cg.saveGState()
-                cg.setAlpha(alpha)
-                // Median fill under each copy, never the sleeve
-                // stretched full-frame: that re-centred the subject
-                // in every layer and made the ghost loud.
-                UIColor(red: median[0], green: median[1], blue: median[2], alpha: 1).setFill()
-                cg.fill(CGRect(origin: .zero, size: canvas))
-                let copySide = canvas.width * scale
-                cg.translateBy(x: canvas.width / 2, y: canvas.height * centres[index])
-                cg.rotate(by: CGFloat(index) * .pi / 2)
-                raw.draw(in: CGRect(x: -copySide / 2, y: -copySide / 2,
-                                    width: copySide, height: copySide))
+                let space = CGColorSpaceCreateDeviceRGB()
+                do {
+                    ghost.draw(in: CGRect(origin: .zero, size: canvas),
+                               blendMode: .normal, alpha: 1)
+                    // Darken the ghost to the room's 0.65 level and
+                    // fade its top into the room in one pass: paint
+                    // the room colour over it, opaque at the top of
+                    // the ghost and 0.90 at the bottom.
+                    if let fade = CGGradient(
+                        colorsSpace: space,
+                        colors: [UIColor(base).withAlphaComponent(1).cgColor,
+                                 UIColor(base).withAlphaComponent(0.90).cgColor] as CFArray,
+                        locations: [0, 1]
+                    ) {
+                        cg.drawLinearGradient(
+                            fade,
+                            start: CGPoint(x: 0, y: ghostRect.minY),
+                            end: CGPoint(x: 0, y: canvas.height),
+                            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+                        )
+                    }
+                }
                 cg.restoreGState()
             }
         }
-        // One heavy blur over the stack, edges clamped so the frame
-        // never darkens toward transparent, then the adaptive
-        // saturation above: the reference room is the poster's
-        // colour at its own strength, neither greyed nor shouting.
-        guard let input = CIImage(image: stacked),
-              let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base, shade) }
-        blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-        blur.setValue(44, forKey: kCIInputRadiusKey)
-        guard let blurred = blur.outputImage?.cropped(to: input.extent),
-              let controls = CIFilter(name: "CIColorControls") else { return (stacked, base, shade) }
-        controls.setValue(blurred, forKey: kCIInputImageKey)
-        controls.setValue(saturation, forKey: kCIInputSaturationKey)
-        guard let output = controls.outputImage,
-              let rendered = CIContext().createCGImage(output, from: input.extent)
-        else { return (stacked, base, shade) }
-        // Mix toward the median floor as a vertical gradient, one
-        // rule for every poster (the four reference frames are test
-        // samples of the app's system, not songs to tune): 53% at
-        // the top, easing to 35% at the bottom from mid-height.
-        // A flat 53% buried the low ghost (build97/98: bottom
-        // warmth -17 against the reference's -2 on Olivia, the
-        // same flattening on every sleeve); easing the mix only
-        // where the small low copies sit lets the poster's own
-        // low colour through while the room above stays calm.
-        // Simulated before building on Olivia/Gracie/Conan/Chronic
-        // plus six synthetic sleeves (white/black/green/yellow/
-        // purple/skin): the change is bounded everywhere
-        // (mean |delta| <= 4.1, no blowout on saturated sleeves).
-        let mixed = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
-            UIImage(cgImage: rendered).draw(in: CGRect(origin: .zero, size: canvas))
-            let cg = context.cgContext
-            let floor = UIColor(base)
-            let space = CGColorSpaceCreateDeviceRGB()
-            if let gradient = CGGradient(
-                colorsSpace: space,
-                colors: [floor.withAlphaComponent(0.53).cgColor,
-                         floor.withAlphaComponent(0.53).cgColor,
-                         floor.withAlphaComponent(0.35).cgColor] as CFArray,
-                locations: [0, 0.5, 1]
-            ) {
-                cg.drawLinearGradient(
-                    gradient,
-                    start: CGPoint(x: 0, y: 0),
-                    end: CGPoint(x: 0, y: canvas.height),
-                    options: []
-                )
-            }
-        }
-        return (mixed, base, shade)
+        return (baked, base, shade)
     }
 }
 

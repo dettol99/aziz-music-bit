@@ -61,41 +61,44 @@ jobs:
           name: AzizMusic (BitChord base) build ${{ github.run_number }}
           files: AzizMusic.ipa
       - name: Simulator screenshots (landscape iPad)
-        continue-on-error: true
         timeout-minutes: 30
         run: |
           mkdir -p screenshots
           set -o pipefail
+          exec > >(tee -a screenshots/step.log) 2>&1
+          sc() { perl -e 'alarm 60; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
+          sc_long() { perl -e 'alarm 240; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
+          shot() {
+            perl -e 'alarm 15; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
+          }
           # build99: the simulator build itself hung to the step
           # timeout with an empty log, starving every proof. Hard
           # 9-minute alarm per attempt, one retry at fewer jobs.
           simbuild() {
-            perl -e 'alarm 540; exec @ARGV' xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
+            perl -e "alarm $2; exec @ARGV" xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
               -sdk iphonesimulator -derivedDataPath simbuild -jobs "$1" \
-              -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
+              -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO \
+              ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES
           }
-          simbuild 3 > screenshots/simbuild.log 2>&1 || simbuild 2 >> screenshots/simbuild.log 2>&1 || true
+          echo "== simbuild $(date -u +%H:%M:%S)"
+          simbuild 3 720 > screenshots/simbuild.log 2>&1 || simbuild 2 480 >> screenshots/simbuild.log 2>&1 || true
           tail -5 screenshots/simbuild.log
           APP=$(find simbuild/Build/Products -name 'BitChord.app' | head -1); echo "APP=$APP"
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"); echo "BID=$BID"
           xcrun simctl list devices available | grep -i ipad | head -5
           UDID=$(xcrun simctl list devices available | grep -i 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "== boot/install UDID=$UDID $(date -u +%H:%M:%S)"
           sc boot "$UDID"
-          sc bootstatus "$UDID" -b
-          sc install "$UDID" "$APP"
+          sc_long bootstatus "$UDID" -b
+          sc_long install "$UDID" "$APP"
+          xcrun simctl listapps "$UDID" | grep -q "$BID" || { echo "INSTALL FAILED: $BID not on device"; exit 1; }
+          echo "== installed $BID $(date -u +%H:%M:%S)"
           # A hung simctl screenshot ate the whole step in builds
           # 98 (artifact stopped after frames/f1.png: no arabic, no
           # real player, no motion). Every shot now has a hard
           # 15s timeout and the proof order is real player first,
           # arabic second, lyric/motion last, so a stall in the
           # frame sequence can no longer starve the other proofs.
-          shot() {
-            perl -e 'alarm 15; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" >/dev/null 2>&1 || echo "shot failed: $1"
-          }
-          # build100: sim build succeeded, then boot/install hung
-          # to the step timeout and only the log uploaded. Every
-          # simctl call gets a hard alarm now.
-          sc() { perl -e 'alarm 90; exec @ARGV' xcrun simctl "$@" || echo "simctl failed: $*"; }
           sc launch "$UDID" "$BID" -onboarding_done YES || true
           sleep 8
           shot screenshots/home.png
@@ -133,6 +136,10 @@ jobs:
             ls -lh screenshots/motion.mp4 || echo 'no motion.mp4; frames kept'
           done
           ls -lh screenshots
+          for f in screenshots/realplayer-olivia.png screenshots/arabic-olivia.png; do
+            [ -s "$f" ] || { echo "MISSING PROOF: $f"; exit 1; }
+          done
+          echo "== proofs present $(date -u +%H:%M:%S)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
