@@ -109,13 +109,36 @@ struct OctaveBackdrop: View {
                         // warmth profile within 3 of it at every decile.
                         poster(shown, size: size, t: t, seed: 1)
                             .colorMultiply(Color(white: 0.65))
+                            // Smoothstep-shaped ramps (stops sampled from
+                            // the curve), vertical and horizontal: the
+                            // horizontal feather reaches zero at the
+                            // poster's own edges, or its rectangle shows
+                            // as faint vertical seams (build88, seen in
+                            // the screenshot though the numbers matched).
                             .mask(
                                 LinearGradient(
                                     stops: [
                                         .init(color: Color.black.opacity(0), location: 0.45),
-                                        .init(color: Color.black.opacity(0.7), location: 1),
+                                        .init(color: Color.black.opacity(0.15), location: 0.6),
+                                        .init(color: Color.black.opacity(0.46), location: 0.75),
+                                        .init(color: Color.black.opacity(0.73), location: 0.9),
+                                        .init(color: Color.black.opacity(0.8), location: 1),
                                     ],
                                     startPoint: .top, endPoint: .bottom
+                                )
+                            )
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color.black.opacity(0), location: 0.2),
+                                        .init(color: Color.black.opacity(0.35), location: 0.3),
+                                        .init(color: Color.black.opacity(0.9), location: 0.4),
+                                        .init(color: Color.black.opacity(1), location: 0.5),
+                                        .init(color: Color.black.opacity(0.9), location: 0.6),
+                                        .init(color: Color.black.opacity(0.35), location: 0.7),
+                                        .init(color: Color.black.opacity(0), location: 0.8),
+                                    ],
+                                    startPoint: .leading, endPoint: .trailing
                                 )
                             )
                     }
