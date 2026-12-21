@@ -39,6 +39,8 @@ struct OctaveBackdrop: View {
     @State private var preparedFor: ObjectIdentifier?
     @State private var preparedBase: Color?
     @State private var washBase: Color?
+    @State private var preparedShade: Double?
+    @State private var washShade: Double?
 
     private var sourceName: String {
         if preparedSleeve != nil { return "sleeve" }
@@ -52,6 +54,18 @@ struct OctaveBackdrop: View {
         }
         if washURL == url, wash != nil { return washBase }
         return nil
+    }
+
+    /// Bottom falloff strength for this poster, from its own luminance
+    /// (see prepare): dark sleeves darken more toward the bottom, a
+    /// bright sleeve barely at all. One rule for every song; a fixed
+    /// falloff was what made Olivia's bottom far darker than the
+    /// reference in build92 while suiting the dark posters.
+    private var bottomShade: Double {
+        if preparedSleeve != nil, preparedFor == fallbackImage.map(ObjectIdentifier.init),
+           let preparedShade { return preparedShade }
+        if washURL == url, wash != nil, let washShade { return washShade }
+        return 0.20
     }
 
     private var shown: UIImage? {
@@ -110,7 +124,7 @@ struct OctaveBackdrop: View {
                     // darkens toward the bottom and a little at the very
                     // top, peaking around the middle height.
                     LinearGradient(
-                        colors: [Color.black.opacity(0), Color.black.opacity(0.20)],
+                        colors: [Color.black.opacity(0), Color.black.opacity(bottomShade)],
                         startPoint: .top, endPoint: .bottom
                     )
                     LinearGradient(
@@ -132,10 +146,11 @@ struct OctaveBackdrop: View {
         .accessibilityHidden(true)
         .task(id: url) { await load() }
         .task(id: fallbackImage.map(ObjectIdentifier.init)) {
-            guard let fallbackImage else { preparedSleeve = nil; preparedFor = nil; preparedBase = nil; return }
+            guard let fallbackImage else { preparedSleeve = nil; preparedFor = nil; preparedBase = nil; preparedShade = nil; return }
             let prepared = Self.prepare(fallbackImage)
             preparedSleeve = prepared?.image
             preparedBase = prepared?.base
+            preparedShade = prepared?.shade
             preparedFor = ObjectIdentifier(fallbackImage)
         }
     }
@@ -162,6 +177,7 @@ struct OctaveBackdrop: View {
               let prepared = Self.prepare(raw) else { return }
         wash = prepared.image
         washBase = prepared.base
+        washShade = prepared.shade
         washURL = url
     }
 
@@ -172,7 +188,7 @@ struct OctaveBackdrop: View {
     /// it, so a song change never flashes grey. Median, not average:
     /// the average mixes a pink dress into the sky and the whole room
     /// goes warm.
-    private static func prepare(_ raw: UIImage) -> (image: UIImage, base: Color)? {
+    private static func prepare(_ raw: UIImage) -> (image: UIImage, base: Color, shade: Double)? {
         let side: CGFloat = 48
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -191,7 +207,7 @@ struct OctaveBackdrop: View {
                                   bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return (thumb, .black) }
+        else { return (thumb, .black, 0.20) }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         var channels: [[UInt8]] = [[], [], []]
         for i in 0..<(w * h) {
@@ -201,6 +217,14 @@ struct OctaveBackdrop: View {
             let sorted = channel.sorted()
             return Double(sorted[sorted.count / 2]) / 255.0
         }
+        // Median luminance of the poster itself, before darkening.
+        // Measured on the four reference posters (2026-12-21): Olivia
+        // 0.60, Conan 0.31, Chronic 0.18, Gracie 0.11. The reference
+        // bottom falloff is full strength on the dark three and
+        // barely there on Olivia, whose bottom is lighter than its
+        // top; this line through those points is the one rule.
+        let luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
+        let shade = min(0.20, max(0.02, 0.39 - 0.62 * luminance))
         rgb = rgb.map { $0 * 0.55 }
         let base = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
 
@@ -239,13 +263,13 @@ struct OctaveBackdrop: View {
         // One heavy blur over the stack, edges clamped so the frame
         // never darkens toward transparent.
         guard let input = CIImage(image: stacked),
-              let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base) }
+              let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base, shade) }
         blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
         blur.setValue(37, forKey: kCIInputRadiusKey)
         guard let output = blur.outputImage?.cropped(to: input.extent),
               let rendered = CIContext().createCGImage(output, from: input.extent)
-        else { return (stacked, base) }
-        return (UIImage(cgImage: rendered), base)
+        else { return (stacked, base, shade) }
+        return (UIImage(cgImage: rendered), base, shade)
     }
 }
 

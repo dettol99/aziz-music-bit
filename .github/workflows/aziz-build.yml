@@ -111,16 +111,22 @@ jobs:
             sleep 2
             xcrun simctl launch "$UDID" "$BID" -onboarding_done YES -azizLyricShot YES -nowPlayingOrientation landscape || true
             sleep 3
-            set -m
-            xcrun simctl io "$UDID" recordVideo --codec=h264 --force screenshots/motion.mp4 &
-            REC=$!
-            sleep 8
-            kill -INT $REC || true
-            for i in $(seq 1 20); do kill -0 $REC 2>/dev/null || break; sleep 1; done
-            wait $REC 2>/dev/null || true
-            set +m
-            rm -f screenshots/motion.mp4.sb-*
-            ls -lh screenshots/motion.mp4 || true
+            # recordVideo never finalised in CI (empty/absent file in
+            # builds 83-92 despite SIGINT handling), so capture a
+            # frame sequence instead and encode it: screenshots are
+            # the one simctl output that has never failed here.
+            mkdir -p screenshots/motion-frames
+            for i in $(seq -w 1 30); do
+              xcrun simctl io "$UDID" screenshot "screenshots/motion-frames/f$i.png" >/dev/null 2>&1 || true
+              sleep 0.2
+            done
+            ls screenshots/motion-frames | wc -l
+            if command -v ffmpeg >/dev/null; then
+              ffmpeg -y -framerate 5 -i screenshots/motion-frames/f%02d.png \
+                -c:v libx264 -pix_fmt yuv420p -vf 'scale=trunc(iw/2)*2:trunc(ih/2)*2' \
+                screenshots/motion.mp4 >/dev/null 2>&1 || true
+            fi
+            ls -lh screenshots/motion.mp4 || echo 'no motion.mp4; frames kept'
           done
           ls -lh screenshots
       - uses: actions/upload-artifact@v4
