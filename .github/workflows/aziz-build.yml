@@ -14,13 +14,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
         run: |
-          for candidate in /Applications/Xcode_26.6.app /Applications/Xcode_27.app /Applications/Xcode.app; do
+          for candidate in /Applications/Xcode_26.6.app /Applications/Xcode_27.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.app /Applications/Xcode.app; do
             if [ -d "$candidate/Contents/Developer" ]; then echo "DEVELOPER_DIR=$candidate/Contents/Developer" >> "$GITHUB_ENV"; break; fi
           done
           xcodebuild -version
