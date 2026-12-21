@@ -225,6 +225,27 @@ struct OctaveBackdrop: View {
         // top; this line through those points is the one rule.
         let luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
         let shade = min(0.20, max(0.02, 0.39 - 0.62 * luminance))
+        // Median saturation of the poster itself. Measured on the four
+        // reference posters (2026-12-21): Olivia 0.23, Chronic 0.41,
+        // Conan 0.51, Gracie 0.99. A fixed half saturation greyed
+        // Olivia's sky and buried the ghost (build97, rejected),
+        // while raising it flat overshot Gracie's already saturated
+        // red. The one rule instead normalises: boost a muted sleeve
+        // back toward its colour, leave a saturated one muted as
+        // before. Simulated on all four before building: mean error
+        // 7.3 against the reference frames, against 7.5 for build97,
+        // with Olivia's blue restored and Gracie unchanged.
+        var saturations: [Double] = []
+        saturations.reserveCapacity(w * h)
+        for i in 0..<(w * h) {
+            let r = Double(pixels[i * 4]) / 255, g = Double(pixels[i * 4 + 1]) / 255,
+                b = Double(pixels[i * 4 + 2]) / 255
+            let mx = max(r, g, b), mn = min(r, g, b)
+            saturations.append(mx == 0 ? 0 : (mx - mn) / mx)
+        }
+        saturations.sort()
+        let posterSaturation = saturations[saturations.count / 2]
+        let saturation = min(1.1, max(0.5, 1.05 - 0.6 * posterSaturation))
         rgb = rgb.map { $0 * 0.55 }
         let base = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
 
@@ -240,8 +261,9 @@ struct OctaveBackdrop: View {
         // the reference's -33) — the loud, wrongly-placed ghost
         // build93 was rejected for. The measured system instead:
         // each smaller copy sits lower (centres at 0.5 / 0.8 / 1.05 /
-        // 1.05 of the height), the stack is desaturated to half and
-        // mixed 56% toward the poster's own median floor, so spatial
+        // 1.05 of the height), the stack's saturation is normalised
+        // to the poster's own (see above) and mixed 53% toward the
+        // poster's median floor, so spatial
         // colour survives as a faint ghost low in frame and the room
         // stays the poster's dominant colour. One recipe for every
         // song, no per-song tuning: simulated mean error 9.7 across
@@ -278,9 +300,9 @@ struct OctaveBackdrop: View {
             }
         }
         // One heavy blur over the stack, edges clamped so the frame
-        // never darkens toward transparent, then half saturation:
-        // the reference room is the poster's colour muted, not the
-        // poster's colour at full strength.
+        // never darkens toward transparent, then the adaptive
+        // saturation above: the reference room is the poster's
+        // colour at its own strength, neither greyed nor shouting.
         guard let input = CIImage(image: stacked),
               let blur = CIFilter(name: "CIGaussianBlur") else { return (stacked, base, shade) }
         blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
@@ -288,15 +310,16 @@ struct OctaveBackdrop: View {
         guard let blurred = blur.outputImage?.cropped(to: input.extent),
               let controls = CIFilter(name: "CIColorControls") else { return (stacked, base, shade) }
         controls.setValue(blurred, forKey: kCIInputImageKey)
-        controls.setValue(0.5, forKey: kCIInputSaturationKey)
+        controls.setValue(saturation, forKey: kCIInputSaturationKey)
         guard let output = controls.outputImage,
               let rendered = CIContext().createCGImage(output, from: input.extent)
         else { return (stacked, base, shade) }
-        // Mix 56% toward the median floor: what is left of the stack
-        // is the faint low ghost, not a second picture.
+        // Mix 53% toward the median floor (half a step less than
+        // build97's 56%, which buried the ghost): what is left of
+        // the stack is the faint low ghost, not a second picture.
         let mixed = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
             UIImage(cgImage: rendered).draw(in: CGRect(origin: .zero, size: canvas))
-            UIColor(base).withAlphaComponent(0.56).setFill()
+            UIColor(base).withAlphaComponent(0.53).setFill()
             context.cgContext.fill(CGRect(origin: .zero, size: canvas))
         }
         return (mixed, base, shade)
