@@ -31,8 +31,11 @@ struct OctaveBackdrop: View {
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
-        let cloudImage: UIImage
+        /// Sharp 256×256 aspect-filled artwork (blurred ONLY after multi-layer compositing)
+        let artwork: UIImage
         let baseColor: Color
+        let saturation: Double
+        let contrast: Double
         let scrimAlpha: Double
         let bottomShade: Double
 
@@ -45,8 +48,6 @@ struct OctaveBackdrop: View {
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
 
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-
     var body: some View {
         GeometryReader { proxy in
             let demoTurned = Self.demoTurned && proxy.size.height > proxy.size.width
@@ -54,16 +55,16 @@ struct OctaveBackdrop: View {
                 ? CGSize(width: proxy.size.height, height: proxy.size.width)
                 : proxy.size
 
-            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying || reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || reduceMotion)) { timeline in
                 let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
-                    Color(red: 0.07, green: 0.07, blue: 0.08)
+                    Color(red: 0.06, green: 0.06, blue: 0.07)
 
                     if let previous {
-                        backdropLayers(previous, size: size, time: t)
+                        fluidCloudBackdrop(previous, size: size, time: t)
                     }
                     if let current {
-                        backdropLayers(current, size: size, time: t)
+                        fluidCloudBackdrop(current, size: size, time: t)
                             .opacity(fadeOpacity)
                     }
                 }
@@ -94,69 +95,147 @@ struct OctaveBackdrop: View {
         .task(id: url) {
             await loadFromURL()
         }
+        .task(id: current?.id) {
+            guard previous != nil else { return }
+            try? await Task.sleep(for: .seconds(1.05))
+            guard !Task.isCancelled else { return }
+            previous = nil
+        }
     }
 
+    /// Apple Music iPad fluid pipeline:
+    /// 4 large rotating/orbiting sharp artwork layers (upper 3 radially masked so colors swirl
+    /// as distinct volumetric clouds instead of averaging flat), blurred AFTER compositing
+    /// inside a compact ~240pt extended-linear Metal buffer, then scaled smoothly to fill.
     @ViewBuilder
-    private func backdropLayers(_ item: PreparedBackdrop, size: CGSize, time t: TimeInterval) -> some View {
-        let longSide = max(size.width, size.height)
-        ZStack {
+    private func fluidCloudBackdrop(_ item: PreparedBackdrop, size: CGSize, time t: TimeInterval) -> some View {
+        let maxDim = max(size.width, size.height)
+        if maxDim > 1 {
+            let bufferLongSide: CGFloat = 240
+            let downscale = bufferLongSide / maxDim
+            let smallW = max(size.width * downscale, 1)
+            let smallH = max(size.height * downscale, 1)
+            let smallSide = max(smallW, smallH)
+
+            ZStack {
+                ZStack {
+                    item.baseColor
+
+                    // Layer 1: Base rotating full artwork carrying real cover proportions
+                    Image(uiImage: item.artwork)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: smallSide * 1.42, height: smallSide * 1.42)
+                        .rotationEffect(.degrees(t * 2.6))
+
+                    // Layer 2: Counter-rotating radially-masked cloud orbiting upper-right / center
+                    Image(uiImage: item.artwork)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: smallSide * 1.55, height: smallSide * 1.55)
+                        .rotationEffect(.degrees(95 - t * 3.8))
+                        .mask(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.85), location: 0.38),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: smallSide * 0.62
+                            )
+                        )
+                        .offset(
+                            x: cos(t * 0.13 + 0.6) * smallW * 0.26,
+                            y: sin(t * 0.11 + 1.2) * smallH * 0.24
+                        )
+                        .opacity(0.84)
+
+                    // Layer 3: Clockwise radially-masked cloud orbiting lower-left / center
+                    Image(uiImage: item.artwork)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: smallSide * 1.65, height: smallSide * 1.65)
+                        .rotationEffect(.degrees(215 + t * 3.1))
+                        .mask(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.80), location: 0.35),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: smallSide * 0.58
+                            )
+                        )
+                        .offset(
+                            x: sin(t * 0.10 + 2.7) * smallW * 0.28,
+                            y: cos(t * 0.12 + 0.4) * smallH * 0.26
+                        )
+                        .opacity(0.74)
+
+                    // Layer 4: Secondary localized accent cloud (lets small highlights like a dress or road breathe)
+                    Image(uiImage: item.artwork)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: smallSide * 1.25, height: smallSide * 1.25)
+                        .rotationEffect(.degrees(315 - t * 2.4))
+                        .mask(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.70), location: 0.32),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: smallSide * 0.48
+                            )
+                        )
+                        .offset(
+                            x: cos(t * 0.09 + 4.1) * smallW * 0.22,
+                            y: sin(t * 0.14 + 3.0) * smallH * 0.28
+                        )
+                        .opacity(0.58)
+                }
+                .frame(width: smallW, height: smallH)
+                .clipped()
+                // Heavy GPU blur AFTER compositing the 4 sharp layers -> true creamy liquid clouds
+                .blur(radius: 26, opaque: true)
+                .saturation(item.saturation)
+                .contrast(item.contrast)
+                .drawingGroup(opaque: true, colorMode: .extendedLinear)
+                .scaleEffect(
+                    x: (size.width / smallW) * 1.12,
+                    y: (size.height / smallH) * 1.12
+                )
+
+                // Clean Apple Music multiplicative-feel darkening veil + gentle bottom depth
+                Color.black.opacity(item.scrimAlpha)
+                    .allowsHitTesting(false)
+
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.04), location: 0.0),
+                        .init(color: Color.black.opacity(0.0), location: 0.35),
+                        .init(color: Color.black.opacity(item.bottomShade), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        } else {
             item.baseColor
-
-            // Layer 1: Primary velvety artwork wash filling the whole canvas
-            Image(uiImage: item.cloudImage)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: longSide * 1.45, height: longSide * 1.45)
-                .rotationEffect(.degrees(t * 1.8))
-                .offset(
-                    x: sin(t * 0.07) * size.width * 0.06,
-                    y: cos(t * 0.05) * size.height * 0.06
-                )
-
-            // Layer 2: Counter-rotating secondary cloud (normal blend -> zero false purple/green shifts)
-            Image(uiImage: item.cloudImage)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: longSide * 1.75, height: longSide * 1.75)
-                .rotationEffect(.degrees(125 - t * 1.25))
-                .offset(
-                    x: cos(t * 0.055 + 1.1) * size.width * 0.10,
-                    y: sin(t * 0.065 + 0.7) * size.height * 0.09
-                )
-                .opacity(0.48)
-
-            // Layer 3: Subtle asymmetric ambient bloom for spatial depth across left/right columns
-            Image(uiImage: item.cloudImage)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: longSide * 1.35, height: longSide * 1.35)
-                .rotationEffect(.degrees(240 + t * 0.9))
-                .offset(
-                    x: sin(t * 0.045 + 2.4) * size.width * 0.12,
-                    y: cos(t * 0.04 + 1.8) * size.height * 0.10
-                )
-                .opacity(0.32)
-
-            // Luminance-adaptive neutral veil (keeps bright skies calm & legible, preserves deep reds/browns)
-            Color.black.opacity(item.scrimAlpha)
-
-            // Soft vignette + gentle vertical depth
-            RadialGradient(
-                colors: [Color.black.opacity(0), Color.black.opacity(0.24)],
-                center: .center,
-                startRadius: longSide * 0.15,
-                endRadius: longSide * 0.75
-            )
-            LinearGradient(
-                colors: [Color.black.opacity(0.04), Color.black.opacity(item.bottomShade)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
         }
-        .drawingGroup()
     }
 
     private func transition(to next: PreparedBackdrop) {
@@ -169,7 +248,7 @@ struct OctaveBackdrop: View {
         previous = current
         current = next
         fadeOpacity = 0
-        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.9)) {
+        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.95)) {
             fadeOpacity = 1
         }
     }
@@ -181,7 +260,6 @@ struct OctaveBackdrop: View {
         small = small.replacingOccurrences(of: "=w1200-h1200", with: "=w300-h300")
         guard let fetchURL = URL(string: small),
               let raw = await ArtworkImageCache.shared.image(for: fetchURL) else { return }
-        // Don't overwrite if fallbackImage for this exact song already prepared it
         if loadedURL == url, preparedFor != nil { return }
         let baked = await Task.detached(priority: .userInitiated) {
             Self.prepare(raw)
@@ -200,15 +278,11 @@ struct OctaveBackdrop: View {
         #endif
     }
 
-    /// Downsamples the artwork to 128×128, measures true RGBA luminance & saturation,
-    /// applies gentle saturation tuning (never lifting blacks with contrast < 1),
-    /// and pre-blurs heavily once into velvety color clouds.
-    private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
-        let side = 128
-        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+    /// Downsamples the artwork to a sharp 256×256 RGBA square and computes Apple Music-style
+    /// adaptive saturation, contrast, and darkening veil from true luminance/saturation.
+    nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
         guard let cgSource = raw.cgImage else { return nil }
-
-        // Render into known RGBA8 buffer (avoids BGRA channel swap)
+        let side = 256
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
@@ -222,21 +296,23 @@ struct OctaveBackdrop: View {
         ) else { return nil }
 
         ctx.interpolationQuality = .high
-        // Aspect-fill crop into square
         let srcW = CGFloat(cgSource.width)
         let srcH = CGFloat(cgSource.height)
         let scale = max(CGFloat(side) / max(srcW, 1), CGFloat(side) / max(srcH, 1))
         let drawW = srcW * scale
         let drawH = srcH * scale
-        ctx.draw(cgSource, in: CGRect(x: (CGFloat(side) - drawW) / 2, y: (CGFloat(side) - drawH) / 2, width: drawW, height: drawH))
+        ctx.draw(
+            cgSource,
+            in: CGRect(x: (CGFloat(side) - drawW) / 2, y: (CGFloat(side) - drawH) / 2, width: drawW, height: drawH)
+        )
 
-        guard let squareCG = ctx.makeImage() else { return nil }
+        guard let sharpCG = ctx.makeImage() else { return nil }
 
-        // Compute average luminance, saturation, and RGB floor
-        var sumR: Double = 0, sumG: Double = 0, sumB: Double = 0
-        var sumLum: Double = 0, sumSat: Double = 0
-        let total = Double(side * side)
-        for i in stride(from: 0, to: pixels.count, by: 4) {
+        // Strided luminance & saturation measurement (every 4th pixel -> fast & exact)
+        var sumR = 0.0, sumG = 0.0, sumB = 0.0
+        var sumLum = 0.0, sumSat = 0.0
+        var count = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 16) {
             let r = Double(pixels[i]) / 255.0
             let g = Double(pixels[i + 1]) / 255.0
             let b = Double(pixels[i + 2]) / 255.0
@@ -245,54 +321,53 @@ struct OctaveBackdrop: View {
             let maxC = max(r, max(g, b))
             let minC = min(r, min(g, b))
             sumSat += maxC > 0.001 ? (maxC - minC) / maxC : 0
+            count += 1
         }
-        let avgR = sumR / total
-        let avgG = sumG / total
-        let avgB = sumB / total
-        let avgLum = sumLum / total
-        let avgSat = sumSat / total
+        let inv = count > 0 ? 1.0 / count : 1.0
+        let avgR = sumR * inv
+        let avgG = sumG * inv
+        let avgB = sumB * inv
+        let avgLum = sumLum * inv
+        let avgSat = sumSat * inv
 
-        // Adaptive grading parameters:
-        // - Bright/pastel covers (Olivia ~0.58): calm muted slate, stronger scrim for crisp white lyrics
-        // - Medium covers (Conan ~0.31): balanced depth
-        // - Deep/saturated covers (Chronic ~0.18, Gracie ~0.11): preserve rich crimson/mahogany, light scrim
-        let saturationBoost: Double
+        // Match Apple Music's grading across all cover archetypes:
+        // - Monochrome/B&W (I BELIEVE): keep neutral charcoal & silver mist (saturation 1.0)
+        // - Bright airy covers (stupid song): gentle saturation (1.12), soft contrast (1.06), ~40% darkening
+        // - Rich/dark covers (Here You Come, Caramel, Sing Big, Chronic): vibrant saturation (1.38), deeper contrast (1.14), lighter scrim
+        let saturation: Double
+        let contrast: Double
         if avgSat < 0.09 {
-            saturationBoost = 1.0 // keep B&W neutral
+            saturation = 1.0
+            contrast = 1.12
         } else if avgLum > 0.52 {
-            saturationBoost = 0.96
+            saturation = 1.12
+            contrast = 1.06
         } else {
-            saturationBoost = 1.22
+            saturation = 1.38
+            contrast = 1.14
         }
 
-        let scrimAlpha: Double = min(0.46, max(0.14, 0.12 + avgLum * 0.54))
-        let bottomShade: Double = avgLum > 0.52 ? 0.12 : 0.22
+        // Smooth darkening curve: preserves bright airy slate on Olivia (~0.40) and deep glow on dark covers (~0.25)
+        let scrimAlpha: Double
+        if avgLum > 0.72 {
+            scrimAlpha = min(0.54, 0.44 + (avgLum - 0.72) * 0.45)
+        } else {
+            scrimAlpha = min(0.44, max(0.24, 0.22 + avgLum * 0.31))
+        }
+        let bottomShade: Double = avgLum > 0.52 ? 0.08 : 0.14
 
-        // Heavy GPU Gaussian blur on the 128×128 image (radius 20 on 128px ≈ ultra-creamy ambient clouds)
-        let ciInput = CIImage(cgImage: squareCG)
-        let blurred = ciInput
-            .clampedToExtent()
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 20.0])
-            .cropped(to: rect)
-            .applyingFilter("CIColorControls", parameters: [
-                kCIInputSaturationKey: saturationBoost,
-                kCIInputContrastKey: 1.0,
-                kCIInputBrightnessKey: 0.0
-            ])
-
-        guard let renderedCG = ciContext.createCGImage(blurred, from: rect) else { return nil }
-
-        let floorScale = max(0.28, 0.55 - avgLum * 0.35)
         let baseColor = Color(
-            red: min(1, avgR * floorScale),
-            green: min(1, avgG * floorScale),
-            blue: min(1, avgB * floorScale)
+            red: avgR * 0.42,
+            green: avgG * 0.42,
+            blue: avgB * 0.42
         )
 
         return PreparedBackdrop(
             id: UUID(),
-            cloudImage: UIImage(cgImage: renderedCG),
+            artwork: UIImage(cgImage: sharpCG),
             baseColor: baseColor,
+            saturation: saturation,
+            contrast: contrast,
             scrimAlpha: scrimAlpha,
             bottomShade: bottomShade
         )
