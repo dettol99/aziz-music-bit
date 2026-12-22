@@ -25,6 +25,14 @@ import UIKit
 // A and B are blended by a ratio that depends on the poster median
 // lightness, then graded once. Rendered as a 5x5 MeshGradient drifting
 // at Apple pace (~0.7%/sec) with dither grain; 0.95s crossfade kept.
+//
+// Poster-flow (Aziz approved 2026-12-22, building on the loved build109):
+// the poster field itself slowly flows -- mesh control points are warped
+// by a low-frequency domain-warp field (sum of slow sines, no rotation,
+// no designed spot), velvet edge depth + top light, finer film grain,
+// midtone-only chroma richness, and an Oklab colour journey on track
+// change (a richer intermediate grade that settles). Buttons, player,
+// lyrics, settings and widget are untouched.
 struct OctaveBackdrop: View {
     let url: URL?
     var fallbackImage: UIImage? = nil
@@ -44,6 +52,7 @@ struct OctaveBackdrop: View {
     @State private var current: PreparedBackdrop?
     @State private var previous: PreparedBackdrop?
     @State private var fadeOpacity: Double = 1
+    @State private var fadeStart: TimeInterval = 0
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
 
@@ -83,7 +92,14 @@ struct OctaveBackdrop: View {
                         velvetFieldBackdrop(previous, size: size, time: t)
                     }
                     if let current {
+                        // Oklab colour journey: mid-crossfade the incoming
+                        // field passes through a slightly richer, deeper
+                        // grade, then settles to the build109 result.
+                        let journey = reduceMotion ? 0.0
+                            : sin(min(1.0, max(0.0, (t - fadeStart) / 0.95)) * Double.pi)
                         velvetFieldBackdrop(current, size: size, time: t)
+                            .saturation(1.0 + 0.16 * journey)
+                            .brightness(-0.012 * journey)
                             .opacity(fadeOpacity)
                     }
                 }
@@ -134,6 +150,7 @@ struct OctaveBackdrop: View {
                     colors: item.meshColors,
                     smoothsColors: true
                 )
+                .scaleEffect(1.035 + (isPlaying && !reduceMotion ? 0.012 * sin(t * 0.07) : 0))
                 .drawingGroup(opaque: true, colorMode: .nonLinear)
             } else if let tex = item.fallbackTexture {
                 Image(uiImage: tex)
@@ -150,12 +167,23 @@ struct OctaveBackdrop: View {
                 item.baseColor
             }
 
+            // Velvet depth: edges fall away, a soft top light keeps the
+            // room lit like a surface, not a flat fill.
             RadialGradient(
-                colors: [Color.black.opacity(0), Color.black.opacity(item.edgeVignette)],
+                colors: [Color.black.opacity(0), Color.black.opacity(item.edgeVignette + 0.05)],
                 center: .center,
-                startRadius: longSide * 0.24,
-                endRadius: longSide * 0.82
+                startRadius: longSide * 0.20,
+                endRadius: longSide * 0.80
             )
+            .allowsHitTesting(false)
+
+            RadialGradient(
+                colors: [Color.white.opacity(0.055), Color.white.opacity(0)],
+                center: UnitPoint(x: 0.5, y: -0.15),
+                startRadius: 0,
+                endRadius: longSide * 0.75
+            )
+            .blendMode(.softLight)
             .allowsHitTesting(false)
 
             LinearGradient(
@@ -174,7 +202,7 @@ struct OctaveBackdrop: View {
                 Image(uiImage: grain)
                     .resizable(resizingMode: .tile)
                     .blendMode(.overlay)
-                    .opacity(0.022)
+                    .opacity(0.030)
                     .allowsHitTesting(false)
             }
         }
@@ -182,6 +210,12 @@ struct OctaveBackdrop: View {
         .clipped()
     }
 
+    /// Poster-flow domain warp: every control point is displaced by a
+    /// low-frequency field (two slow sine waves per axis, phase-shifted
+    /// by position) so the poster colour cloud itself flows like liquid
+    /// at ~0.5-1% of screen width per second. Corners stay pinned and
+    /// edge points slide only along their edge, so no gap or hard border
+    /// ever opens; amplitude grows toward the interior.
     nonisolated private static func meshPoints(at time: TimeInterval) -> [SIMD2<Float>] {
         let t = Float(time)
         var pts = [SIMD2<Float>]()
@@ -193,20 +227,20 @@ struct OctaveBackdrop: View {
                 let isCorner = (row == 0 || row == 4) && (col == 0 || col == 4)
                 if isCorner {
                     pts.append(SIMD2(baseX, baseY))
-                } else if row == 0 || row == 4 {
-                    let phase = Float(col) * 1.9 + Float(row) * 0.7
-                    let dx: Float = 0.042 * sin(t * 0.095 + phase)
-                    pts.append(SIMD2(baseX + dx, baseY))
-                } else if col == 0 || col == 4 {
-                    let phase = Float(row) * 2.1 + Float(col) * 0.9
-                    let dy: Float = 0.042 * cos(t * 0.088 + phase)
-                    pts.append(SIMD2(baseX, baseY + dy))
-                } else {
-                    let idx = Float(row * 5 + col)
-                    let dx: Float = 0.060 * sin(t * (0.105 + 0.004 * idx) + idx * 1.37)
-                    let dy: Float = 0.056 * cos(t * (0.098 + 0.003 * idx) + idx * 2.13)
-                    pts.append(SIMD2(baseX + dx, baseY + dy))
+                    continue
                 }
+                // Interior weight: 0 at the border, 1 in the middle.
+                let edgeDist = min(min(baseX, 1 - baseX), min(baseY, 1 - baseY)) * 4
+                let amp: Float = 0.030 + 0.055 * min(1, edgeDist)
+                // Domain warp: sample a slow noise-like field at the
+                // point's own position, drifting with time.
+                let wx = sin(baseY * 5.1 + t * 0.055) + 0.6 * sin(baseX * 3.7 - baseY * 2.9 + t * 0.038)
+                let wy = cos(baseX * 4.6 - t * 0.048) + 0.6 * cos(baseY * 3.3 + baseX * 2.7 + t * 0.034)
+                var dx = amp * wx / 1.6
+                var dy = amp * wy / 1.6
+                if row == 0 || row == 4 { dy = 0 }
+                if col == 0 || col == 4 { dx = 0 }
+                pts.append(SIMD2(baseX + dx, baseY + dy))
             }
         }
         return pts
@@ -222,6 +256,7 @@ struct OctaveBackdrop: View {
         previous = current
         current = next
         fadeOpacity = 0
+        fadeStart = Date.timeIntervalSinceReferenceDate
         withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.95)) {
             fadeOpacity = 1
         }
@@ -393,8 +428,13 @@ struct OctaveBackdrop: View {
         let chromaEase = 1.0 - 0.19 * lightFactor
         for idx in 0..<count {
             outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 0.85
-            outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.90) * chromaEase
-            outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.90) * chromaEase
+            // Midtone richness: chroma is lifted only in the middle
+            // lightness band (bell around L 0.42), so lights stay airy
+            // and darks stay deep -- richness without neon.
+            let midBell = exp(-pow((outL[idx] - 0.42) / 0.20, 2.0))
+            let rich = 1.0 + 0.14 * midBell
+            outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.90) * chromaEase * rich
+            outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.90) * chromaEase * rich
             if lightFactor > 0 {
                 let x = Double(idx % side) / Double(side - 1)
                 let y = Double(idx / side) / Double(side - 1)
