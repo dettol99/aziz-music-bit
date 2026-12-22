@@ -142,7 +142,43 @@ struct OctaveBackdrop: View {
     private func velvetFieldBackdrop(_ item: PreparedBackdrop, size: CGSize, time t: TimeInterval) -> some View {
         let longSide = max(size.width, size.height)
         ZStack {
-            if #available(iOS 18.0, *), item.meshColors.count == 25 {
+            if let tex = item.fallbackTexture {
+                // Poster-flow as approved in the concept video: the poster
+                // field itself (48x48 Oklab field, not a flattened 5x5
+                // mesh) flows slowly -- two copies of the same field drift
+                // against each other at ~0.7-0.9% of screen width/sec, so
+                // the colour cloud visibly moves like liquid. The 5x5 mesh
+                // rendering washed the concept out to a flat grey-blue on
+                // device (build110), so the field texture is the render.
+                let flow = (isPlaying && !reduceMotion) ? t : 0
+                ZStack {
+                    Image(uiImage: tex)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size.width * 1.30, height: size.height * 1.30)
+                        .offset(
+                            x: sin(flow * 0.16) * size.width * 0.055,
+                            y: cos(flow * 0.12) * size.height * 0.045
+                        )
+                    Image(uiImage: tex)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size.width * 1.42, height: size.height * 1.42)
+                        .offset(
+                            x: cos(flow * 0.11 + 1.7) * size.width * 0.060,
+                            y: sin(flow * 0.09 + 0.6) * size.height * 0.050
+                        )
+                        .opacity(0.45)
+                        .blendMode(.softLight)
+                }
+                .scaleEffect(1.02 + (isPlaying && !reduceMotion ? 0.035 * sin(flow * 0.09) : 0))
+                .saturation(1.15)
+                .contrast(1.05)
+                .blur(radius: 14, opaque: true)
+                .drawingGroup(opaque: true, colorMode: .nonLinear)
+            } else if #available(iOS 18.0, *), item.meshColors.count == 25 {
                 MeshGradient(
                     width: 5,
                     height: 5,
@@ -150,19 +186,7 @@ struct OctaveBackdrop: View {
                     colors: item.meshColors,
                     smoothsColors: true
                 )
-                .scaleEffect(1.035 + (isPlaying && !reduceMotion ? 0.012 * sin(t * 0.07) : 0))
                 .drawingGroup(opaque: true, colorMode: .nonLinear)
-            } else if let tex = item.fallbackTexture {
-                Image(uiImage: tex)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: size.width * 1.14, height: size.height * 1.14)
-                    .offset(
-                        x: sin(t * 0.11) * size.width * 0.045,
-                        y: cos(t * 0.09) * size.height * 0.035
-                    )
-                    .drawingGroup(opaque: true, colorMode: .nonLinear)
             } else {
                 item.baseColor
             }
@@ -336,7 +360,7 @@ struct OctaveBackdrop: View {
 
         // Candidate B: direct poster field, calibrated Oklab grading.
         let lBase = min(0.57, max(0.18, 0.05 + 0.70 * lMed))
-        let globalChromaScale = 0.74
+        let globalChromaScale = 1.02
         let baseA = aMed * globalChromaScale
         let baseB = bMed * globalChromaScale
         var bL = [Double](repeating: 0, count: count)
@@ -363,13 +387,13 @@ struct OctaveBackdrop: View {
             let pxChroma = hypot(As[sIdx], Bs[sIdx])
             let brightOutlier = min(1.0, max(0.0, (dL - 0.08) / 0.25))
             let achromaticFactor = 1.0 - min(1.0, max(0.0, pxChroma / 0.08))
-            let localWeight = 0.20 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
+            let localWeight = 0.90 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
             bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
             bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
         }
-        let blurBL = gaussianBlur2D(bL, size: side, sigma: 7.5)
-        let blurBA = gaussianBlur2D(bA, size: side, sigma: 7.5)
-        let blurBB = gaussianBlur2D(bB, size: side, sigma: 7.5)
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 4.2)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 4.2)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 4.2)
 
         // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
         let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
@@ -391,12 +415,12 @@ struct OctaveBackdrop: View {
         }
         // Flatten A toward its median; add spatial chroma residuals.
         let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
-        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 7.5)
-        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 7.5)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 4.2)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 4.2)
         for idx in 0..<count {
-            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.55
-            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.70 + resA[idx] * 0.10
-            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.70 + resB[idx] * 0.10
+            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.90
+            aA[idx] = aAMed + (aA[idx] - aAMed) * 1.05 + resA[idx] * 0.45
+            aB[idx] = aBMed + (aB[idx] - aBMed) * 1.05 + resB[idx] * 0.45
         }
 
         // Composition: blend ratio from poster median lightness/chroma,
@@ -427,21 +451,21 @@ struct OctaveBackdrop: View {
         let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * 0.01
         let chromaEase = 1.0 - 0.19 * lightFactor
         for idx in 0..<count {
-            outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 0.85
+            outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 1.05
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
             let midBell = exp(-pow((outL[idx] - 0.42) / 0.20, 2.0))
-            let rich = 1.0 + 0.14 * midBell
-            outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.90) * chromaEase * rich
-            outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.90) * chromaEase * rich
+            let rich = 1.0 + 0.22 * midBell
+            outA[idx] = (oAMed + (outA[idx] - oAMed) * 1.10) * chromaEase * rich
+            outB[idx] = (oBMed + (outB[idx] - oBMed) * 1.10) * chromaEase * rich
             if lightFactor > 0 {
                 let x = Double(idx % side) / Double(side - 1)
                 let y = Double(idx / side) / Double(side - 1)
                 let dx = (x - 0.50) / 0.28
                 let dy = (y - 0.82) / 0.22
                 let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
-                outA[idx] += 0.019 * ghost
+                outA[idx] += 0.030 * ghost
                 outB[idx] += 0.004 * ghost
             }
         }
@@ -539,8 +563,8 @@ struct OctaveBackdrop: View {
             _ = lMed
             return Cluster(
                 L: gradedL,
-                a: centers[c].a * 0.85 * 0.74,
-                b: centers[c].b * 0.85 * 0.74,
+                a: centers[c].a * 1.0,
+                b: centers[c].b * 1.0,
                 x: n > 0 ? sX / n : 0.5,
                 y: n > 0 ? sY / n : 0.5,
                 weight: 0.35 + share
