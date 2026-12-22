@@ -126,7 +126,7 @@ struct OctaveBackdrop: View {
                         .resizable()
                         .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.42, height: smallSide * 1.42)
+                        .frame(width: smallSide * 1.70, height: smallSide * 1.70)
                         .rotationEffect(.degrees(t * 2.6))
 
                     // Layer 2: Counter-rotating radially-masked cloud orbiting upper-right / center
@@ -134,7 +134,7 @@ struct OctaveBackdrop: View {
                         .resizable()
                         .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.55, height: smallSide * 1.55)
+                        .frame(width: smallSide * 1.90, height: smallSide * 1.90)
                         .rotationEffect(.degrees(95 - t * 3.8))
                         .mask(
                             RadialGradient(
@@ -149,17 +149,17 @@ struct OctaveBackdrop: View {
                             )
                         )
                         .offset(
-                            x: cos(t * 0.13 + 0.6) * smallW * 0.26,
+                            x: smallW * 0.14 + cos(t * 0.13 + 0.6) * smallW * 0.24,
                             y: sin(t * 0.11 + 1.2) * smallH * 0.24
                         )
-                        .opacity(0.84)
+                        .opacity(0.68)
 
                     // Layer 3: Clockwise radially-masked cloud orbiting lower-left / center
                     Image(uiImage: item.artwork)
                         .resizable()
                         .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.65, height: smallSide * 1.65)
+                        .frame(width: smallSide * 2.00, height: smallSide * 2.00)
                         .rotationEffect(.degrees(215 + t * 3.1))
                         .mask(
                             RadialGradient(
@@ -174,17 +174,17 @@ struct OctaveBackdrop: View {
                             )
                         )
                         .offset(
-                            x: sin(t * 0.10 + 2.7) * smallW * 0.28,
+                            x: -smallW * 0.14 + sin(t * 0.10 + 2.7) * smallW * 0.24,
                             y: cos(t * 0.12 + 0.4) * smallH * 0.26
                         )
-                        .opacity(0.74)
+                        .opacity(0.52)
 
                     // Layer 4: Secondary localized accent cloud (lets small highlights like a dress or road breathe)
                     Image(uiImage: item.artwork)
                         .resizable()
                         .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.25, height: smallSide * 1.25)
+                        .frame(width: smallSide * 1.65, height: smallSide * 1.65)
                         .rotationEffect(.degrees(315 - t * 2.4))
                         .mask(
                             RadialGradient(
@@ -202,12 +202,12 @@ struct OctaveBackdrop: View {
                             x: cos(t * 0.09 + 4.1) * smallW * 0.22,
                             y: sin(t * 0.14 + 3.0) * smallH * 0.28
                         )
-                        .opacity(0.58)
+                        .opacity(0.36)
                 }
                 .frame(width: smallW, height: smallH)
                 .clipped()
                 // Heavy GPU blur AFTER compositing the 4 sharp layers -> true creamy liquid clouds
-                .blur(radius: 26, opaque: true)
+                .blur(radius: 34, opaque: true)
                 .saturation(item.saturation)
                 .contrast(item.contrast)
                 .drawingGroup(opaque: true, colorMode: .extendedLinear)
@@ -340,17 +340,19 @@ struct OctaveBackdrop: View {
             saturation = 1.0
             contrast = 1.12
         } else if avgLum > 0.52 {
-            saturation = 1.12
-            contrast = 1.06
+            saturation = 1.00
+            contrast = 1.00
         } else {
-            saturation = 1.38
-            contrast = 1.14
+            saturation = 1.34
+            contrast = 1.12
         }
 
         // Smooth darkening curve: preserves bright airy slate on Olivia (~0.40) and deep glow on dark covers (~0.25)
         let scrimAlpha: Double
         if avgLum > 0.72 {
             scrimAlpha = min(0.54, 0.44 + (avgLum - 0.72) * 0.45)
+        } else if avgLum > 0.52 {
+            scrimAlpha = min(0.40, 0.18 + avgLum * 0.30)
         } else {
             scrimAlpha = min(0.44, max(0.24, 0.22 + avgLum * 0.31))
         }
