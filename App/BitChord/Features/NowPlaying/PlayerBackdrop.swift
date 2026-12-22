@@ -12,17 +12,19 @@ import UIKit
 // MeshGradient; iOS 17 stretches the resampled texture, as Android did.
 
 
-// MARK: - Artwork wash backdrop (built from scratch, 2026-12-20)
+// MARK: - Apple-system composition backdrop (simulation winner, 2026-12-22)
 //
-// The poster itself, nothing designed on top of it: the cover is shrunk and
-// blurred once, then drawn oversized — about twice the screen's long side —
-// anchored to the top, so the poster's own sky (or red, or navy, or brown)
-// fills the room and a contrasting detail like a pink dress falls to a small
-// soft patch near the bottom instead of washing the whole screen. No colour
-// tint, no second flipped layer, no material: those are what turned Olivia's
-// sky purple-green in build58. The only shading is one uniform neutral
-// darkening, the same on every song, which is how the reference keeps white
-// lyrics legible over a bright sleeve. It breathes very slowly.
+// Composition of the two simulation candidates that beat the frozen
+// ColorfulX x0.85 baseline on all five reference screens:
+//  A: extracted-colour field (8 clusters, inverse-distance LAB blend,
+//     lightness-graded, saturation x0.85), flattened toward its median
+//     with spatial chroma residuals from the poster.
+//  B: direct poster field in Oklab (continuous luminance curve from the
+//     poster median, asymmetric luminance-deviation compression so pale
+//     subjects on dark covers never form a patch, slight centre warp).
+// A and B are blended by a ratio that depends on the poster median
+// lightness, then graded once. Rendered as a 5x5 MeshGradient drifting
+// at Apple pace (~0.7%/sec) with dither grain; 0.95s crossfade kept.
 struct OctaveBackdrop: View {
     let url: URL?
     var fallbackImage: UIImage? = nil
@@ -31,13 +33,10 @@ struct OctaveBackdrop: View {
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
-        /// Sharp 256×256 aspect-filled artwork (blurred ONLY after multi-layer compositing)
-        let artwork: UIImage
+        let meshColors: [Color]
+        let fallbackTexture: UIImage?
         let baseColor: Color
-        let saturation: Double
-        let contrast: Double
-        let scrimAlpha: Double
-        let bottomShade: Double
+        let edgeVignette: Double
 
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     }
@@ -47,6 +46,26 @@ struct OctaveBackdrop: View {
     @State private var fadeOpacity: Double = 1
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
+
+    nonisolated private static let grainTile: UIImage? = {
+        let side = 64
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            let u1 = Int((state >> 33) & 0xFF)
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            let u2 = Int((state >> 33) & 0xFF)
+            let v = UInt8((u1 + u2) / 2)
+            bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v; bytes[i + 3] = 255
+        }
+        guard let ctx = CGContext(
+            data: &bytes, width: side, height: side, bitsPerComponent: 8,
+            bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ), let cg = ctx.makeImage() else { return nil }
+        return UIImage(cgImage: cg)
+    }()
 
     var body: some View {
         GeometryReader { proxy in
@@ -61,10 +80,10 @@ struct OctaveBackdrop: View {
                     Color(red: 0.06, green: 0.06, blue: 0.07)
 
                     if let previous {
-                        fluidCloudBackdrop(previous, size: size, time: t)
+                        velvetFieldBackdrop(previous, size: size, time: t)
                     }
                     if let current {
-                        fluidCloudBackdrop(current, size: size, time: t)
+                        velvetFieldBackdrop(current, size: size, time: t)
                             .opacity(fadeOpacity)
                     }
                 }
@@ -103,139 +122,94 @@ struct OctaveBackdrop: View {
         }
     }
 
-    /// Apple Music iPad fluid pipeline:
-    /// 4 large rotating/orbiting sharp artwork layers (upper 3 radially masked so colors swirl
-    /// as distinct volumetric clouds instead of averaging flat), blurred AFTER compositing
-    /// inside a compact ~240pt extended-linear Metal buffer, then scaled smoothly to fill.
     @ViewBuilder
-    private func fluidCloudBackdrop(_ item: PreparedBackdrop, size: CGSize, time t: TimeInterval) -> some View {
-        let maxDim = max(size.width, size.height)
-        if maxDim > 1 {
-            let bufferLongSide: CGFloat = 240
-            let downscale = bufferLongSide / maxDim
-            let smallW = max(size.width * downscale, 1)
-            let smallH = max(size.height * downscale, 1)
-            let smallSide = max(smallW, smallH)
-
-            ZStack {
-                ZStack {
-                    item.baseColor
-
-                    // Layer 1: Base rotating full artwork carrying real cover proportions
-                    Image(uiImage: item.artwork)
-                        .resizable()
-                        .interpolation(.medium)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.70, height: smallSide * 1.70)
-                        .rotationEffect(.degrees(t * 2.6))
-
-                    // Layer 2: Counter-rotating radially-masked cloud orbiting upper-right / center
-                    Image(uiImage: item.artwork)
-                        .resizable()
-                        .interpolation(.medium)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.90, height: smallSide * 1.90)
-                        .rotationEffect(.degrees(95 - t * 3.8))
-                        .mask(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.85), location: 0.38),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: smallSide * 0.62
-                            )
-                        )
-                        .offset(
-                            x: smallW * 0.14 + cos(t * 0.13 + 0.6) * smallW * 0.24,
-                            y: sin(t * 0.11 + 1.2) * smallH * 0.24
-                        )
-                        .opacity(0.68)
-
-                    // Layer 3: Clockwise radially-masked cloud orbiting lower-left / center
-                    Image(uiImage: item.artwork)
-                        .resizable()
-                        .interpolation(.medium)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 2.00, height: smallSide * 2.00)
-                        .rotationEffect(.degrees(215 + t * 3.1))
-                        .mask(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.80), location: 0.35),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: smallSide * 0.58
-                            )
-                        )
-                        .offset(
-                            x: -smallW * 0.14 + sin(t * 0.10 + 2.7) * smallW * 0.24,
-                            y: cos(t * 0.12 + 0.4) * smallH * 0.26
-                        )
-                        .opacity(0.52)
-
-                    // Layer 4: Secondary localized accent cloud (lets small highlights like a dress or road breathe)
-                    Image(uiImage: item.artwork)
-                        .resizable()
-                        .interpolation(.medium)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: smallSide * 1.65, height: smallSide * 1.65)
-                        .rotationEffect(.degrees(315 - t * 2.4))
-                        .mask(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.70), location: 0.32),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: smallSide * 0.48
-                            )
-                        )
-                        .offset(
-                            x: cos(t * 0.09 + 4.1) * smallW * 0.22,
-                            y: sin(t * 0.14 + 3.0) * smallH * 0.28
-                        )
-                        .opacity(0.36)
-                }
-                .frame(width: smallW, height: smallH)
-                .clipped()
-                // Heavy GPU blur AFTER compositing the 4 sharp layers -> true creamy liquid clouds
-                .blur(radius: 34, opaque: true)
-                .saturation(item.saturation)
-                .contrast(item.contrast)
+    private func velvetFieldBackdrop(_ item: PreparedBackdrop, size: CGSize, time t: TimeInterval) -> some View {
+        let longSide = max(size.width, size.height)
+        ZStack {
+            if #available(iOS 18.0, *), item.meshColors.count == 25 {
+                MeshGradient(
+                    width: 5,
+                    height: 5,
+                    points: Self.meshPoints(at: t),
+                    colors: item.meshColors,
+                    smoothsColors: true
+                )
                 .drawingGroup(opaque: true, colorMode: .extendedLinear)
-                .scaleEffect(
-                    x: (size.width / smallW) * 1.12,
-                    y: (size.height / smallH) * 1.12
-                )
-
-                // Clean Apple Music multiplicative-feel darkening veil + gentle bottom depth
-                Color.black.opacity(item.scrimAlpha)
-                    .allowsHitTesting(false)
-
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.04), location: 0.0),
-                        .init(color: Color.black.opacity(0.0), location: 0.35),
-                        .init(color: Color.black.opacity(item.bottomShade), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
+            } else if let tex = item.fallbackTexture {
+                Image(uiImage: tex)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width * 1.14, height: size.height * 1.14)
+                    .offset(
+                        x: sin(t * 0.11) * size.width * 0.045,
+                        y: cos(t * 0.09) * size.height * 0.035
+                    )
+                    .drawingGroup(opaque: true, colorMode: .extendedLinear)
+            } else {
+                item.baseColor
             }
-            .frame(width: size.width, height: size.height)
-            .clipped()
-        } else {
-            item.baseColor
+
+            RadialGradient(
+                colors: [Color.black.opacity(0), Color.black.opacity(item.edgeVignette)],
+                center: .center,
+                startRadius: longSide * 0.24,
+                endRadius: longSide * 0.82
+            )
+            .allowsHitTesting(false)
+
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.06), location: 0.0),
+                    .init(color: Color.black.opacity(0.0), location: 0.22),
+                    .init(color: Color.black.opacity(0.0), location: 0.78),
+                    .init(color: Color.black.opacity(0.08), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+
+            if let grain = Self.grainTile {
+                Image(uiImage: grain)
+                    .resizable(resizingMode: .tile)
+                    .blendMode(.overlay)
+                    .opacity(0.022)
+                    .allowsHitTesting(false)
+            }
         }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+
+    nonisolated private static func meshPoints(at time: TimeInterval) -> [SIMD2<Float>] {
+        let t = Float(time)
+        var pts = [SIMD2<Float>]()
+        pts.reserveCapacity(25)
+        for row in 0..<5 {
+            let baseY = Float(row) * 0.25
+            for col in 0..<5 {
+                let baseX = Float(col) * 0.25
+                let isCorner = (row == 0 || row == 4) && (col == 0 || col == 4)
+                if isCorner {
+                    pts.append(SIMD2(baseX, baseY))
+                } else if row == 0 || row == 4 {
+                    let phase = Float(col) * 1.9 + Float(row) * 0.7
+                    let dx: Float = 0.042 * sin(t * 0.095 + phase)
+                    pts.append(SIMD2(baseX + dx, baseY))
+                } else if col == 0 || col == 4 {
+                    let phase = Float(row) * 2.1 + Float(col) * 0.9
+                    let dy: Float = 0.042 * cos(t * 0.088 + phase)
+                    pts.append(SIMD2(baseX, baseY + dy))
+                } else {
+                    let idx = Float(row * 5 + col)
+                    let dx: Float = 0.060 * sin(t * (0.105 + 0.004 * idx) + idx * 1.37)
+                    let dy: Float = 0.056 * cos(t * (0.098 + 0.003 * idx) + idx * 2.13)
+                    pts.append(SIMD2(baseX + dx, baseY + dy))
+                }
+            }
+        }
+        return pts
     }
 
     private func transition(to next: PreparedBackdrop) {
@@ -278,11 +252,11 @@ struct OctaveBackdrop: View {
         #endif
     }
 
-    /// Downsamples the artwork to a sharp 256×256 RGBA square and computes Apple Music-style
-    /// adaptive saturation, contrast, and darkening veil from true luminance/saturation.
+    /// Builds the composed A/B field off the main thread on a 48x48 grid.
     nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
         guard let cgSource = raw.cgImage else { return nil }
-        let side = 256
+        let side = 48
+        let count = side * side
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
@@ -306,75 +280,311 @@ struct OctaveBackdrop: View {
             in: CGRect(x: (CGFloat(side) - drawW) / 2, y: (CGFloat(side) - drawH) / 2, width: drawW, height: drawH)
         )
 
-        guard let sharpCG = ctx.makeImage() else { return nil }
-
-        // Strided luminance & saturation measurement (every 4th pixel -> fast & exact)
-        var sumR = 0.0, sumG = 0.0, sumB = 0.0
-        var sumLum = 0.0, sumSat = 0.0
-        var count = 0.0
-        for i in stride(from: 0, to: pixels.count, by: 16) {
-            let r = Double(pixels[i]) / 255.0
-            let g = Double(pixels[i + 1]) / 255.0
-            let b = Double(pixels[i + 2]) / 255.0
-            sumR += r; sumG += g; sumB += b
-            sumLum += 0.2126 * r + 0.7152 * g + 0.0722 * b
-            let maxC = max(r, max(g, b))
-            let minC = min(r, min(g, b))
-            sumSat += maxC > 0.001 ? (maxC - minC) / maxC : 0
-            count += 1
-        }
-        let inv = count > 0 ? 1.0 / count : 1.0
-        let avgR = sumR * inv
-        let avgG = sumG * inv
-        let avgB = sumB * inv
-        let avgLum = sumLum * inv
-        let avgSat = sumSat * inv
-
-        // Match Apple Music's grading across all cover archetypes:
-        // - Monochrome/B&W (I BELIEVE): keep neutral charcoal & silver mist (saturation 1.0)
-        // - Bright airy covers (stupid song): gentle saturation (1.12), soft contrast (1.06), ~40% darkening
-        // - Rich/dark covers (Here You Come, Caramel, Sing Big, Chronic): vibrant saturation (1.38), deeper contrast (1.14), lighter scrim
-        let saturation: Double
-        let contrast: Double
-        if avgSat < 0.09 {
-            saturation = 1.0
-            contrast = 1.12
-        } else if avgLum > 0.52 {
-            saturation = 1.00
-            contrast = 1.00
-        } else {
-            saturation = 1.34
-            contrast = 1.12
+        var Ls = [Double](repeating: 0, count: count)
+        var As = [Double](repeating: 0, count: count)
+        var Bs = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            let off = idx * 4
+            let r = srgbToLinear(Double(pixels[off]) / 255.0)
+            let g = srgbToLinear(Double(pixels[off + 1]) / 255.0)
+            let b = srgbToLinear(Double(pixels[off + 2]) / 255.0)
+            let lab = linearSRGBToOklab(r: r, g: g, b: b)
+            Ls[idx] = lab.L
+            As[idx] = lab.a
+            Bs[idx] = lab.b
         }
 
-        // Smooth darkening curve: preserves bright airy slate on Olivia (~0.40) and deep glow on dark covers (~0.25)
-        let scrimAlpha: Double
-        if avgLum > 0.72 {
-            scrimAlpha = min(0.54, 0.44 + (avgLum - 0.72) * 0.45)
-        } else if avgLum > 0.52 {
-            scrimAlpha = min(0.40, 0.18 + avgLum * 0.30)
-        } else {
-            scrimAlpha = min(0.44, max(0.24, 0.22 + avgLum * 0.31))
-        }
-        let bottomShade: Double = avgLum > 0.52 ? 0.08 : 0.14
+        let lMed = median(Ls)
+        let aMed = median(As)
+        let bMed = median(Bs)
+        let medChroma = hypot(aMed, bMed)
 
-        let baseColor = Color(
-            red: avgR * 0.42,
-            green: avgG * 0.42,
-            blue: avgB * 0.42
-        )
+        // Candidate B: direct poster field, calibrated Oklab grading.
+        let lBase = min(0.57, max(0.18, 0.05 + 0.70 * lMed))
+        let globalChromaScale = 0.74
+        let baseA = aMed * globalChromaScale
+        let baseB = bMed * globalChromaScale
+        var bL = [Double](repeating: 0, count: count)
+        var bA = [Double](repeating: 0, count: count)
+        var bB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            // Slight centre warp: sample position pulled toward centre so a
+            // central subject spreads instead of stacking.
+            let x = Double(idx % side) / Double(side - 1)
+            let y = Double(idx / side) / Double(side - 1)
+            let wx = 0.5 + (x - 0.5) * 0.86
+            let wy = 0.5 + (y - 0.5) * 0.86
+            let sx = min(side - 1, max(0, Int((wx * Double(side - 1)).rounded())))
+            let sy = min(side - 1, max(0, Int((wy * Double(side - 1)).rounded())))
+            let sIdx = sy * side + sx
+            let dL = Ls[sIdx] - lMed
+            let compressedDL: Double
+            if dL >= 0 {
+                compressedDL = 0.14 * 0.22 * tanh(dL / 0.22)
+            } else {
+                compressedDL = 0.32 * 0.25 * tanh(dL / 0.25)
+            }
+            bL[idx] = min(0.60, max(0.14, lBase + compressedDL))
+            let pxChroma = hypot(As[sIdx], Bs[sIdx])
+            let brightOutlier = min(1.0, max(0.0, (dL - 0.08) / 0.25))
+            let achromaticFactor = 1.0 - min(1.0, max(0.0, pxChroma / 0.08))
+            let localWeight = 0.20 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
+            bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
+            bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
+        }
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 7.5)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 7.5)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 7.5)
+
+        // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
+        let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
+        var aL = [Double](repeating: 0, count: count)
+        var aA = [Double](repeating: 0, count: count)
+        var aB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            let x = Double(idx % side) / Double(side - 1)
+            let y = Double(idx / side) / Double(side - 1)
+            var wSum = 0.0, lSum = 0.0, aSum = 0.0, bSum = 0.0
+            for c in clusters {
+                let dx = x - c.x, dy = y - c.y
+                let d2 = dx * dx + dy * dy
+                let w = c.weight / pow(d2 + 0.01, 2.0)
+                wSum += w
+                lSum += w * c.L; aSum += w * c.a; bSum += w * c.b
+            }
+            aL[idx] = lSum / wSum; aA[idx] = aSum / wSum; aB[idx] = bSum / wSum
+        }
+        // Flatten A toward its median; add spatial chroma residuals.
+        let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 7.5)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 7.5)
+        for idx in 0..<count {
+            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.55
+            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.70 + resA[idx] * 0.10
+            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.70 + resB[idx] * 0.10
+        }
+
+        // Composition: blend ratio from poster median lightness/chroma,
+        // then one final grading pass.
+        let wB = min(0.75, max(0.25, 0.25 + (lMed - 0.35) * 1.1 + medChroma * 0.4))
+        var outL = [Double](repeating: 0, count: count)
+        var outA = [Double](repeating: 0, count: count)
+        var outB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            outL[idx] = aL[idx] * (1 - wB) + blurBL[idx] * wB
+            outA[idx] = aA[idx] * (1 - wB) + blurBA[idx] * wB
+            outB[idx] = aB[idx] * (1 - wB) + blurBB[idx] * wB
+        }
+        let oLMed = median(outL), oAMed = median(outA), oBMed = median(outB)
+        for idx in 0..<count {
+            outL[idx] = oLMed + (outL[idx] - oLMed) * 0.85
+            outA[idx] = oAMed + (outA[idx] - oAMed) * 0.90
+            outB[idx] = oBMed + (outB[idx] - oBMed) * 0.90
+        }
+
+        let sampleCoords: [Double] = [0.06, 0.28, 0.50, 0.72, 0.94]
+        var meshColors = [Color]()
+        meshColors.reserveCapacity(25)
+        for fy in sampleCoords {
+            let py = min(side - 1, max(0, Int((fy * Double(side - 1)).rounded())))
+            for fx in sampleCoords {
+                let px = min(side - 1, max(0, Int((fx * Double(side - 1)).rounded())))
+                let idx = py * side + px
+                let rgb = oklabToGamutSafeSRGB(L: outL[idx], a: outA[idx], b: outB[idx])
+                meshColors.append(Color(red: rgb.r, green: rgb.g, blue: rgb.b))
+            }
+        }
+
+        var outBytes = [UInt8](repeating: 255, count: count * 4)
+        for idx in 0..<count {
+            let rgb = oklabToGamutSafeSRGB(L: outL[idx], a: outA[idx], b: outB[idx])
+            let off = idx * 4
+            outBytes[off] = UInt8(min(255, max(0, Int((rgb.r * 255.0).rounded()))))
+            outBytes[off + 1] = UInt8(min(255, max(0, Int((rgb.g * 255.0).rounded()))))
+            outBytes[off + 2] = UInt8(min(255, max(0, Int((rgb.b * 255.0).rounded()))))
+            outBytes[off + 3] = 255
+        }
+        var fallbackTexture: UIImage?
+        if let outCtx = CGContext(
+            data: &outBytes, width: side, height: side, bitsPerComponent: 8,
+            bytesPerRow: side * 4, space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ), let outCG = outCtx.makeImage() {
+            fallbackTexture = UIImage(cgImage: outCG)
+        }
+
+        let baseRGB = oklabToGamutSafeSRGB(L: oLMed, a: oAMed, b: oBMed)
+        let baseColor = Color(red: baseRGB.r, green: baseRGB.g, blue: baseRGB.b)
+        let edgeVignette = lMed > 0.62 ? 0.10 : 0.15
 
         return PreparedBackdrop(
             id: UUID(),
-            artwork: UIImage(cgImage: sharpCG),
+            meshColors: meshColors,
+            fallbackTexture: fallbackTexture,
             baseColor: baseColor,
-            saturation: saturation,
-            contrast: contrast,
-            scrimAlpha: scrimAlpha,
-            bottomShade: bottomShade
+            edgeVignette: edgeVignette
         )
     }
+
+    private struct Cluster {
+        var L: Double; var a: Double; var b: Double
+        var x: Double; var y: Double; var weight: Double
+    }
+
+    /// Deterministic k-means in Oklab; cluster colours are lightness-graded
+    /// (dark covers stay deep, bright covers stay airy) with saturation x0.85.
+    nonisolated private static func extractClusters(Ls: [Double], As: [Double], Bs: [Double], side: Int, k: Int) -> [Cluster] {
+        let count = Ls.count
+        var centers: [(L: Double, a: Double, b: Double)] = (0..<k).map { i in
+            let idx = (i * count / k + count / (2 * k)) % count
+            return (Ls[idx], As[idx], Bs[idx])
+        }
+        var assign = [Int](repeating: 0, count: count)
+        for _ in 0..<12 {
+            for idx in 0..<count {
+                var best = 0, bestD = Double.greatestFiniteMagnitude
+                for c in 0..<k {
+                    let dL = Ls[idx] - centers[c].L
+                    let da = As[idx] - centers[c].a
+                    let db = Bs[idx] - centers[c].b
+                    let d = dL * dL + da * da + db * db
+                    if d < bestD { bestD = d; best = c }
+                }
+                assign[idx] = best
+            }
+            for c in 0..<k {
+                var sL = 0.0, sA = 0.0, sB = 0.0, n = 0.0
+                for idx in 0..<count where assign[idx] == c {
+                    sL += Ls[idx]; sA += As[idx]; sB += Bs[idx]; n += 1
+                }
+                if n > 0 { centers[c] = (sL / n, sA / n, sB / n) }
+            }
+        }
+        let lMed = median(Ls)
+        return (0..<k).map { c in
+            var sX = 0.0, sY = 0.0, n = 0.0
+            for idx in 0..<count where assign[idx] == c {
+                sX += Double(idx % side) / Double(side - 1)
+                sY += Double(idx / side) / Double(side - 1)
+                n += 1
+            }
+            let share = max(n, 1) / Double(count)
+            // Grade: continuous lightness curve, chroma x0.85.
+            let gradedL = min(0.57, max(0.16, 0.05 + 0.70 * centers[c].L))
+            _ = lMed
+            return Cluster(
+                L: gradedL,
+                a: centers[c].a * 0.85 * 0.74,
+                b: centers[c].b * 0.85 * 0.74,
+                x: n > 0 ? sX / n : 0.5,
+                y: n > 0 ? sY / n : 0.5,
+                weight: 0.35 + share
+            )
+        }
+    }
+
+    // MARK: - Oklab math & separable blur
+
+    nonisolated private static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
+    }
+
+    nonisolated private static func srgbToLinear(_ c: Double) -> Double {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    nonisolated private static func linearToSRGB(_ c: Double) -> Double {
+        let clamped = min(1.0, max(0.0, c))
+        return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
+    }
+
+    nonisolated private static func linearSRGBToOklab(r: Double, g: Double, b: Double) -> (L: Double, a: Double, b: Double) {
+        let l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+        let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+        let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+        let l_ = cbrt(max(l, 0))
+        let m_ = cbrt(max(m, 0))
+        let s_ = cbrt(max(s, 0))
+        return (
+            L: 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+            a: 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+            b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+        )
+    }
+
+    nonisolated private static func oklabToLinearSRGB(L: Double, a: Double, b: Double) -> (r: Double, g: Double, b: Double) {
+        let l_ = L + 0.3963377774 * a + 0.2158037573 * b
+        let m_ = L - 0.1055613458 * a - 0.0638541728 * b
+        let s_ = L - 0.0894841775 * a - 1.2914855480 * b
+        let l = l_ * l_ * l_
+        let m = m_ * m_ * m_
+        let s = s_ * s_ * s_
+        return (
+            r:  4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        )
+    }
+
+    nonisolated private static func oklabToGamutSafeSRGB(L: Double, a: Double, b: Double) -> (r: Double, g: Double, b: Double) {
+        let lin = oklabToLinearSRGB(L: L, a: a, b: b)
+        if lin.r >= 0, lin.r <= 1, lin.g >= 0, lin.g <= 1, lin.b >= 0, lin.b <= 1 {
+            return (linearToSRGB(lin.r), linearToSRGB(lin.g), linearToSRGB(lin.b))
+        }
+        var lo = 0.0, hi = 1.0
+        var best = oklabToLinearSRGB(L: L, a: 0, b: 0)
+        for _ in 0..<8 {
+            let mid = (lo + hi) * 0.5
+            let candidate = oklabToLinearSRGB(L: L, a: a * mid, b: b * mid)
+            if candidate.r >= 0, candidate.r <= 1, candidate.g >= 0, candidate.g <= 1, candidate.b >= 0, candidate.b <= 1 {
+                best = candidate
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return (linearToSRGB(best.r), linearToSRGB(best.g), linearToSRGB(best.b))
+    }
+
+    nonisolated private static func gaussianBlur2D(_ input: [Double], size: Int, sigma: Double) -> [Double] {
+        let radius = max(1, Int((sigma * 2.5).rounded(.up)))
+        var kernel = [Double](repeating: 0, count: radius * 2 + 1)
+        var sum = 0.0
+        for i in -radius...radius {
+            let w = exp(-Double(i * i) / (2.0 * sigma * sigma))
+            kernel[i + radius] = w
+            sum += w
+        }
+        for i in kernel.indices { kernel[i] /= sum }
+
+        var temp = [Double](repeating: 0, count: size * size)
+        var out = [Double](repeating: 0, count: size * size)
+        for y in 0..<size {
+            let row = y * size
+            for x in 0..<size {
+                var acc = 0.0
+                for k in -radius...radius {
+                    let sx = min(size - 1, max(0, x + k))
+                    acc += input[row + sx] * kernel[k + radius]
+                }
+                temp[row + x] = acc
+            }
+        }
+        for y in 0..<size {
+            for x in 0..<size {
+                var acc = 0.0
+                for k in -radius...radius {
+                    let sy = min(size - 1, max(0, y + k))
+                    acc += temp[sy * size + x] * kernel[k + radius]
+                }
+                out[y * size + x] = acc
+            }
+        }
+        return out
+    }
 }
+
 
 // MARK: - Artwork mesh
 
