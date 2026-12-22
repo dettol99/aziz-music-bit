@@ -134,7 +134,7 @@ struct OctaveBackdrop: View {
                     colors: item.meshColors,
                     smoothsColors: true
                 )
-                .drawingGroup(opaque: true, colorMode: .extendedLinear)
+                .drawingGroup(opaque: true, colorMode: .nonLinear)
             } else if let tex = item.fallbackTexture {
                 Image(uiImage: tex)
                     .resizable()
@@ -145,7 +145,7 @@ struct OctaveBackdrop: View {
                         x: sin(t * 0.11) * size.width * 0.045,
                         y: cos(t * 0.09) * size.height * 0.035
                     )
-                    .drawingGroup(opaque: true, colorMode: .extendedLinear)
+                    .drawingGroup(opaque: true, colorMode: .nonLinear)
             } else {
                 item.baseColor
             }
@@ -365,8 +365,14 @@ struct OctaveBackdrop: View {
         }
 
         // Composition: blend ratio from poster median lightness/chroma,
-        // then one final grading pass.
-        let wB = min(0.75, max(0.25, 0.25 + (lMed - 0.35) * 1.1 + medChroma * 0.4))
+        // then one final grading pass. Device correction (build108 on
+        // Aziz's iPad): light covers collapsed to dark neutral grey --
+        // the blend dragged the sky field toward the dark field and
+        // extendedLinear mesh blending desaturated it further. The
+        // lighter the poster, the more the coloured poster field (B)
+        // must dominate instead of being mixed away.
+        let lightFactor = min(1.0, max(0.0, (lMed - 0.45) / 0.20))
+        let wB = min(0.92, max(0.25, 0.25 + (lMed - 0.35) * 1.1 + medChroma * 0.4 + lightFactor * 0.25))
         var outL = [Double](repeating: 0, count: count)
         var outA = [Double](repeating: 0, count: count)
         var outB = [Double](repeating: 0, count: count)
@@ -376,11 +382,30 @@ struct OctaveBackdrop: View {
             outB[idx] = aB[idx] * (1 - wB) + blurBB[idx] * wB
         }
         let oLMed = median(outL), oAMed = median(outA), oBMed = median(outB)
+        // Corrected general rule, calibrated against device measurements:
+        // light covers keep median lightness 0.52-0.55 with chroma eased
+        // 19% (not collapsed) plus a faint warm spatial residual low in
+        // the frame so the subject ghost survives without a patch; dark
+        // covers get only +0.01 lightness so Apple/Gracie/Caramel/Chronic
+        // stay as they were.
+        let lightTargetL = min(0.55, max(0.52, 0.52 + (lMed - 0.65) * 0.15))
+        let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * 0.01
+        let chromaEase = 1.0 - 0.19 * lightFactor
         for idx in 0..<count {
-            outL[idx] = oLMed + (outL[idx] - oLMed) * 0.85
-            outA[idx] = oAMed + (outA[idx] - oAMed) * 0.90
-            outB[idx] = oBMed + (outB[idx] - oBMed) * 0.90
+            outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 0.85
+            outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.90) * chromaEase
+            outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.90) * chromaEase
+            if lightFactor > 0 {
+                let x = Double(idx % side) / Double(side - 1)
+                let y = Double(idx / side) / Double(side - 1)
+                let dx = (x - 0.50) / 0.28
+                let dy = (y - 0.82) / 0.22
+                let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
+                outA[idx] += 0.019 * ghost
+                outB[idx] += 0.004 * ghost
+            }
         }
+        let oAMedFinal = median(outA), oBMedFinal = median(outB)
 
         let sampleCoords: [Double] = [0.06, 0.28, 0.50, 0.72, 0.94]
         var meshColors = [Color]()
@@ -413,9 +438,9 @@ struct OctaveBackdrop: View {
             fallbackTexture = UIImage(cgImage: outCG)
         }
 
-        let baseRGB = oklabToGamutSafeSRGB(L: oLMed, a: oAMed, b: oBMed)
+        let baseRGB = oklabToGamutSafeSRGB(L: oLMed + lightnessShift, a: oAMedFinal, b: oBMedFinal)
         let baseColor = Color(red: baseRGB.r, green: baseRGB.g, blue: baseRGB.b)
-        let edgeVignette = lMed > 0.62 ? 0.10 : 0.15
+        let edgeVignette = lMed > 0.62 ? 0.06 : 0.15
 
         return PreparedBackdrop(
             id: UUID(),
