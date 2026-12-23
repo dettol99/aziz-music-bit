@@ -236,8 +236,8 @@ struct OctaveBackdrop: View {
             LinearGradient(
                 stops: [
                     .init(color: Color.black.opacity(0.0), location: 0.50),
-                    .init(color: Color.black.opacity(0.0497), location: 0.75),
-                    .init(color: Color.black.opacity(0.1421), location: 1.0)
+                    .init(color: Color.black.opacity(0.0637), location: 0.75),
+                    .init(color: Color.black.opacity(0.1821), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -498,7 +498,7 @@ struct OctaveBackdrop: View {
             // Lower-field falloff: the concept cloud never reaches
             // the bottom edge at full strength or full warmth.
             let lower = pow(min(1.0, max(0.0, (y - 0.45) / 0.55)), 1.5)
-            outL[idx] = oLMed + lightnessShift + 0.0081 + (outL[idx] - oLMed) * 0.95 - 0.0084 * lower
+            outL[idx] = oLMed + lightnessShift + 0.0081 + (outL[idx] - oLMed) * 0.95 - 0.0234 * lower
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
@@ -509,10 +509,10 @@ struct OctaveBackdrop: View {
             // stays a muted cloud, it does not flood the room.
             var devA = (outA[idx] - oAMed) * 1.0329
             if devA > 0 { devA *= 0.9885 }
-            outA[idx] = (oAMed * 1.4500 + devA) * chromaEase * rich + -0.0040
-            outB[idx] = (oBMed * 1.4500 + (outB[idx] - oBMed) * 1.0329) * chromaEase * rich + -0.0050
-            outA[idx] -= 0.0304 * lightFactor * lower
-            outB[idx] -= 0.0213 * lightFactor * lower
+            outA[idx] = (oAMed * 1.5300 + devA) * chromaEase * rich + -0.0040
+            outB[idx] = (oBMed * 1.5300 + (outB[idx] - oBMed) * 1.0329) * chromaEase * rich + -0.0050
+            outA[idx] -= 0.0404 * lightFactor * lower
+            outB[idx] -= 0.0283 * lightFactor * lower
             if lightFactor > 0 {
                 let dx = (x - 0.50) / 0.2800
                 let dy = (y - 0.6444) / 0.2200
