@@ -515,8 +515,8 @@ struct OctaveBackdrop: View {
             if devA > 0 { devA *= 0.3898 }
             outA[idx] = (oAMed * 1.1974 + devA) * chromaEase * rich + -0.0011
             outB[idx] = (oBMed * 1.1974 + (outB[idx] - oBMed) * 1.1000) * chromaEase * rich + -0.0085
-            outA[idx] -= 0.0550 * lightFactor * lower
-            outB[idx] -= 0.0385 * lightFactor * lower
+            outA[idx] -= 0.0400 * lightFactor * lower
+            outB[idx] -= 0.0280 * lightFactor * lower
             if lightFactor > 0 {
                 let dx = (x - 0.50) / 0.2800
                 let dy = (y - 0.6122) / 0.2200
