@@ -26,6 +26,12 @@ import UIKit
 // lightness, then graded once. Rendered as a 5x5 MeshGradient drifting
 // at Apple pace (~0.7%/sec) with dither grain; 0.95s crossfade kept.
 //
+// Poster-flow concept port (2026-12-23): the concept video was an
+// image-processing simulation -- poster field, domain-warp flow,
+// velvet depth, grain, midtone richness. Build110/115 approximated
+// it with a flattened/desaturated field and came out grey on device.
+// This port keeps the field texture itself at concept chroma and
+// lightness (no chroma ease, no heavy vignette/blur wash).
 // Poster-flow (Aziz approved 2026-12-22, building on the loved build109):
 // the poster field itself slowly flows -- mesh control points are warped
 // by a low-frequency domain-warp field (sum of slow sines, no rotation,
@@ -170,13 +176,13 @@ struct OctaveBackdrop: View {
                             x: cos(flow * 0.11 + 1.7) * size.width * 0.060,
                             y: sin(flow * 0.09 + 0.6) * size.height * 0.050
                         )
-                        .opacity(0.45)
+                        .opacity(0.38)
                         .blendMode(.softLight)
                 }
                 .scaleEffect(1.02 + (isPlaying && !reduceMotion ? 0.035 * sin(flow * 0.09) : 0))
-                .saturation(1.06)
-                .contrast(1.05)
-                .blur(radius: 14, opaque: true)
+                .saturation(1.14)
+                .contrast(1.02)
+                .blur(radius: 9, opaque: true)
                 .drawingGroup(opaque: true, colorMode: .nonLinear)
             } else if #available(iOS 18.0, *), item.meshColors.count == 25 {
                 MeshGradient(
@@ -194,7 +200,7 @@ struct OctaveBackdrop: View {
             // Velvet depth: edges fall away, a soft top light keeps the
             // room lit like a surface, not a flat fill.
             RadialGradient(
-                colors: [Color.black.opacity(0), Color.black.opacity(item.edgeVignette + 0.05)],
+                colors: [Color.black.opacity(0), Color.black.opacity(item.edgeVignette)],
                 center: .center,
                 startRadius: longSide * 0.20,
                 endRadius: longSide * 0.80
@@ -212,10 +218,10 @@ struct OctaveBackdrop: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.black.opacity(0.06), location: 0.0),
+                    .init(color: Color.black.opacity(0.02), location: 0.0),
                     .init(color: Color.black.opacity(0.0), location: 0.22),
                     .init(color: Color.black.opacity(0.0), location: 0.78),
-                    .init(color: Color.black.opacity(0.08), location: 1.0)
+                    .init(color: Color.black.opacity(0.03), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -360,7 +366,7 @@ struct OctaveBackdrop: View {
 
         // Candidate B: direct poster field, calibrated Oklab grading.
         let lBase = min(0.57, max(0.18, 0.05 + 0.70 * lMed))
-        let globalChromaScale = 0.90
+        let globalChromaScale = 1.18
         let baseA = aMed * globalChromaScale
         let baseB = bMed * globalChromaScale
         var bL = [Double](repeating: 0, count: count)
@@ -387,13 +393,13 @@ struct OctaveBackdrop: View {
             let pxChroma = hypot(As[sIdx], Bs[sIdx])
             let brightOutlier = min(1.0, max(0.0, (dL - 0.08) / 0.25))
             let achromaticFactor = 1.0 - min(1.0, max(0.0, pxChroma / 0.08))
-            let localWeight = 0.45 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
+            let localWeight = 0.68 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
             bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
             bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
         }
-        let blurBL = gaussianBlur2D(bL, size: side, sigma: 5.5)
-        let blurBA = gaussianBlur2D(bA, size: side, sigma: 5.5)
-        let blurBB = gaussianBlur2D(bB, size: side, sigma: 5.5)
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 3.4)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 3.4)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 3.4)
 
         // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
         let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
@@ -415,12 +421,12 @@ struct OctaveBackdrop: View {
         }
         // Flatten A toward its median; add spatial chroma residuals.
         let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
-        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 5.5)
-        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 5.5)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 3.4)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 3.4)
         for idx in 0..<count {
             aL[idx] = aLMed + (aL[idx] - aLMed) * 0.75
-            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.85 + resA[idx] * 0.20
-            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.85 + resB[idx] * 0.20
+            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.85 + resA[idx] * 0.38
+            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.85 + resB[idx] * 0.38
         }
 
         // Composition: blend ratio from poster median lightness/chroma,
@@ -447,16 +453,16 @@ struct OctaveBackdrop: View {
         // the frame so the subject ghost survives without a patch; dark
         // covers get only +0.01 lightness so Apple/Gracie/Caramel/Chronic
         // stay as they were.
-        let lightTargetL = min(0.55, max(0.52, 0.52 + (lMed - 0.65) * 0.15))
-        let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * 0.01
-        let chromaEase = 1.0 - 0.19 * lightFactor
+        let lightTargetL = min(0.62, max(0.58, 0.58 + (lMed - 0.65) * 0.15))
+        let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * 0.04
+        let chromaEase = 1.0 + 0.06 * lightFactor
         for idx in 0..<count {
             outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 0.95
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
             let midBell = exp(-pow((outL[idx] - 0.42) / 0.20, 2.0))
-            let rich = 1.0 + 0.16 * midBell
+            let rich = 1.0 + 0.34 * midBell
             outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.95) * chromaEase * rich
             outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.95) * chromaEase * rich
             if lightFactor > 0 {
@@ -465,7 +471,7 @@ struct OctaveBackdrop: View {
                 let dx = (x - 0.50) / 0.28
                 let dy = (y - 0.82) / 0.22
                 let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
-                outA[idx] += 0.024 * ghost
+                outA[idx] += 0.010 * ghost
                 outB[idx] += 0.004 * ghost
             }
         }
@@ -504,7 +510,7 @@ struct OctaveBackdrop: View {
 
         let baseRGB = oklabToGamutSafeSRGB(L: oLMed + lightnessShift, a: oAMedFinal, b: oBMedFinal)
         let baseColor = Color(red: baseRGB.r, green: baseRGB.g, blue: baseRGB.b)
-        let edgeVignette = lMed > 0.62 ? 0.06 : 0.15
+        let edgeVignette = lMed > 0.62 ? 0.02 : 0.06
 
         return PreparedBackdrop(
             id: UUID(),
@@ -563,8 +569,8 @@ struct OctaveBackdrop: View {
             _ = lMed
             return Cluster(
                 L: gradedL,
-                a: centers[c].a * 0.85,
-                b: centers[c].b * 0.85,
+                a: centers[c].a * 1.02,
+                b: centers[c].b * 1.02,
                 x: n > 0 ? sX / n : 0.5,
                 y: n > 0 ? sY / n : 0.5,
                 weight: 0.35 + share
