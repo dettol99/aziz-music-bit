@@ -502,7 +502,7 @@ struct OctaveBackdrop: View {
             // Lower-field falloff: the concept cloud never reaches
             // the bottom edge at full strength or full warmth.
             let lower = pow(min(1.0, max(0.0, (y - 0.45) / 0.55)), 1.5)
-            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.0600 * lower
+            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.1000 * lower
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
