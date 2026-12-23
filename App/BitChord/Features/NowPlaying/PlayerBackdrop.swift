@@ -509,8 +509,8 @@ struct OctaveBackdrop: View {
             // stays a muted cloud, it does not flood the room.
             var devA = (outA[idx] - oAMed) * 1.0329
             if devA > 0 { devA *= 0.9885 }
-            outA[idx] = (oAMed * 1.4700 + devA) * chromaEase * rich + -0.0040
-            outB[idx] = (oBMed * 1.4700 + (outB[idx] - oBMed) * 1.0329) * chromaEase * rich + -0.0050
+            outA[idx] = (oAMed * 1.5500 + devA) * chromaEase * rich + -0.0040
+            outB[idx] = (oBMed * 1.5500 + (outB[idx] - oBMed) * 1.0329) * chromaEase * rich + -0.0050
             outA[idx] -= 0.0404 * lightFactor * lower
             outB[idx] -= 0.0283 * lightFactor * lower
             if lightFactor > 0 {
