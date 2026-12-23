@@ -174,7 +174,7 @@ struct OctaveBackdrop: View {
                         .blendMode(.softLight)
                 }
                 .scaleEffect(1.02 + (isPlaying && !reduceMotion ? 0.035 * sin(flow * 0.09) : 0))
-                .saturation(1.15)
+                .saturation(1.06)
                 .contrast(1.05)
                 .blur(radius: 14, opaque: true)
                 .drawingGroup(opaque: true, colorMode: .nonLinear)
@@ -360,7 +360,7 @@ struct OctaveBackdrop: View {
 
         // Candidate B: direct poster field, calibrated Oklab grading.
         let lBase = min(0.57, max(0.18, 0.05 + 0.70 * lMed))
-        let globalChromaScale = 1.02
+        let globalChromaScale = 0.90
         let baseA = aMed * globalChromaScale
         let baseB = bMed * globalChromaScale
         var bL = [Double](repeating: 0, count: count)
@@ -387,13 +387,13 @@ struct OctaveBackdrop: View {
             let pxChroma = hypot(As[sIdx], Bs[sIdx])
             let brightOutlier = min(1.0, max(0.0, (dL - 0.08) / 0.25))
             let achromaticFactor = 1.0 - min(1.0, max(0.0, pxChroma / 0.08))
-            let localWeight = 0.90 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
+            let localWeight = 0.45 * (1.0 - 0.72 * brightOutlier * achromaticFactor)
             bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
             bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
         }
-        let blurBL = gaussianBlur2D(bL, size: side, sigma: 4.2)
-        let blurBA = gaussianBlur2D(bA, size: side, sigma: 4.2)
-        let blurBB = gaussianBlur2D(bB, size: side, sigma: 4.2)
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 5.5)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 5.5)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 5.5)
 
         // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
         let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
@@ -415,12 +415,12 @@ struct OctaveBackdrop: View {
         }
         // Flatten A toward its median; add spatial chroma residuals.
         let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
-        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 4.2)
-        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 4.2)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 5.5)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 5.5)
         for idx in 0..<count {
-            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.90
-            aA[idx] = aAMed + (aA[idx] - aAMed) * 1.05 + resA[idx] * 0.45
-            aB[idx] = aBMed + (aB[idx] - aBMed) * 1.05 + resB[idx] * 0.45
+            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.75
+            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.85 + resA[idx] * 0.20
+            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.85 + resB[idx] * 0.20
         }
 
         // Composition: blend ratio from poster median lightness/chroma,
@@ -451,21 +451,21 @@ struct OctaveBackdrop: View {
         let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * 0.01
         let chromaEase = 1.0 - 0.19 * lightFactor
         for idx in 0..<count {
-            outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 1.05
+            outL[idx] = oLMed + lightnessShift + (outL[idx] - oLMed) * 0.95
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
             let midBell = exp(-pow((outL[idx] - 0.42) / 0.20, 2.0))
-            let rich = 1.0 + 0.22 * midBell
-            outA[idx] = (oAMed + (outA[idx] - oAMed) * 1.10) * chromaEase * rich
-            outB[idx] = (oBMed + (outB[idx] - oBMed) * 1.10) * chromaEase * rich
+            let rich = 1.0 + 0.16 * midBell
+            outA[idx] = (oAMed + (outA[idx] - oAMed) * 0.95) * chromaEase * rich
+            outB[idx] = (oBMed + (outB[idx] - oBMed) * 0.95) * chromaEase * rich
             if lightFactor > 0 {
                 let x = Double(idx % side) / Double(side - 1)
                 let y = Double(idx / side) / Double(side - 1)
                 let dx = (x - 0.50) / 0.28
                 let dy = (y - 0.82) / 0.22
                 let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
-                outA[idx] += 0.030 * ghost
+                outA[idx] += 0.024 * ghost
                 outB[idx] += 0.004 * ghost
             }
         }
@@ -563,8 +563,8 @@ struct OctaveBackdrop: View {
             _ = lMed
             return Cluster(
                 L: gradedL,
-                a: centers[c].a * 1.0,
-                b: centers[c].b * 1.0,
+                a: centers[c].a * 0.85,
+                b: centers[c].b * 0.85,
                 x: n > 0 ? sX / n : 0.5,
                 y: n > 0 ? sY / n : 0.5,
                 weight: 0.35 + share
