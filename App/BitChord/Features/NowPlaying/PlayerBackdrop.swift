@@ -236,8 +236,8 @@ struct OctaveBackdrop: View {
             LinearGradient(
                 stops: [
                     .init(color: Color.black.opacity(0.0), location: 0.50),
-                    .init(color: Color.black.opacity(0.0723), location: 0.75),
-                    .init(color: Color.black.opacity(0.2066), location: 1.0)
+                    .init(color: Color.black.opacity(0.0560), location: 0.75),
+                    .init(color: Color.black.opacity(0.1600), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -246,10 +246,10 @@ struct OctaveBackdrop: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.0900), location: 0.0),
+                    .init(color: Color.white.opacity(0.0500), location: 0.0),
                     .init(color: Color.black.opacity(0.0), location: 0.18),
                     .init(color: Color.black.opacity(0.0), location: 0.82),
-                    .init(color: Color.white.opacity(0.0900), location: 1.0)
+                    .init(color: Color.white.opacity(0.0500), location: 1.0)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -502,7 +502,7 @@ struct OctaveBackdrop: View {
             // Lower-field falloff: the concept cloud never reaches
             // the bottom edge at full strength or full warmth.
             let lower = pow(min(1.0, max(0.0, (y - 0.45) / 0.55)), 1.5)
-            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.1000 * (0.35 + 0.65 * lightFactor) * lower
+            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.1300 * (0.35 + 0.65 * lightFactor) * lower
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
@@ -515,8 +515,8 @@ struct OctaveBackdrop: View {
             if devA > 0 { devA *= 0.3898 }
             outA[idx] = (oAMed * 1.1974 + devA) * chromaEase * rich + -0.0011
             outB[idx] = (oBMed * 1.1974 + (outB[idx] - oBMed) * 1.1000) * chromaEase * rich + -0.0085
-            outA[idx] -= 0.0400 * lightFactor * lower
-            outB[idx] -= 0.0280 * lightFactor * lower
+            outA[idx] -= 0.0200 * lightFactor * lower
+            outB[idx] -= 0.0140 * lightFactor * lower
             if lightFactor > 0 {
                 let dx = (x - 0.50) / 0.2800
                 let dy = (y - 0.6122) / 0.2200
