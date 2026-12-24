@@ -246,10 +246,10 @@ struct OctaveBackdrop: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.0500), location: 0.0),
+                    .init(color: Color.white.opacity(0.0900), location: 0.0),
                     .init(color: Color.black.opacity(0.0), location: 0.18),
                     .init(color: Color.black.opacity(0.0), location: 0.82),
-                    .init(color: Color.white.opacity(0.0500), location: 1.0)
+                    .init(color: Color.white.opacity(0.0900), location: 1.0)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
