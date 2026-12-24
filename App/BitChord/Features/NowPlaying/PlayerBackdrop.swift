@@ -161,20 +161,18 @@ struct OctaveBackdrop: View {
                     Image(uiImage: tex)
                         .resizable()
                         .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size.width * 1.3281, height: size.height * 1.3281)
+                        .frame(width: size.width * 1.4500, height: size.height * 1.4200)
                         .offset(
                             x: size.width * 0.0943 + sin(flow * 0.2240) * size.width * 0.055,
-                            y: size.height * -0.0077 + cos(flow * 0.1680) * size.height * 0.045
+                            y: cos(flow * 0.1680) * size.height * 0.045
                         )
                     Image(uiImage: tex)
                         .resizable()
                         .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size.width * 1.4503, height: size.height * 1.4503)
+                        .frame(width: size.width * 1.5834, height: size.height * 1.5506)
                         .offset(
                             x: size.width * 0.0943 + cos(flow * 0.1540 + 1.7) * size.width * 0.060,
-                            y: size.height * -0.0077 + sin(flow * 0.1260 + 0.6) * size.height * 0.050
+                            y: size.height * -0.3000 + sin(flow * 0.1260 + 0.6) * size.height * 0.050
                         )
                         .opacity(0.0827)
                         .blendMode(.softLight)
