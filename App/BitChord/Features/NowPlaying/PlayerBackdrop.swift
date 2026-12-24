@@ -246,10 +246,10 @@ struct OctaveBackdrop: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.black.opacity(0.0000), location: 0.0),
+                    .init(color: Color.white.opacity(0.0500), location: 0.0),
                     .init(color: Color.black.opacity(0.0), location: 0.18),
                     .init(color: Color.black.opacity(0.0), location: 0.82),
-                    .init(color: Color.black.opacity(0.0000), location: 1.0)
+                    .init(color: Color.white.opacity(0.0500), location: 1.0)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -502,7 +502,7 @@ struct OctaveBackdrop: View {
             // Lower-field falloff: the concept cloud never reaches
             // the bottom edge at full strength or full warmth.
             let lower = pow(min(1.0, max(0.0, (y - 0.45) / 0.55)), 1.5)
-            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.0800 * (0.35 + 0.65 * lightFactor) * lower
+            outL[idx] = oLMed + lightnessShift + -0.0042 + (outL[idx] - oLMed) * 0.95 - 0.1000 * (0.35 + 0.65 * lightFactor) * lower
             // Midtone richness: chroma is lifted only in the middle
             // lightness band (bell around L 0.42), so lights stay airy
             // and darks stay deep -- richness without neon.
@@ -578,7 +578,7 @@ struct OctaveBackdrop: View {
 
         let baseRGB = oklabToGamutSafeSRGB(L: oLMed + lightnessShift, a: oAMedFinal, b: oBMedFinal)
         let baseColor = Color(red: baseRGB.r, green: baseRGB.g, blue: baseRGB.b)
-        let edgeVignette = lMed > 0.62 ? 0.0100 : 0.0956
+        let edgeVignette = lMed > 0.62 ? 0.0000 : 0.0956
 
         return PreparedBackdrop(
             id: UUID(),
