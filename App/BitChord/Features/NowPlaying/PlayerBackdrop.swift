@@ -73,12 +73,13 @@ struct OctaveBackdrop: View {
     @State private var current: PreparedBackdrop?
     @State private var previous: PreparedBackdrop?
     @State private var fadeStart: TimeInterval = 0
-    // Warp frames are precomputed off the main thread (build144):
+    // Warp frames are precomputed off the main thread (build145):
     // render() inside the view body saturated the simulator even at
     // 256x192@5fps. Field, colours and warp math are unchanged.
     @State private var currentImage: UIImage?
     @State private var previousImage: UIImage?
     @State private var fadeOpacity: Double = 1
+    @State private var isVisible = false
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
 
@@ -131,7 +132,9 @@ struct OctaveBackdrop: View {
             guard !Task.isCancelled else { return }
             previous = nil
         }
-        .task(id: FrameKey(id: current?.id, playing: isPlaying, reduceMotion: reduceMotion)) {
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
+        .task(id: FrameKey(id: current?.id, playing: isPlaying, reduceMotion: reduceMotion, visible: isVisible)) {
             await produceFrames()
         }
     }
@@ -145,12 +148,16 @@ struct OctaveBackdrop: View {
         let id: UUID?
         let playing: Bool
         let reduceMotion: Bool
+        let visible: Bool
     }
 
     /// Background frame producer: identical warp math, computed in a
     /// detached task at 5fps and published to state, so the main
     /// thread only composites finished images.
     private func produceFrames() async {
+        // Only the on-screen backdrop produces frames; off-screen
+        // instances in the hierarchy must not saturate the CPU.
+        guard isVisible else { return }
         guard let cur = current else {
             currentImage = nil
             previousImage = nil
