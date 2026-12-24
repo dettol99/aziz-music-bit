@@ -60,8 +60,8 @@ struct OctaveBackdrop: View {
     // in the app the card is real UI above this backdrop, so no mask.
     // No vignette, grain, saturation or colour grading: the script
     // has none.
-    private static let canvasW = 320
-    private static let canvasH = 240
+    private static let canvasW = 256
+    private static let canvasH = 192
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
@@ -83,7 +83,7 @@ struct OctaveBackdrop: View {
                 ? CGSize(width: proxy.size.height, height: proxy.size.width)
                 : proxy.size
 
-            TimelineView(.animation(minimumInterval: 1.0 / 10.0, paused: !isPlaying || reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 5.0, paused: !isPlaying || reduceMotion)) { timeline in
                 let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Color(red: 0.06, green: 0.06, blue: 0.07)
@@ -492,25 +492,25 @@ struct OctaveBackdrop: View {
         var rowDx = [Double](repeating: 0, count: h)
         var rowDy = [Double](repeating: 0, count: h)
         for y in 0..<h {
-            let yy = Double(y) * (720.0 / 240.0)
+            let yy = Double(y) * (720.0 / 192.0)
             rowDx[y] = 7.0 * sin(yy / 190.0 + t * 0.55)
             rowDy[y] = 4.0 * sin(yy / 260.0 + t * 0.31)
         }
         var diagDx = [Double](repeating: 0, count: w + h)
         for d in 0..<(w + h) {
-            diagDx[d] = 5.0 * sin(Double(d) * (1280.0 / 320.0) / 320.0 - t * 0.38)
+            diagDx[d] = 5.0 * sin(Double(d) * (1280.0 / 256.0) / 320.0 - t * 0.38)
         }
         var colDy = [Double](repeating: 0, count: w)
         for x in 0..<w {
-            colDy[x] = 6.0 * cos(Double(x) * (1280.0 / 320.0) / 230.0 - t * 0.47)
+            colDy[x] = 6.0 * cos(Double(x) * (1280.0 / 256.0) / 230.0 - t * 0.47)
         }
         let s = 1.0 + 0.006 * sin(t * 0.9)
         let bright = 1.0 + 0.015 * sin(t * 2.1)
         var bytes = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h {
             for x in 0..<w {
-                let dx = (rowDx[y] + diagDx[x + y]) * (320.0 / 1280.0)
-                let dy = (colDy[x] + rowDy[y]) * (240.0 / 720.0)
+                let dx = (rowDx[y] + diagDx[x + y]) * (256.0 / 1280.0)
+                let dy = (colDy[x] + rowDy[y]) * (192.0 / 720.0)
                 let xs = (Double(x) - Double(w) / 2.0) / s + Double(w) / 2.0 + dx
                 let ys = (Double(y) - Double(h) / 2.0) / s + Double(h) / 2.0 + dy
                 // Bilinear remap, clamped exactly as the script.
