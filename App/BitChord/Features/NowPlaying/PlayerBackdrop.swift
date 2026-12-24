@@ -356,7 +356,7 @@ struct OctaveBackdrop: View {
     /// Builds the composed A/B field off the main thread on a 48x48 grid.
     nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
         guard let cgSource = raw.cgImage else { return nil }
-        let side = 48
+        let side = 128
         let count = side * side
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -437,9 +437,9 @@ struct OctaveBackdrop: View {
             bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
             bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
         }
-        let blurBL = gaussianBlur2D(bL, size: side, sigma: 3.3952)
-        let blurBA = gaussianBlur2D(bA, size: side, sigma: 3.3952)
-        let blurBB = gaussianBlur2D(bB, size: side, sigma: 3.3952)
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 5.4324)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 5.4324)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 5.4324)
 
         // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
         let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
@@ -461,8 +461,8 @@ struct OctaveBackdrop: View {
         }
         // Flatten A toward its median; add spatial chroma residuals.
         let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
-        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 3.3952)
-        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 3.3952)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 5.4324)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 5.4324)
         for idx in 0..<count {
             aL[idx] = aLMed + (aL[idx] - aLMed) * 0.4916
             aA[idx] = aAMed + (aA[idx] - aAMed) * 0.3968 + resA[idx] * 0.2796
@@ -532,12 +532,12 @@ struct OctaveBackdrop: View {
         // field from its heavily blurred self -- zero-mean, so mean
         // colour stays while subject edges/shape survive as a
         // blurred image, for every poster by the same rule.
-        let detL = zip(gaussianBlur2D(sLarr, size: side, sigma: 0.6000),
-                       gaussianBlur2D(sLarr, size: side, sigma: 3.3952)).map { $0 - $1 }
-        let detA = zip(gaussianBlur2D(sAarr, size: side, sigma: 0.6000),
-                       gaussianBlur2D(sAarr, size: side, sigma: 3.3952)).map { $0 - $1 }
-        let detB = zip(gaussianBlur2D(sBarr, size: side, sigma: 0.6000),
-                       gaussianBlur2D(sBarr, size: side, sigma: 3.3952)).map { $0 - $1 }
+        let detL = zip(gaussianBlur2D(sLarr, size: side, sigma: 1.6000),
+                       gaussianBlur2D(sLarr, size: side, sigma: 5.4324)).map { $0 - $1 }
+        let detA = zip(gaussianBlur2D(sAarr, size: side, sigma: 1.6000),
+                       gaussianBlur2D(sAarr, size: side, sigma: 5.4324)).map { $0 - $1 }
+        let detB = zip(gaussianBlur2D(sBarr, size: side, sigma: 1.6000),
+                       gaussianBlur2D(sBarr, size: side, sigma: 5.4324)).map { $0 - $1 }
         for idx in 0..<count {
             outL[idx] += detL[idx] * 0.3201
             outA[idx] += detA[idx] * 0.3280
