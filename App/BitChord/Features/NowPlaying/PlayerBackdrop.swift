@@ -73,7 +73,7 @@ struct OctaveBackdrop: View {
     @State private var current: PreparedBackdrop?
     @State private var previous: PreparedBackdrop?
     @State private var fadeStart: TimeInterval = 0
-    // Warp frames are precomputed off the main thread (build145):
+    // Warp frames are precomputed off the main thread (build146):
     // render() inside the view body saturated the simulator even at
     // 256x192@5fps. Field, colours and warp math are unchanged.
     @State private var currentImage: UIImage?
@@ -228,7 +228,10 @@ struct OctaveBackdrop: View {
 
     nonisolated private static func fieldTexture(_ raw: UIImage) -> (bytes: [UInt8], vignette: Double)? {
         guard let cgSource = raw.cgImage else { return nil }
-        let side = 48
+        // 128 grid as in make_luxury_deep_field.py (SIDEV=128);
+        // build140-145 used 48 while composeField read 128, so
+        // prepare() indexed out of bounds and crashed the app.
+        let side = 128
         let count = side * side
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
