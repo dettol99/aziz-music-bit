@@ -585,7 +585,6 @@ struct OctaveBackdrop: View {
         }
         return out
     }
-}
 
     /// Deterministic k-means in Oklab; cluster colours are lightness-graded
     /// (dark covers stay deep, bright covers stay airy) with saturation x0.85.
@@ -739,8 +738,6 @@ struct OctaveBackdrop: View {
         }
         return out
     }
-}
-
 }
 
 
