@@ -73,6 +73,12 @@ struct OctaveBackdrop: View {
     @State private var current: PreparedBackdrop?
     @State private var previous: PreparedBackdrop?
     @State private var fadeStart: TimeInterval = 0
+    // Warp frames are precomputed off the main thread (build144):
+    // render() inside the view body saturated the simulator even at
+    // 256x192@5fps. Field, colours and warp math are unchanged.
+    @State private var currentImage: UIImage?
+    @State private var previousImage: UIImage?
+    @State private var fadeOpacity: Double = 1
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
 
@@ -83,25 +89,21 @@ struct OctaveBackdrop: View {
                 ? CGSize(width: proxy.size.height, height: proxy.size.width)
                 : proxy.size
 
-            TimelineView(.animation(minimumInterval: 1.0 / 5.0, paused: !isPlaying || reduceMotion)) { timeline in
-                let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    Color(red: 0.06, green: 0.06, blue: 0.07)
-                    if let previous {
-                        frameImage(previous, time: t, size: size)
-                    }
-                    if let current {
-                        let a = previous == nil ? 1.0 : Self.smoothstep((t - fadeStart) / 0.6)
-                        frameImage(current, time: t, size: size)
-                            .opacity(a)
-                    }
+            ZStack {
+                Color(red: 0.06, green: 0.06, blue: 0.07)
+                if let previousImage {
+                    frameImage(previousImage, size: size)
                 }
-                .frame(width: size.width, height: size.height)
-                .clipped()
-                .rotationEffect(.degrees(demoTurned ? -90 : 0))
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
+                if let currentImage {
+                    frameImage(currentImage, size: size)
+                        .opacity(fadeOpacity)
+                }
             }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .rotationEffect(.degrees(demoTurned ? -90 : 0))
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -129,6 +131,9 @@ struct OctaveBackdrop: View {
             guard !Task.isCancelled else { return }
             previous = nil
         }
+        .task(id: FrameKey(id: current?.id, playing: isPlaying, reduceMotion: reduceMotion)) {
+            await produceFrames()
+        }
     }
 
     private static func smoothstep(_ x: Double) -> Double {
@@ -136,16 +141,46 @@ struct OctaveBackdrop: View {
         return a * a * (3 - 2 * a)
     }
 
-    @ViewBuilder
-    private func frameImage(_ item: PreparedBackdrop, time t: TimeInterval, size: CGSize) -> some View {
-        if let img = Self.render(item, time: t) {
-            Image(uiImage: img)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size.width, height: size.height)
-                .clipped()
+    private struct FrameKey: Equatable {
+        let id: UUID?
+        let playing: Bool
+        let reduceMotion: Bool
+    }
+
+    /// Background frame producer: identical warp math, computed in a
+    /// detached task at 5fps and published to state, so the main
+    /// thread only composites finished images.
+    private func produceFrames() async {
+        guard let cur = current else {
+            currentImage = nil
+            previousImage = nil
+            fadeOpacity = 1
+            return
         }
+        let prev = previous
+        let start = fadeStart
+        while !Task.isCancelled {
+            let t = reduceMotion ? 0 : Date.timeIntervalSinceReferenceDate
+            let fading = prev != nil && (t - start) < 0.7
+            let frames = await Task.detached(priority: .userInitiated) {
+                (Self.render(cur, time: t), fading ? prev.flatMap { Self.render($0, time: t) } : nil)
+            }.value
+            guard !Task.isCancelled else { return }
+            currentImage = frames.0
+            previousImage = frames.1
+            fadeOpacity = prev == nil ? 1.0 : Self.smoothstep((t - start) / 0.6)
+            if !isPlaying || reduceMotion { return }
+            try? await Task.sleep(for: .seconds(0.2))
+        }
+    }
+
+    private func frameImage(_ img: UIImage, size: CGSize) -> some View {
+        Image(uiImage: img)
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(contentMode: .fill)
+            .frame(width: size.width, height: size.height)
+            .clipped()
     }
 
     private func transition(to next: PreparedBackdrop) {
