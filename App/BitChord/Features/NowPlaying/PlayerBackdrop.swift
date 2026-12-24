@@ -578,7 +578,7 @@ struct OctaveBackdrop: View {
 
         let baseRGB = oklabToGamutSafeSRGB(L: oLMed + lightnessShift, a: oAMedFinal, b: oBMedFinal)
         let baseColor = Color(red: baseRGB.r, green: baseRGB.g, blue: baseRGB.b)
-        let edgeVignette = lMed > 0.62 ? 0.0372 : 0.0956
+        let edgeVignette = lMed > 0.62 ? 0.0100 : 0.0956
 
         return PreparedBackdrop(
             id: UUID(),
