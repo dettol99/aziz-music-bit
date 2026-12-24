@@ -60,8 +60,8 @@ struct OctaveBackdrop: View {
     // in the app the card is real UI above this backdrop, so no mask.
     // No vignette, grain, saturation or colour grading: the script
     // has none.
-    private static let canvasW = 640
-    private static let canvasH = 360
+    private static let canvasW = 448
+    private static let canvasH = 336
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
@@ -83,7 +83,7 @@ struct OctaveBackdrop: View {
                 ? CGSize(width: proxy.size.height, height: proxy.size.width)
                 : proxy.size
 
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !isPlaying || reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !isPlaying || reduceMotion)) { timeline in
                 let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Color(red: 0.06, green: 0.06, blue: 0.07)
@@ -184,62 +184,333 @@ struct OctaveBackdrop: View {
         #endif
     }
 
-    /// prepare() from the script: screen resized to canvas, field =
-    /// GaussianBlur(16) (sigma 8 at half resolution), detail = orig-field.
-    nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
+    nonisolated private static func fieldTexture(_ raw: UIImage) -> (bytes: [UInt8], vignette: Double)? {
         guard let cgSource = raw.cgImage else { return nil }
-        let w = canvasW, h = canvasH
-        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let side = 48
+        let count = side * side
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
-            data: &pixels, width: w, height: h, bitsPerComponent: 8,
-            bytesPerRow: w * 4, space: colorSpace,
+            data: &pixels,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         ) else { return nil }
-        ctx.interpolationQuality = .high
-        ctx.draw(cgSource, in: CGRect(x: 0, y: 0, width: w, height: h))
 
-        var orig = [Float](repeating: 0, count: w * h * 3)
-        for i in 0..<(w * h) {
-            orig[i * 3] = Float(pixels[i * 4])
-            orig[i * 3 + 1] = Float(pixels[i * 4 + 1])
-            orig[i * 3 + 2] = Float(pixels[i * 4 + 2])
+        ctx.interpolationQuality = .high
+        let srcW = CGFloat(cgSource.width)
+        let srcH = CGFloat(cgSource.height)
+        let scale = max(CGFloat(side) / max(srcW, 1), CGFloat(side) / max(srcH, 1))
+        let drawW = srcW * scale
+        let drawH = srcH * scale
+        ctx.draw(
+            cgSource,
+            in: CGRect(x: (CGFloat(side) - drawW) / 2, y: (CGFloat(side) - drawH) / 2, width: drawW, height: drawH)
+        )
+
+        var Ls = [Double](repeating: 0, count: count)
+        var As = [Double](repeating: 0, count: count)
+        var Bs = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            let off = idx * 4
+            let r = srgbToLinear(Double(pixels[off]) / 255.0)
+            let g = srgbToLinear(Double(pixels[off + 1]) / 255.0)
+            let b = srgbToLinear(Double(pixels[off + 2]) / 255.0)
+            let lab = linearSRGBToOklab(r: r, g: g, b: b)
+            Ls[idx] = lab.L
+            As[idx] = lab.a
+            Bs[idx] = lab.b
         }
-        let field = gaussianBlurRGB(orig, width: w, height: h, sigma: 8.0)
-        var detail = [Float](repeating: 0, count: orig.count)
-        for i in orig.indices { detail[i] = orig[i] - field[i] }
-        return PreparedBackdrop(id: UUID(), field: field, detail: detail)
+
+        let lMed = median(Ls)
+        let aMed = median(As)
+        let bMed = median(Bs)
+        let medChroma = hypot(aMed, bMed)
+
+        // Candidate B: direct poster field, calibrated Oklab grading.
+        let lBase = min(0.57, max(0.18, 0.0443 + 0.6450 * lMed))
+        let globalChromaScale = 0.8978
+        let baseA = aMed * globalChromaScale
+        let baseB = bMed * globalChromaScale
+        var sLarr = [Double](repeating: 0, count: count)
+        var sAarr = [Double](repeating: 0, count: count)
+        var sBarr = [Double](repeating: 0, count: count)
+        var bL = [Double](repeating: 0, count: count)
+        var bA = [Double](repeating: 0, count: count)
+        var bB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            // Slight centre warp: sample position pulled toward centre so a
+            // central subject spreads instead of stacking.
+            let x = Double(idx % side) / Double(side - 1)
+            let y = Double(idx / side) / Double(side - 1)
+            let wx = 0.5 + (x - 0.5) * 0.9060
+            let wy = 0.5 + (y - 0.5) * 0.9060
+            let sx = min(side - 1, max(0, Int((wx * Double(side - 1)).rounded())))
+            let sy = min(side - 1, max(0, Int((wy * Double(side - 1)).rounded())))
+            let sIdx = sy * side + sx
+            sLarr[idx] = Ls[sIdx]; sAarr[idx] = As[sIdx]; sBarr[idx] = Bs[sIdx]
+            let dL = Ls[sIdx] - lMed
+            let compressedDL: Double
+            if dL >= 0 {
+                compressedDL = 0.1138 * 0.22 * tanh(dL / 0.22)
+            } else {
+                compressedDL = 0.6771 * 0.25 * tanh(dL / 0.25)
+            }
+            bL[idx] = min(0.60, max(0.14, lBase + compressedDL))
+            let pxChroma = hypot(As[sIdx], Bs[sIdx])
+            let brightOutlier = min(1.0, max(0.0, (dL - 0.08) / 0.25))
+            let achromaticFactor = 1.0 - min(1.0, max(0.0, pxChroma / 0.08))
+            let localWeight = 0.4265 * (1.0 - 0.3923 * brightOutlier * achromaticFactor)
+            bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
+            bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
+        }
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 5.2027)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 5.2027)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 5.2027)
+
+        // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
+        let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
+        var aL = [Double](repeating: 0, count: count)
+        var aA = [Double](repeating: 0, count: count)
+        var aB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            let x = Double(idx % side) / Double(side - 1)
+            let y = Double(idx / side) / Double(side - 1)
+            var wSum = 0.0, lSum = 0.0, aSum = 0.0, bSum = 0.0
+            for c in clusters {
+                let dx = x - c.x, dy = y - c.y
+                let d2 = dx * dx + dy * dy
+                let w = c.weight / pow(d2 + 0.01, 2.0)
+                wSum += w
+                lSum += w * c.L; aSum += w * c.a; bSum += w * c.b
+            }
+            aL[idx] = lSum / wSum; aA[idx] = aSum / wSum; aB[idx] = bSum / wSum
+        }
+        // Flatten A toward its median; add spatial chroma residuals.
+        let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 5.2027)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 5.2027)
+        for idx in 0..<count {
+            aL[idx] = aLMed + (aL[idx] - aLMed) * 0.5412
+            aA[idx] = aAMed + (aA[idx] - aAMed) * 0.3694 + resA[idx] * 0.3256
+            aB[idx] = aBMed + (aB[idx] - aBMed) * 0.3694 + resB[idx] * 0.3256
+        }
+
+        // Composition: blend ratio from poster median lightness/chroma,
+        // then one final grading pass. Device correction (build108 on
+        // Aziz's iPad): light covers collapsed to dark neutral grey --
+        // the blend dragged the sky field toward the dark field and
+        // extendedLinear mesh blending desaturated it further. The
+        // lighter the poster, the more the coloured poster field (B)
+        // must dominate instead of being mixed away.
+        let lightFactor = min(1.0, max(0.0, (lMed - 0.45) / 0.20))
+        let wB = min(0.92, max(0.25, 0.3835 + (lMed - 0.35) * 1.1 + medChroma * 0.4 + lightFactor * 0.2198))
+        var outL = [Double](repeating: 0, count: count)
+        var outA = [Double](repeating: 0, count: count)
+        var outB = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            outL[idx] = aL[idx] * (1 - wB) + blurBL[idx] * wB
+            outA[idx] = aA[idx] * (1 - wB) + blurBA[idx] * wB
+            outB[idx] = aB[idx] * (1 - wB) + blurBB[idx] * wB
+        }
+        let oLMed = median(outL), oAMed = median(outA), oBMed = median(outB)
+        // Corrected general rule, calibrated against device measurements:
+        // light covers keep median lightness 0.52-0.55 with chroma eased
+        // 19% (not collapsed) plus a faint warm spatial residual low in
+        // the frame so the subject ghost survives without a patch; dark
+        // covers get only +0.01 lightness so Apple/Gracie/Caramel/Chronic
+        // stay as they were.
+        let lightTargetL = min(0.58, max(0.5491, 0.5491 + (lMed - 0.65) * 0.15))
+        let lightnessShift = lightFactor * (lightTargetL - oLMed) + (1.0 - lightFactor) * (0.0315 - 0.1310 * medChroma)
+        let chromaEase = (1.0 - 0.0434 * lightFactor) * 1.0833 / (1.0 + 0.5961 * medChroma) * (0.7473 + 0.2527 * lightFactor)
+        for idx in 0..<count {
+            let x = Double(idx % side) / Double(side - 1)
+            let y = Double(idx / side) / Double(side - 1)
+            // Lower-field falloff: the concept cloud never reaches
+            // the bottom edge at full strength or full warmth.
+            let lower = pow(min(1.0, max(0.0, (y - 0.45) / 0.55)), 1.5)
+            outL[idx] = oLMed + lightnessShift + -0.0022 + (outL[idx] - oLMed) * 0.95 - 0.1548 * (0.35 + 0.65 * lightFactor) * lower
+            // Midtone richness: chroma is lifted only in the middle
+            // lightness band (bell around L 0.42), so lights stay airy
+            // and darks stay deep -- richness without neon.
+            let midBell = exp(-pow((outL[idx] - 0.42) / 0.20, 2.0))
+            let rich = 1.0 + 0.0930 * midBell
+            // Warm deviations from the poster median are compressed
+            // harder than cool ones: a warm subject on a cool cover
+            // stays a muted cloud, it does not flood the room.
+            var devA = (outA[idx] - oAMed) * 1.0366
+            if devA > 0 { devA *= 0.4675 }
+            outA[idx] = (oAMed * 1.2230 + devA) * chromaEase * rich + -0.0011
+            outB[idx] = (oBMed * 1.2230 + (outB[idx] - oBMed) * 1.0366) * chromaEase * rich + -0.0085
+            outA[idx] -= 0.0208 * lightFactor * lower
+            outB[idx] -= 0.0145 * lightFactor * lower
+            if lightFactor > 0 {
+                let dx = (x - 0.50) / 0.2800
+                let dy = (y - 0.6244) / 0.2200
+                let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
+                outA[idx] += 0.0193 * ghost
+                outB[idx] += 0.0017 * ghost
+            }
+        }
+        // Poster structure residual (PV-0004): build122 passed the
+        // colour gate yet read as a smeared pink blob because the
+        // heavily blurred field erased the poster's own shape. Add
+        // back the mid-frequency deviation of the sampled poster
+        // field from its heavily blurred self -- zero-mean, so mean
+        // colour stays while subject edges/shape survive as a
+        // blurred image, for every poster by the same rule.
+        let detL = zip(gaussianBlur2D(sLarr, size: side, sigma: 1.1404),
+                       gaussianBlur2D(sLarr, size: side, sigma: 5.2027)).map { $0 - $1 }
+        let detA = zip(gaussianBlur2D(sAarr, size: side, sigma: 1.1404),
+                       gaussianBlur2D(sAarr, size: side, sigma: 5.2027)).map { $0 - $1 }
+        let detB = zip(gaussianBlur2D(sBarr, size: side, sigma: 1.1404),
+                       gaussianBlur2D(sBarr, size: side, sigma: 5.2027)).map { $0 - $1 }
+        for idx in 0..<count {
+            outL[idx] += detL[idx] * 0.3201
+            outA[idx] += detA[idx] * 0.4433
+            outB[idx] += detB[idx] * 0.4433
+        }
+        let oAMedFinal = median(outA), oBMedFinal = median(outB)
+
+        var outBytes = [UInt8](repeating: 255, count: count * 4)
+        for idx in 0..<count {
+            let rgb = oklabToGamutSafeSRGB(L: outL[idx], a: outA[idx], b: outB[idx])
+            let off = idx * 4
+            outBytes[off] = UInt8(min(255, max(0, Int((rgb.r * 255.0).rounded()))))
+            outBytes[off + 1] = UInt8(min(255, max(0, Int((rgb.g * 255.0).rounded()))))
+            outBytes[off + 2] = UInt8(min(255, max(0, Int((rgb.b * 255.0).rounded()))))
+            outBytes[off + 3] = 255
+        }
+        let edgeVignette = lMed > 0.62 ? 0.0000 : 0.1006
+        return (outBytes, edgeVignette)
     }
 
+    private struct Cluster {
+        var L: Double; var a: Double; var b: Double
+        var x: Double; var y: Double; var weight: Double
+    }
+
+
+    /// Composition from make_luxury_deep_field.py render(): two
+    /// aspect-fill layers of the field texture (second soft-light),
+    /// saturation/contrast, render blur, velvet vignette, top
+    /// light, linear + bottom + side shades, grain. Rendered once
+    /// per poster at canvas resolution; motion is step 2.
+    nonisolated private static func composeField(tex: [UInt8], vignette: Double) -> [Float] {
+        let W = canvasW, H = canvasH, side = 128
+        func layer(scale: Double, ox: Double, oy: Double) -> [Float] {
+            let dw = Double(W) * scale, dh = Double(H) * scale
+            let big = max(dw, dh)
+            let cropX = (big - dw) / 2, cropY = (big - dh) / 2
+            let cx = (Double(W) - dw) / 2 + ox, cy = (Double(H) - dh) / 2 + oy
+            var out = [Float](repeating: 0, count: W * H * 3)
+            for y in 0..<H {
+                for x in 0..<W {
+                    let u = ((Double(x) - cx) + cropX) / big * Double(side - 1)
+                    let v = ((Double(y) - cy) + cropY) / big * Double(side - 1)
+                    let x0 = min(max(Int(floor(u)), 0), side - 2)
+                    let y0 = min(max(Int(floor(v)), 0), side - 2)
+                    let fx = Float(min(max(u - Double(x0), 0), 1))
+                    let fy = Float(min(max(v - Double(y0), 0), 1))
+                    let i00 = (y0 * side + x0) * 4, i10 = i00 + 4
+                    let i01 = i00 + side * 4, i11 = i01 + 4
+                    let oi = (y * W + x) * 3
+                    for c in 0..<3 {
+                        let top = Float(tex[i00 + c]) * (1 - fx) + Float(tex[i10 + c]) * fx
+                        let bot = Float(tex[i01 + c]) * (1 - fx) + Float(tex[i11 + c]) * fx
+                        out[oi + c] = top * (1 - fy) + bot * fy
+                    }
+                }
+            }
+            return out
+        }
+        let ls = 1.3515
+        let l1 = layer(scale: ls, ox: 0.0997 * Double(W),
+                       oy: 0.0036 * Double(H) + Double(H) * 0.045)
+        let l2 = layer(scale: ls * 1.092,
+                       ox: 0.0997 * Double(W) + cos(1.7) * Double(W) * 0.060,
+                       oy: 0.0036 * Double(H) + sin(0.6) * Double(H) * 0.050)
+        var out = [Float](repeating: 0, count: W * H * 3)
+        for i in out.indices {
+            let base = l1[i] / 255, blend = l2[i] / 255
+            let soft = blend <= 0.5 ? base - (1 - 2 * blend) * base * (1 - base)
+                                    : base + (2 * blend - 1) * (sqrt(max(base, 0)) - base)
+            out[i] = (base * (1 - 0.0990) + soft * 0.0990) * 255
+        }
+        for p in 0..<(W * H) {
+            let i = p * 3
+            let gray = 0.2126 * out[i] + 0.7152 * out[i + 1] + 0.0722 * out[i + 2]
+            for c in 0..<3 {
+                var v = gray + (out[i + c] - gray) * 0.9995
+                v = (v - 127.5) * 0.9429 + 127.5
+                out[i + c] = min(255, max(0, v))
+            }
+        }
+        out = gaussianBlurRGB(out, width: W, height: H, sigma: 2.0393 * Double(W) / 800.0)
+        let longSide = Double(max(W, H))
+        for y in 0..<H {
+            let fy = Double(y) / Double(H - 1)
+            var shade = 0.0
+            if fy < 0.22 { shade = 0.04 * (1 - fy / 0.22) }
+            else if fy > 0.78 { shade = 0.05 * (fy - 0.78) / 0.22 }
+            let bs = 0.1458 * pow(min(1.0, max(0.0, (fy - 0.5) / 0.5)), 1.5)
+            for x in 0..<W {
+                let fx = Double(x) / Double(W - 1)
+                let ss = 0.0000 * pow(min(1.0, max(0.0, (abs(fx - 0.5) - 0.32) / 0.18)), 1.5)
+                let r = hypot(Double(x) - Double(W) / 2, Double(y) - Double(H) / 2)
+                let alpha = min(1.0, max(0.0, (r - longSide * 0.20) / (longSide * 0.60))) * vignette
+                let r2 = hypot(Double(x) - Double(W) / 2, Double(y) + 0.15 * Double(H))
+                let a2 = min(1.0, max(0.0, 1 - r2 / (longSide * 0.75))) * (0.055 + 0.0312)
+                let i = (y * W + x) * 3
+                for c in 0..<3 {
+                    var v = Double(out[i + c]) * (1 - alpha)
+                    let base = v / 255
+                    let soft = base + (sqrt(max(base, 0)) - base)
+                    v = (base * (1 - a2) + soft * a2) * 255
+                    v *= (1 - shade) * (1 - bs)
+                    if ss >= 0 { v *= (1 - ss) } else { v += (255 - v) * (-ss) }
+                    out[i + c] = Float(min(255, max(0, v)))
+                }
+            }
+        }
+        return out
+    }
+
+    nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
+        guard let (tex, vignette) = fieldTexture(raw) else { return nil }
+        return PreparedBackdrop(id: UUID(), field: composeField(tex: tex, vignette: vignette), detail: [])
+    }
     /// render() from the script, verbatim constants. Coordinates are
     /// evaluated in script space (1280x720) and halved for the canvas.
     nonisolated private static func render(_ item: PreparedBackdrop, time t: TimeInterval) -> UIImage? {
         let w = canvasW, h = canvasH
         let field = item.field
-        let detail = item.detail
-        // Precompute the separable sine terms (identical math).
+                // Precompute the separable sine terms (identical math).
         var rowDx = [Double](repeating: 0, count: h)
         var rowDy = [Double](repeating: 0, count: h)
         for y in 0..<h {
-            let yy = Double(y) * 2.0
+            let yy = Double(y) * (720.0 / 336.0)
             rowDx[y] = 7.0 * sin(yy / 190.0 + t * 0.55)
             rowDy[y] = 4.0 * sin(yy / 260.0 + t * 0.31)
         }
         var diagDx = [Double](repeating: 0, count: w + h)
         for d in 0..<(w + h) {
-            diagDx[d] = 5.0 * sin(Double(d) * 2.0 / 320.0 - t * 0.38)
+            diagDx[d] = 5.0 * sin(Double(d) * (1280.0 / 448.0) / 320.0 - t * 0.38)
         }
         var colDy = [Double](repeating: 0, count: w)
         for x in 0..<w {
-            colDy[x] = 6.0 * cos(Double(x) * 2.0 / 230.0 - t * 0.47)
+            colDy[x] = 6.0 * cos(Double(x) * (1280.0 / 448.0) / 230.0 - t * 0.47)
         }
         let s = 1.0 + 0.006 * sin(t * 0.9)
         let bright = 1.0 + 0.015 * sin(t * 2.1)
         var bytes = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h {
             for x in 0..<w {
-                let dx = (rowDx[y] + diagDx[x + y]) / 2.0
-                let dy = (colDy[x] + rowDy[y]) / 2.0
+                let dx = (rowDx[y] + diagDx[x + y]) * (448.0 / 1280.0)
+                let dy = (colDy[x] + rowDy[y]) * (336.0 / 720.0)
                 let xs = (Double(x) - Double(w) / 2.0) / s + Double(w) / 2.0 + dx
                 let ys = (Double(y) - Double(h) / 2.0) / s + Double(h) / 2.0 + dy
                 // Bilinear remap, clamped exactly as the script.
@@ -257,7 +528,7 @@ struct OctaveBackdrop: View {
                     let top = field[i00 + c] * (1 - fx) + field[i10 + c] * fx
                     let bot = field[i01 + c] * (1 - fx) + field[i11 + c] * fx
                     let warped = top * (1 - fy) + bot * fy
-                    let v = (warped + detail[di + c]) * Float(bright)
+                    let v = warped * Float(bright)  // detail = 0: UI is real UI above
                     bytes[oi + c] = UInt8(min(255, max(0, v.rounded())))
                 }
             }
@@ -314,6 +585,162 @@ struct OctaveBackdrop: View {
         }
         return out
     }
+}
+
+    /// Deterministic k-means in Oklab; cluster colours are lightness-graded
+    /// (dark covers stay deep, bright covers stay airy) with saturation x0.85.
+    nonisolated private static func extractClusters(Ls: [Double], As: [Double], Bs: [Double], side: Int, k: Int) -> [Cluster] {
+        let count = Ls.count
+        var centers: [(L: Double, a: Double, b: Double)] = (0..<k).map { i in
+            let idx = (i * count / k + count / (2 * k)) % count
+            return (Ls[idx], As[idx], Bs[idx])
+        }
+        var assign = [Int](repeating: 0, count: count)
+        for _ in 0..<12 {
+            for idx in 0..<count {
+                var best = 0, bestD = Double.greatestFiniteMagnitude
+                for c in 0..<k {
+                    let dL = Ls[idx] - centers[c].L
+                    let da = As[idx] - centers[c].a
+                    let db = Bs[idx] - centers[c].b
+                    let d = dL * dL + da * da + db * db
+                    if d < bestD { bestD = d; best = c }
+                }
+                assign[idx] = best
+            }
+            for c in 0..<k {
+                var sL = 0.0, sA = 0.0, sB = 0.0, n = 0.0
+                for idx in 0..<count where assign[idx] == c {
+                    sL += Ls[idx]; sA += As[idx]; sB += Bs[idx]; n += 1
+                }
+                if n > 0 { centers[c] = (sL / n, sA / n, sB / n) }
+            }
+        }
+        let lMed = median(Ls)
+        return (0..<k).map { c in
+            var sX = 0.0, sY = 0.0, n = 0.0
+            for idx in 0..<count where assign[idx] == c {
+                sX += Double(idx % side) / Double(side - 1)
+                sY += Double(idx / side) / Double(side - 1)
+                n += 1
+            }
+            let share = max(n, 1) / Double(count)
+            // Grade: continuous lightness curve, chroma x0.85.
+            let gradedL = min(0.57, max(0.16, 0.05 + 0.70 * centers[c].L))
+            _ = lMed
+            return Cluster(
+                L: gradedL,
+                a: centers[c].a * 0.8896,
+                b: centers[c].b * 0.8896,
+                x: n > 0 ? sX / n : 0.5,
+                y: n > 0 ? sY / n : 0.5,
+                weight: 0.35 + share
+            )
+        }
+    }
+
+    // MARK: - Oklab math & separable blur
+
+    nonisolated private static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
+    }
+
+    nonisolated private static func srgbToLinear(_ c: Double) -> Double {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    nonisolated private static func linearToSRGB(_ c: Double) -> Double {
+        let clamped = min(1.0, max(0.0, c))
+        return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
+    }
+
+    nonisolated private static func linearSRGBToOklab(r: Double, g: Double, b: Double) -> (L: Double, a: Double, b: Double) {
+        let l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+        let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+        let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+        let l_ = cbrt(max(l, 0))
+        let m_ = cbrt(max(m, 0))
+        let s_ = cbrt(max(s, 0))
+        return (
+            L: 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+            a: 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+            b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+        )
+    }
+
+    nonisolated private static func oklabToLinearSRGB(L: Double, a: Double, b: Double) -> (r: Double, g: Double, b: Double) {
+        let l_ = L + 0.3963377774 * a + 0.2158037573 * b
+        let m_ = L - 0.1055613458 * a - 0.0638541728 * b
+        let s_ = L - 0.0894841775 * a - 1.2914855480 * b
+        let l = l_ * l_ * l_
+        let m = m_ * m_ * m_
+        let s = s_ * s_ * s_
+        return (
+            r:  4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        )
+    }
+
+    nonisolated private static func oklabToGamutSafeSRGB(L: Double, a: Double, b: Double) -> (r: Double, g: Double, b: Double) {
+        let lin = oklabToLinearSRGB(L: L, a: a, b: b)
+        if lin.r >= 0, lin.r <= 1, lin.g >= 0, lin.g <= 1, lin.b >= 0, lin.b <= 1 {
+            return (linearToSRGB(lin.r), linearToSRGB(lin.g), linearToSRGB(lin.b))
+        }
+        var lo = 0.0, hi = 1.0
+        var best = oklabToLinearSRGB(L: L, a: 0, b: 0)
+        for _ in 0..<8 {
+            let mid = (lo + hi) * 0.5
+            let candidate = oklabToLinearSRGB(L: L, a: a * mid, b: b * mid)
+            if candidate.r >= 0, candidate.r <= 1, candidate.g >= 0, candidate.g <= 1, candidate.b >= 0, candidate.b <= 1 {
+                best = candidate
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return (linearToSRGB(best.r), linearToSRGB(best.g), linearToSRGB(best.b))
+    }
+
+    nonisolated private static func gaussianBlur2D(_ input: [Double], size: Int, sigma: Double) -> [Double] {
+        let radius = max(1, Int((sigma * 2.5).rounded(.up)))
+        var kernel = [Double](repeating: 0, count: radius * 2 + 1)
+        var sum = 0.0
+        for i in -radius...radius {
+            let w = exp(-Double(i * i) / (2.0 * sigma * sigma))
+            kernel[i + radius] = w
+            sum += w
+        }
+        for i in kernel.indices { kernel[i] /= sum }
+
+        var temp = [Double](repeating: 0, count: size * size)
+        var out = [Double](repeating: 0, count: size * size)
+        for y in 0..<size {
+            let row = y * size
+            for x in 0..<size {
+                var acc = 0.0
+                for k in -radius...radius {
+                    let sx = min(size - 1, max(0, x + k))
+                    acc += input[row + sx] * kernel[k + radius]
+                }
+                temp[row + x] = acc
+            }
+        }
+        for y in 0..<size {
+            for x in 0..<size {
+                var acc = 0.0
+                for k in -radius...radius {
+                    let sy = min(size - 1, max(0, y + k))
+                    acc += temp[sy * size + x] * kernel[k + radius]
+                }
+                out[y * size + x] = acc
+            }
+        }
+        return out
+    }
+}
+
 }
 
 
