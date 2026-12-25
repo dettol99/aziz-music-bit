@@ -1,0 +1,1041 @@
+== simbuild 11:43:06
+    cd /Users/runner/work/aziz-music-bit/aziz-music-bit/App
+    /usr/bin/touch -c /Users/runner/work/aziz-music-bit/aziz-music-bit/simbuild/Build/Products/Debug-iphonesimulator/BitChord.app
+
+** BUILD SUCCEEDED **
+
+APP=simbuild/Build/Products/Debug-iphonesimulator/BitChord.app
+BID=com.music.bitchord
+    iPad Pro 13-inch (M5) (E3F9CE40-BF5B-4937-B890-012B8DAEBB96) (Shutdown) 
+    iPad Pro 11-inch (M5) (BF9531A2-38C7-4CE1-B52D-5B2AF4F4D9F9) (Shutdown) 
+    iPad mini (A17 Pro) (A218BB61-D4F7-44BB-BDD1-5FF9FDCFB536) (Shutdown) 
+    iPad (A16) (D18F3B3A-73B2-4017-96F1-278222E07346) (Shutdown) 
+    iPad Air 13-inch (M3) (EB69A3EB-04DD-4A16-B613-9C099A599CF0) (Shutdown) 
+== boot/install UDID=E3F9CE40-BF5B-4937-B890-012B8DAEBB96 11:50:13
+Monitoring boot status for iPad Pro 13-inch (M5) (E3F9CE40-BF5B-4937-B890-012B8DAEBB96).
+[2026-12-25 11:50:29 +0000] Status=1, isTerminal=NO, Elapsed=00:09.
+	Waiting on BackBoard
+
+[2026-12-25 11:50:40 +0000] Status=2, isTerminal=NO, Elapsed=00:21.
+	Waiting on Data Migration
+		Reason:Gathering plugins
+		Migration Elapsed:00:04 seconds
+
+[2026-12-25 11:50:40 +0000] Status=2, isTerminal=NO, Elapsed=00:21.
+	Waiting on Data Migration
+		Reason:Gathering plugins
+		Migration Elapsed:00:04 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:22.
+	Waiting on Data Migration
+		Reason:Gathering plugins
+		Migration Elapsed:00:04 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:23.
+	Waiting on Data Migration
+		Reason:Gathering plugins
+		Migration Elapsed:00:05 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileContainerManager.ContainerMigrator (ContainerMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:06 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileContainerManager.ContainerMigrator (ContainerMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:07 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:27.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileContainerManager.ContainerMigrator (ContainerMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:08 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:29.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:09 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:30.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:12 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:31.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:12 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:31.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:13 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:33.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:14 seconds
+
+[2026-12-25 11:50:53 +0000] Status=2, isTerminal=NO, Elapsed=00:33.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:15 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:34.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:16 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:36.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:17 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:39.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:18 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:40.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:21 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:41.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:22 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:42.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:24 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:42.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:24 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:43.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:25 seconds
+
+[2026-12-25 11:51:03 +0000] Status=2, isTerminal=NO, Elapsed=00:44.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:26 seconds
+
+[2026-12-25 11:51:04 +0000] Status=2, isTerminal=NO, Elapsed=00:45.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:27 seconds
+
+[2026-12-25 11:51:05 +0000] Status=2, isTerminal=NO, Elapsed=00:46.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:28 seconds
+
+[2026-12-25 11:51:07 +0000] Status=2, isTerminal=NO, Elapsed=00:48.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:29 seconds
+
+[2026-12-25 11:51:08 +0000] Status=2, isTerminal=NO, Elapsed=00:49.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:30 seconds
+
+[2026-12-25 11:51:09 +0000] Status=2, isTerminal=NO, Elapsed=00:49.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:31 seconds
+
+[2026-12-25 11:51:09 +0000] Status=2, isTerminal=NO, Elapsed=00:50.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:32 seconds
+
+[2026-12-25 11:51:11 +0000] Status=2, isTerminal=NO, Elapsed=00:52.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:33 seconds
+
+[2026-12-25 11:51:11 +0000] Status=2, isTerminal=NO, Elapsed=00:52.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:34 seconds
+
+[2026-12-25 11:51:13 +0000] Status=2, isTerminal=NO, Elapsed=00:53.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:35 seconds
+
+[2026-12-25 11:51:13 +0000] Status=2, isTerminal=NO, Elapsed=00:54.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:36 seconds
+
+[2026-12-25 11:51:14 +0000] Status=2, isTerminal=NO, Elapsed=00:55.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:37 seconds
+
+[2026-12-25 11:51:15 +0000] Status=2, isTerminal=NO, Elapsed=00:56.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:38 seconds
+
+[2026-12-25 11:51:16 +0000] Status=2, isTerminal=NO, Elapsed=00:57.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:39 seconds
+
+[2026-12-25 11:51:17 +0000] Status=2, isTerminal=NO, Elapsed=00:58.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:40 seconds
+
+[2026-12-25 11:51:18 +0000] Status=2, isTerminal=NO, Elapsed=00:59.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:41 seconds
+
+[2026-12-25 11:51:19 +0000] Status=2, isTerminal=NO, Elapsed=01:00.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:42 seconds
+
+[2026-12-25 11:51:20 +0000] Status=2, isTerminal=NO, Elapsed=01:01.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:43 seconds
+
+[2026-12-25 11:51:21 +0000] Status=2, isTerminal=NO, Elapsed=01:02.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:44 seconds
+
+[2026-12-25 11:51:22 +0000] Status=2, isTerminal=NO, Elapsed=01:03.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:45 seconds
+
+[2026-12-25 11:51:23 +0000] Status=2, isTerminal=NO, Elapsed=01:04.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:46 seconds
+
+[2026-12-25 11:51:24 +0000] Status=2, isTerminal=NO, Elapsed=01:05.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:47 seconds
+
+[2026-12-25 11:51:25 +0000] Status=2, isTerminal=NO, Elapsed=01:06.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:48 seconds
+
+[2026-12-25 11:51:26 +0000] Status=2, isTerminal=NO, Elapsed=01:07.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:49 seconds
+
+[2026-12-25 11:51:27 +0000] Status=2, isTerminal=NO, Elapsed=01:08.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:50 seconds
+
+[2026-12-25 11:51:28 +0000] Status=2, isTerminal=NO, Elapsed=01:09.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:51 seconds
+
+[2026-12-25 11:51:29 +0000] Status=2, isTerminal=NO, Elapsed=01:10.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:52 seconds
+
+[2026-12-25 11:51:30 +0000] Status=2, isTerminal=NO, Elapsed=01:11.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:53 seconds
+
+[2026-12-25 11:51:31 +0000] Status=2, isTerminal=NO, Elapsed=01:12.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:54 seconds
+
+[2026-12-25 11:51:32 +0000] Status=2, isTerminal=NO, Elapsed=01:13.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:55 seconds
+
+[2026-12-25 11:51:33 +0000] Status=2, isTerminal=NO, Elapsed=01:14.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:56 seconds
+
+[2026-12-25 11:51:34 +0000] Status=2, isTerminal=NO, Elapsed=01:15.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:57 seconds
+
+[2026-12-25 11:51:35 +0000] Status=2, isTerminal=NO, Elapsed=01:16.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:58 seconds
+
+[2026-12-25 11:51:36 +0000] Status=2, isTerminal=NO, Elapsed=01:17.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:59 seconds
+
+[2026-12-25 11:51:37 +0000] Status=2, isTerminal=NO, Elapsed=01:18.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:00 seconds
+
+[2026-12-25 11:51:38 +0000] Status=2, isTerminal=NO, Elapsed=01:19.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:01 seconds
+
+[2026-12-25 11:51:39 +0000] Status=2, isTerminal=NO, Elapsed=01:20.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:02 seconds
+
+[2026-12-25 11:51:40 +0000] Status=2, isTerminal=NO, Elapsed=01:21.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:03 seconds
+
+[2026-12-25 11:51:41 +0000] Status=2, isTerminal=NO, Elapsed=01:22.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:04 seconds
+
+[2026-12-25 11:51:42 +0000] Status=2, isTerminal=NO, Elapsed=01:23.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:05 seconds
+
+[2026-12-25 11:51:43 +0000] Status=2, isTerminal=NO, Elapsed=01:24.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:06 seconds
+
+[2026-12-25 11:51:44 +0000] Status=2, isTerminal=NO, Elapsed=01:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:07 seconds
+
+[2026-12-25 11:51:45 +0000] Status=2, isTerminal=NO, Elapsed=01:26.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:08 seconds
+
+[2026-12-25 11:51:46 +0000] Status=2, isTerminal=NO, Elapsed=01:27.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:09 seconds
+
+[2026-12-25 11:51:47 +0000] Status=2, isTerminal=NO, Elapsed=01:28.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:10 seconds
+
+[2026-12-25 11:51:48 +0000] Status=2, isTerminal=NO, Elapsed=01:29.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:11 seconds
+
+[2026-12-25 11:51:49 +0000] Status=2, isTerminal=NO, Elapsed=01:30.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:12 seconds
+
+[2026-12-25 11:51:50 +0000] Status=2, isTerminal=NO, Elapsed=01:31.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:13 seconds
+
+[2026-12-25 11:51:51 +0000] Status=2, isTerminal=NO, Elapsed=01:32.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:14 seconds
+
+[2026-12-25 11:51:52 +0000] Status=2, isTerminal=NO, Elapsed=01:33.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:15 seconds
+
+[2026-12-25 11:51:53 +0000] Status=2, isTerminal=NO, Elapsed=01:34.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:16 seconds
+
+[2026-12-25 11:51:54 +0000] Status=2, isTerminal=NO, Elapsed=01:35.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:17 seconds
+
+[2026-12-25 11:51:55 +0000] Status=2, isTerminal=NO, Elapsed=01:36.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:18 seconds
+
+[2026-12-25 11:51:56 +0000] Status=2, isTerminal=NO, Elapsed=01:37.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:19 seconds
+
+[2026-12-25 11:51:57 +0000] Status=2, isTerminal=NO, Elapsed=01:38.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:20 seconds
+
+[2026-12-25 11:51:58 +0000] Status=2, isTerminal=NO, Elapsed=01:39.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:21 seconds
+
+[2026-12-25 11:51:59 +0000] Status=2, isTerminal=NO, Elapsed=01:40.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:22 seconds
+
+[2026-12-25 11:52:00 +0000] Status=2, isTerminal=NO, Elapsed=01:41.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:23 seconds
+
+[2026-12-25 11:52:01 +0000] Status=2, isTerminal=NO, Elapsed=01:42.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:24 seconds
+
+[2026-12-25 11:52:02 +0000] Status=2, isTerminal=NO, Elapsed=01:43.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:25 seconds
+
+[2026-12-25 11:52:03 +0000] Status=2, isTerminal=NO, Elapsed=01:44.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:26 seconds
+
+[2026-12-25 11:52:04 +0000] Status=2, isTerminal=NO, Elapsed=01:45.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:27 seconds
+
+[2026-12-25 11:52:05 +0000] Status=2, isTerminal=NO, Elapsed=01:46.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:28 seconds
+
+[2026-12-25 11:52:06 +0000] Status=2, isTerminal=NO, Elapsed=01:47.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:29 seconds
+
+[2026-12-25 11:52:07 +0000] Status=2, isTerminal=NO, Elapsed=01:48.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:30 seconds
+
+[2026-12-25 11:52:08 +0000] Status=2, isTerminal=NO, Elapsed=01:49.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:31 seconds
+
+[2026-12-25 11:52:09 +0000] Status=2, isTerminal=NO, Elapsed=01:50.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:32 seconds
+
+[2026-12-25 11:52:10 +0000] Status=2, isTerminal=NO, Elapsed=01:51.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:33 seconds
+
+[2026-12-25 11:52:11 +0000] Status=2, isTerminal=NO, Elapsed=01:52.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:34 seconds
+
+[2026-12-25 11:52:12 +0000] Status=2, isTerminal=NO, Elapsed=01:53.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:35 seconds
+
+[2026-12-25 11:52:13 +0000] Status=2, isTerminal=NO, Elapsed=01:54.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:36 seconds
+
+[2026-12-25 11:52:14 +0000] Status=2, isTerminal=NO, Elapsed=01:55.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:37 seconds
+
+[2026-12-25 11:52:15 +0000] Status=2, isTerminal=NO, Elapsed=01:56.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:38 seconds
+
+[2026-12-25 11:52:16 +0000] Status=2, isTerminal=NO, Elapsed=01:57.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:39 seconds
+
+[2026-12-25 11:52:17 +0000] Status=2, isTerminal=NO, Elapsed=01:58.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:40 seconds
+
+[2026-12-25 11:52:18 +0000] Status=2, isTerminal=NO, Elapsed=01:59.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:41 seconds
+
+[2026-12-25 11:52:19 +0000] Status=2, isTerminal=NO, Elapsed=02:00.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:42 seconds
+
+[2026-12-25 11:52:20 +0000] Status=2, isTerminal=NO, Elapsed=02:01.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:43 seconds
+
+[2026-12-25 11:52:21 +0000] Status=2, isTerminal=NO, Elapsed=02:02.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:44 seconds
+
+[2026-12-25 11:52:22 +0000] Status=2, isTerminal=NO, Elapsed=02:03.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:45 seconds
+
+[2026-12-25 11:52:23 +0000] Status=2, isTerminal=NO, Elapsed=02:04.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:46 seconds
+
+[2026-12-25 11:52:24 +0000] Status=2, isTerminal=NO, Elapsed=02:05.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:47 seconds
+
+[2026-12-25 11:52:25 +0000] Status=2, isTerminal=NO, Elapsed=02:06.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:48 seconds
+
+[2026-12-25 11:52:26 +0000] Status=2, isTerminal=NO, Elapsed=02:07.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:49 seconds
+
+[2026-12-25 11:52:27 +0000] Status=2, isTerminal=NO, Elapsed=02:08.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:50 seconds
+
+[2026-12-25 11:52:28 +0000] Status=2, isTerminal=NO, Elapsed=02:09.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:51 seconds
+
+[2026-12-25 11:52:29 +0000] Status=2, isTerminal=NO, Elapsed=02:10.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:52 seconds
+
+[2026-12-25 11:52:30 +0000] Status=2, isTerminal=NO, Elapsed=02:11.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:53 seconds
+
+[2026-12-25 11:52:31 +0000] Status=2, isTerminal=NO, Elapsed=02:12.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:54 seconds
+
+[2026-12-25 11:52:32 +0000] Status=2, isTerminal=NO, Elapsed=02:13.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:55 seconds
+
+[2026-12-25 11:52:33 +0000] Status=2, isTerminal=NO, Elapsed=02:14.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:56 seconds
+
+[2026-12-25 11:52:34 +0000] Status=2, isTerminal=NO, Elapsed=02:15.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:57 seconds
+
+[2026-12-25 11:52:35 +0000] Status=2, isTerminal=NO, Elapsed=02:16.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:58 seconds
+
+[2026-12-25 11:52:36 +0000] Status=2, isTerminal=NO, Elapsed=02:17.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:59 seconds
+
+[2026-12-25 11:52:37 +0000] Status=2, isTerminal=NO, Elapsed=02:18.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:00 seconds
+
+[2026-12-25 11:52:38 +0000] Status=2, isTerminal=NO, Elapsed=02:19.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:01 seconds
+
+[2026-12-25 11:52:39 +0000] Status=2, isTerminal=NO, Elapsed=02:20.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:02 seconds
+
+[2026-12-25 11:52:40 +0000] Status=2, isTerminal=NO, Elapsed=02:21.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:03 seconds
+
+[2026-12-25 11:52:41 +0000] Status=2, isTerminal=NO, Elapsed=02:22.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:04 seconds
+
+[2026-12-25 11:52:42 +0000] Status=2, isTerminal=NO, Elapsed=02:23.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:05 seconds
+
+[2026-12-25 11:52:49 +0000] Status=2, isTerminal=NO, Elapsed=02:26.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:07 seconds
+
+[2026-12-25 11:52:49 +0000] Status=2, isTerminal=NO, Elapsed=02:28.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:09 seconds
+
+[2026-12-25 11:52:49 +0000] Status=2, isTerminal=NO, Elapsed=02:29.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:11 seconds
+
+[2026-12-25 11:52:50 +0000] Status=2, isTerminal=NO, Elapsed=02:31.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:12 seconds
+
+[2026-12-25 11:52:54 +0000] Status=2, isTerminal=NO, Elapsed=02:32.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:13 seconds
+
+[2026-12-25 11:52:54 +0000] Status=2, isTerminal=NO, Elapsed=02:33.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:15 seconds
+
+[2026-12-25 11:52:54 +0000] Status=2, isTerminal=NO, Elapsed=02:34.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:16 seconds
+
+[2026-12-25 11:52:56 +0000] Status=2, isTerminal=NO, Elapsed=02:35.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:17 seconds
+
+[2026-12-25 11:52:56 +0000] Status=2, isTerminal=NO, Elapsed=02:36.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:18 seconds
+
+[2026-12-25 11:52:56 +0000] Status=2, isTerminal=NO, Elapsed=02:37.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:18 seconds
+
+[2026-12-25 11:52:56 +0000] Status=2, isTerminal=NO, Elapsed=02:37.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:19 seconds
+
+[2026-12-25 11:52:58 +0000] Status=2, isTerminal=NO, Elapsed=02:38.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:20 seconds
+
+[2026-12-25 11:53:00 +0000] Status=2, isTerminal=NO, Elapsed=02:39.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:21 seconds
+
+[2026-12-25 11:53:00 +0000] Status=2, isTerminal=NO, Elapsed=02:40.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:22 seconds
+
+[2026-12-25 11:53:01 +0000] Status=2, isTerminal=NO, Elapsed=02:41.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:23 seconds
+
+[2026-12-25 11:53:02 +0000] Status=2, isTerminal=NO, Elapsed=02:42.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:24 seconds
+
+[2026-12-25 11:53:02 +0000] Status=2, isTerminal=NO, Elapsed=02:43.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:25 seconds
+
+[2026-12-25 11:53:05 +0000] Status=2, isTerminal=NO, Elapsed=02:45.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:26 seconds
+
+[2026-12-25 11:53:05 +0000] Status=2, isTerminal=NO, Elapsed=02:45.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:27 seconds
+
+[2026-12-25 11:53:05 +0000] Status=2, isTerminal=NO, Elapsed=02:46.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:28 seconds
+
+[2026-12-25 11:53:07 +0000] Status=2, isTerminal=NO, Elapsed=02:47.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:29 seconds
+
+[2026-12-25 11:53:09 +0000] Status=2, isTerminal=NO, Elapsed=02:48.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:02:30 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=02:50.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileGestalt.MobileGestaltMigrator (MobileGestaltMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:31 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=02:53.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileGestalt.MobileGestaltMigrator (MobileGestaltMigrator.migrator, user-agnostic)
+		Migration Elapsed:02:33 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=02:56.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.WebBookmarks.migrator (WebBookmarks.migrator)
+		Migration Elapsed:02:35 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=02:57.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
+		Migration Elapsed:02:38 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=02:58.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
+		Migration Elapsed:02:39 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:01.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
+		Migration Elapsed:02:41 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:03.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.locationd.migrator (CoreLocationMigrator.migrator) (Concurrent: Running plugin com.apple.MobileSlideShow (MobileSlideShow.migrator, concurrent after com.apple.accounts.migrator))
+		Migration Elapsed:02:44 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:04.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.mdm.migrator (MCMDM.migrator)
+		Migration Elapsed:02:46 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:06.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.mdm.migrator (MCMDM.migrator)
+		Migration Elapsed:02:47 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:07.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.cloudrecents.migrator (CloudRecentsMigrator.migrator)
+		Migration Elapsed:02:48 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:07.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:49 seconds
+
+[2026-12-25 11:53:31 +0000] Status=2, isTerminal=NO, Elapsed=03:09.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:50 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:09.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:51 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:10.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:52 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:11.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:53 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:13.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:54 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:13.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:55 seconds
+
+[2026-12-25 11:53:34 +0000] Status=2, isTerminal=NO, Elapsed=03:14.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:56 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:15.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.CloudTabsMigrator.migrator (CloudTabsMigrator.migrator)
+		Migration Elapsed:02:57 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:17.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.keyboards.migrator (KeyboardMigrator.migrator)
+		Migration Elapsed:02:58 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:18.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.keyboards.uimigrator (KeyboardUIMigrator.migrator)
+		Migration Elapsed:03:00 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:20.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.keyboards.uimigrator (KeyboardUIMigrator.migrator)
+		Migration Elapsed:03:01 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:21.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.keyboards.uimigrator (KeyboardUIMigrator.migrator)
+		Migration Elapsed:03:02 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:22.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.message.AccountsMigrator (MessageAccountsMigrator.migrator)
+		Migration Elapsed:03:03 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:23.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.message.AccountsMigrator (MessageAccountsMigrator.migrator)
+		Migration Elapsed:03:04 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:23.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.message.AccountsMigrator (MessageAccountsMigrator.migrator)
+		Migration Elapsed:03:05 seconds
+
+[2026-12-25 11:53:43 +0000] Status=2, isTerminal=NO, Elapsed=03:24.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:03:06 seconds
+
+[2026-12-25 11:53:44 +0000] Status=2, isTerminal=NO, Elapsed=03:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:03:07 seconds
+
+[2026-12-25 11:53:47 +0000] Status=2, isTerminal=NO, Elapsed=03:26.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:03:08 seconds
+
+[2026-12-25 11:53:47 +0000] Status=2, isTerminal=NO, Elapsed=03:27.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:03:09 seconds
+
+[2026-12-25 11:53:50 +0000] Status=2, isTerminal=NO, Elapsed=03:29.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:03:10 seconds
+
+[2026-12-25 11:53:52 +0000] Status=4, isTerminal=NO, Elapsed=03:31.
+	Waiting on System App
+
+[2026-12-25 11:53:52 +0000] Status=4, isTerminal=NO, Elapsed=03:31.
+	Waiting on System App
+
+[2026-12-25 11:53:53 +0000] Status=4, isTerminal=NO, Elapsed=03:33.
+	Waiting on System App
+
+[2026-12-25 11:53:53 +0000] Status=4, isTerminal=NO, Elapsed=03:33.
+	Waiting on System App
+
+[2026-12-25 11:53:53 +0000] Status=4, isTerminal=NO, Elapsed=03:34.
+	Waiting on System App
+
+[2026-12-25 11:53:56 +0000] Status=4, isTerminal=NO, Elapsed=03:35.
+	Waiting on System App
+
+[2026-12-25 11:53:57 +0000] Status=4, isTerminal=NO, Elapsed=03:36.
+	Waiting on System App
+
+[2026-12-25 11:53:57 +0000] Status=4, isTerminal=NO, Elapsed=03:37.
+	Waiting on System App
+
+[2026-12-25 11:53:57 +0000] Status=4, isTerminal=NO, Elapsed=03:38.
+	Waiting on System App
+
+[2026-12-25 11:53:59 +0000] Status=4, isTerminal=NO, Elapsed=03:39.
+	Waiting on System App
+
+[2026-12-25 11:54:01 +0000] Status=4, isTerminal=NO, Elapsed=03:40.
+	Waiting on System App
+
+[2026-12-25 11:54:01 +0000] Status=4, isTerminal=NO, Elapsed=03:41.
+	Waiting on System App
+
+[2026-12-25 11:54:02 +0000] Status=4, isTerminal=NO, Elapsed=03:42.
+	Waiting on System App
+
+[2026-12-25 11:54:03 +0000] Status=4, isTerminal=NO, Elapsed=03:43.
+	Waiting on System App
+
+[2026-12-25 11:54:06 +0000] Status=4, isTerminal=NO, Elapsed=03:45.
+	Waiting on System App
+
+[2026-12-25 11:54:06 +0000] Status=4, isTerminal=NO, Elapsed=03:45.
+	Waiting on System App
+
+[2026-12-25 11:54:06 +0000] Status=4, isTerminal=NO, Elapsed=03:46.
+	Waiting on System App
+
+[2026-12-25 11:54:07 +0000] Status=4, isTerminal=NO, Elapsed=03:47.
+	Waiting on System App
+
+[2026-12-25 11:54:08 +0000] Status=4, isTerminal=NO, Elapsed=03:49.
+	Waiting on System App
+
+[2026-12-25 11:54:08 +0000] Status=4, isTerminal=NO, Elapsed=03:49.
+	Waiting on System App
+
+[2026-12-25 11:54:11 +0000] Status=4, isTerminal=NO, Elapsed=03:51.
+	Waiting on System App
+
+[2026-12-25 11:54:11 +0000] Status=4, isTerminal=NO, Elapsed=03:51.
+	Waiting on System App
+
+[2026-12-25 11:54:11 +0000] Status=4, isTerminal=NO, Elapsed=03:52.
+	Waiting on System App
+
+[2026-12-25 11:54:15 +0000] Status=4, isTerminal=NO, Elapsed=03:54.
+	Waiting on System App
+
+[2026-12-25 11:54:15 +0000] Status=4, isTerminal=NO, Elapsed=03:54.
+	Waiting on System App
+
+[2026-12-25 11:54:15 +0000] Status=4, isTerminal=NO, Elapsed=03:55.
+	Waiting on System App
+
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 5: 43393 Alarm clock: 14         perl -e 'alarm 240; exec @ARGV' xcrun simctl "$@"
+simctl failed: bootstatus E3F9CE40-BF5B-4937-B890-012B8DAEBB96 -b
+== installed com.music.bitchord 11:56:33
+launched (1): com.music.bitchord: 47748
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 47771 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/home.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 47817 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/home.png
+launched (1): com.music.bitchord: 48840
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 49007 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/realplayer-olivia.png
+2026-12-25 12:00:32.265 E  BitChord[48840:202ea] [com.music.bitchord:StreamResolution] YouTube: no client could play it (4818ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-25 12:00:32.266 E  BitChord[48840:202ea] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-25 12:00:35.719 E  BitChord[48840:202ea] [com.music.bitchord:StreamResolution] YouTube: no client could play it (3452ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+BitChordCore.AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+2026-12-25 12:00:35.749 E  BitChord[48840:20046] [com.music.bitchord:Playback] playback failed for f6aea986-b16e-419a-9a9d-dc21f6188238|Rt9tW3cMLhI at 76.0s: AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+BitChordCore.AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+2026-12-25 12:00:35.757 E  BitChord[48840:20046] [com.music.bitchord:Player] playback failed (retrying): Playback failed: Audio unavailable. Try again or check your music sources.
+2026-12-25 12:00:40.390 E  BitChord[48840:202af] [com.music.bitchord:StreamResolution] YouTube: no client could play it (4014ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-25 12:00:40.391 E  BitChord[48840:202af] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-25 12:00:45.952 E  BitChord[48840:202ea] [com.music.bitchord:StreamResolution] YouTube: no client could play it (5560ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-25 12:00:49.646 E  BitChord[48840:2029f] [com.music.bitchord:StreamResolution] YouTube: no client could play it (3240ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-25 12:00:49.647 E  BitChord[48840:2029f] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-25 12:00:53.881 E  BitChord[48840:2029d] [com.music.bitchord:StreamResolution] YouTube: no client could play it (4234ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+BitChordCore.AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+2026-12-25 12:00:53.883 E  BitChord[48840:20046] [com.music.bitchord:Playback] playback failed for f6aea986-b16e-419a-9a9d-dc21f6188238|Rt9tW3cMLhI at 76.0s: AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+BitChordCore.AudioSourcesExhausted(message: "Audio unavailable. Try again or check your music sources.")
+2026-12-25 12:00:53.884 E  BitChord[48840:20046] [com.music.bitchord:Player] playback failed (retrying): Playback failed: Audio unavailable. Try again or check your music sources.
+2026-12-25 12:01:11.221 E  BitChord[48840:2029f] [com.music.bitchord:StreamResolution] YouTube: no client could play it (16966ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-25 12:01:11.222 E  BitChord[48840:2029f] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-25 12:01:16.732 E  BitChord[48840:20b9b] [com.music.bitchord:StreamResolution] YouTube: no client could play it (5509ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+launched (1): com.music.bitchord: 50722
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 50808 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/arabic-olivia.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 50981 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/arabic-olivia.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 51187 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 3: screenshots/arabic-olivia.png
+shot failed: screenshots/arabic-olivia.png
+launched (1): com.music.bitchord: 51953
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 52079 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/player-olivia.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 52289 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/player-olivia.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 52417 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 3: screenshots/player-olivia.png
+shot failed: screenshots/player-olivia.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 52614 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f01.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 52880 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/motion-frames/f01.png
+shot failed: screenshots/motion-frames/f01.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 53802 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f03.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 54069 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/motion-frames/f03.png
+shot failed: screenshots/motion-frames/f03.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 55174 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f04.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 55643 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/motion-frames/f04.png
+shot failed: screenshots/motion-frames/f04.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 55912 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f05.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 57454 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f08.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 57720 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 2: screenshots/motion-frames/f08.png
+shot failed: screenshots/motion-frames/f08.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 58100 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f09.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 58908 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f10.png
+/Users/runner/work/_temp/1d9571a5-d4c2-419d-8ddf-898c0235b243.sh: line 17: 59421 Alarm clock: 14         perl -e 'alarm 20; exec @ARGV' xcrun simctl io "$UDID" screenshot "$1" > /dev/null 2>&1
+shot retry 1: screenshots/motion-frames/f11.png
