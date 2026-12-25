@@ -397,7 +397,7 @@ struct OctaveBackdrop: View {
             var devA = (outA[idx] - oAMed) * 1.0700
             if devA > 0 { devA *= 0.4443 }
             outA[idx] = (oAMed * 1.1818 + devA) * chromaEase * rich + -0.0052
-            outB[idx] = (oBMed * 1.1818 + (outB[idx] - oBMed) * 1.0700) * chromaEase * rich + -0.0061
+            outB[idx] = (oBMed * 1.1818 + (outB[idx] - oBMed) * 1.0700) * chromaEase * rich + -0.0095
             outA[idx] -= 0.0378 * lightFactor * lower
             outB[idx] -= 0.0265 * lightFactor * lower
             if lightFactor > 0 {
