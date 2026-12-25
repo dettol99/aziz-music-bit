@@ -480,12 +480,19 @@ struct OctaveBackdrop: View {
             }
             return out
         }
+        // build155 (Aziz 2026-12-25, Octave refs): one calculated
+        // change from build154 in composeField only -- both layers
+        // shifted down together by 0.18H so half the field is
+        // cropped below the screen (top stretches from the edge
+        // colour = gradient, no clear image), plus one uniform
+        // 0.85 darken multiplier below. fieldTexture, 64 grid,
+        // grade and warp untouched. Sim: diagnosis-155.md.
         let ls = 1.1616
         let l1 = layer(scale: ls, ox: 0.0382 * Double(W),
-                       oy: 0.0008 * Double(H) + Double(H) * 0.045)
+                       oy: 0.0008 * Double(H) + Double(H) * (0.045 + 0.18))
         let l2 = layer(scale: ls * 1.092,
                        ox: 0.0382 * Double(W) + cos(1.7) * Double(W) * 0.060,
-                       oy: 0.0008 * Double(H) + sin(0.6) * Double(H) * 0.050)
+                       oy: 0.0008 * Double(H) + sin(0.6) * Double(H) * 0.050 + Double(H) * 0.18)
         var out = [Float](repeating: 0, count: W * H * 3)
         for i in out.indices {
             let base = l1[i] / 255, blend = l2[i] / 255
@@ -523,7 +530,7 @@ struct OctaveBackdrop: View {
                     let base = v / 255
                     let soft = base + (sqrt(max(base, 0)) - base)
                     v = (base * (1 - a2) + soft * a2) * 255
-                    v *= (1 - shade) * (1 - bs)
+                    v *= (1 - shade) * (1 - bs) * 0.85
                     if ss >= 0 { v *= (1 - ss) } else { v += (255 - v) * (-ss) }
                     out[i + c] = Float(min(255, max(0, v)))
                 }
