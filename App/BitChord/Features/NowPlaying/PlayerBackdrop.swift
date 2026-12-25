@@ -393,16 +393,16 @@ struct OctaveBackdrop: View {
             // harder than cool ones: a warm subject on a cool cover
             // stays a muted cloud, it does not flood the room.
             var devA = (outA[idx] - oAMed) * 1.0776
-            if devA > 0 { devA *= 0.4675 }
+            if devA > 0 { devA *= 0.5200 }
             outA[idx] = (oAMed * 1.2776 + devA) * chromaEase * rich + -0.0011
-            outB[idx] = (oBMed * 1.2776 + (outB[idx] - oBMed) * 1.0776) * chromaEase * rich + -0.0085
-            outA[idx] -= 0.0244 * lightFactor * lower
-            outB[idx] -= 0.0171 * lightFactor * lower
+            outB[idx] = (oBMed * 1.2776 + (outB[idx] - oBMed) * 1.0776) * chromaEase * rich + -0.0130
+            outA[idx] -= 0.0350 * lightFactor * lower
+            outB[idx] -= 0.0245 * lightFactor * lower
             if lightFactor > 0 {
                 let dx = (x - 0.50) / 0.2800
-                let dy = (y - 0.6244) / 0.2200
+                let dy = (y - 0.5400) / 0.2200
                 let ghost = exp(-(dx * dx + dy * dy)) * lightFactor
-                outA[idx] += 0.0176 * ghost
+                outA[idx] += 0.0260 * ghost
                 outB[idx] += 0.0017 * ghost
             }
         }
@@ -507,7 +507,7 @@ struct OctaveBackdrop: View {
             var shade = 0.0
             if fy < 0.22 { shade = 0.04 * (1 - fy / 0.22) }
             else if fy > 0.78 { shade = 0.05 * (fy - 0.78) / 0.22 }
-            let bs = 0.1115 * pow(min(1.0, max(0.0, (fy - 0.5) / 0.5)), 1.5)
+            let bs = 0.0900 * pow(min(1.0, max(0.0, (fy - 0.5) / 0.5)), 1.5)
             for x in 0..<W {
                 let fx = Double(x) / Double(W - 1)
                 let ss = 0.0000 * pow(min(1.0, max(0.0, (abs(fx - 0.5) - 0.32) / 0.18)), 1.5)
