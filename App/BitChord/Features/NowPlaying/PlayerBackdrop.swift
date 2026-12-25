@@ -312,9 +312,9 @@ struct OctaveBackdrop: View {
             bA[idx] = baseA + (As[sIdx] - aMed) * localWeight * globalChromaScale
             bB[idx] = baseB + (Bs[sIdx] - bMed) * localWeight * globalChromaScale
         }
-        let blurBL = gaussianBlur2D(bL, size: side, sigma: 8.0)
-        let blurBA = gaussianBlur2D(bA, size: side, sigma: 8.0)
-        let blurBB = gaussianBlur2D(bB, size: side, sigma: 8.0)
+        let blurBL = gaussianBlur2D(bL, size: side, sigma: 6.5)
+        let blurBA = gaussianBlur2D(bA, size: side, sigma: 6.5)
+        let blurBB = gaussianBlur2D(bB, size: side, sigma: 6.5)
 
         // Candidate A: extracted-colour field (ColorfulX-style, x0.85).
         let clusters = extractClusters(Ls: Ls, As: As, Bs: Bs, side: side, k: 8)
@@ -336,8 +336,8 @@ struct OctaveBackdrop: View {
         }
         // Flatten A toward its median; add spatial chroma residuals.
         let aLMed = median(aL), aAMed = median(aA), aBMed = median(aB)
-        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 8.0)
-        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 8.0)
+        let resA = gaussianBlur2D((0..<count).map { As[$0] - aMed }, size: side, sigma: 6.5)
+        let resB = gaussianBlur2D((0..<count).map { Bs[$0] - bMed }, size: side, sigma: 6.5)
         for idx in 0..<count {
             aL[idx] = aLMed + (aL[idx] - aLMed) * 0.5412
             aA[idx] = aAMed + (aA[idx] - aAMed) * 0.3694 + resA[idx] * 0.3256
@@ -407,16 +407,16 @@ struct OctaveBackdrop: View {
         // field from its heavily blurred self -- zero-mean, so mean
         // colour stays while subject edges/shape survive as a
         // blurred image, for every poster by the same rule.
-        let detL = zip(gaussianBlur2D(sLarr, size: side, sigma: 6.0),
-                       gaussianBlur2D(sLarr, size: side, sigma: 8.0)).map { $0 - $1 }
-        let detA = zip(gaussianBlur2D(sAarr, size: side, sigma: 6.0),
-                       gaussianBlur2D(sAarr, size: side, sigma: 8.0)).map { $0 - $1 }
-        let detB = zip(gaussianBlur2D(sBarr, size: side, sigma: 6.0),
-                       gaussianBlur2D(sBarr, size: side, sigma: 8.0)).map { $0 - $1 }
+        let detL = zip(gaussianBlur2D(sLarr, size: side, sigma: 2.0),
+                       gaussianBlur2D(sLarr, size: side, sigma: 6.5)).map { $0 - $1 }
+        let detA = zip(gaussianBlur2D(sAarr, size: side, sigma: 2.0),
+                       gaussianBlur2D(sAarr, size: side, sigma: 6.5)).map { $0 - $1 }
+        let detB = zip(gaussianBlur2D(sBarr, size: side, sigma: 2.0),
+                       gaussianBlur2D(sBarr, size: side, sigma: 6.5)).map { $0 - $1 }
         for idx in 0..<count {
-            outL[idx] += detL[idx] * 0.0960
-            outA[idx] += detA[idx] * 0.1330
-            outB[idx] += detB[idx] * 0.1330
+            outL[idx] += detL[idx] * 0.1800
+            outA[idx] += detA[idx] * 0.2500
+            outB[idx] += detB[idx] * 0.2500
         }
         let oAMedFinal = median(outA), oBMedFinal = median(outB)
 
@@ -494,7 +494,7 @@ struct OctaveBackdrop: View {
                 out[i + c] = min(255, max(0, v))
             }
         }
-        out = gaussianBlurRGB(out, width: W, height: H, sigma: 40.0 * Double(W) / 800.0)
+        out = gaussianBlurRGB(out, width: W, height: H, sigma: 16.0 * Double(W) / 800.0)
         let longSide = Double(max(W, H))
         for y in 0..<H {
             let fy = Double(y) / Double(H - 1)
@@ -587,39 +587,48 @@ struct OctaveBackdrop: View {
     }
 
     nonisolated private static func gaussianBlurRGB(_ input: [Float], width w: Int, height h: Int, sigma: Double) -> [Float] {
-        // Three box passes approximate a Gaussian at O(n) cost;
-        // the naive kernel at sigma 12.8 saturated the simulator
-        // and the backdrop never appeared (build147 black).
-        let r = max(1, Int(sigma.rounded()))
-        var cur = input
-        for _ in 0..<3 {
-            var temp = [Float](repeating: 0, count: cur.count)
-            for y in 0..<h {
-                for c in 0..<3 {
-                    var acc: Float = 0
-                    for k in -r...r { acc += cur[(y * w + min(w - 1, max(0, k))) * 3 + c] }
-                    for x in 0..<w {
-                        temp[(y * w + x) * 3 + c] = acc / Float(2 * r + 1)
-                        acc -= cur[(y * w + min(w - 1, max(0, x - r))) * 3 + c]
-                        acc += cur[(y * w + min(w - 1, max(0, x + r + 1))) * 3 + c]
-                    }
-                }
-            }
-            var out = [Float](repeating: 0, count: cur.count)
-            for x in 0..<w {
-                for c in 0..<3 {
-                    var acc: Float = 0
-                    for k in -r...r { acc += temp[(min(h - 1, max(0, k)) * w + x) * 3 + c] }
-                    for y in 0..<h {
-                        out[(y * w + x) * 3 + c] = acc / Float(2 * r + 1)
-                        acc -= temp[(min(h - 1, max(0, y - r)) * w + x) * 3 + c]
-                        acc += temp[(min(h - 1, max(0, y + r + 1)) * w + x) * 3 + c]
-                    }
-                }
-            }
-            cur = out
+        let radius = max(1, Int((sigma * 3.0).rounded(.up)))
+        var kernel = [Float](repeating: 0, count: radius * 2 + 1)
+        var sum: Float = 0
+        for i in -radius...radius {
+            let weight = Float(exp(-Double(i * i) / (2.0 * sigma * sigma)))
+            kernel[i + radius] = weight
+            sum += weight
         }
-        return cur
+        for i in kernel.indices { kernel[i] /= sum }
+        var temp = [Float](repeating: 0, count: input.count)
+        var out = [Float](repeating: 0, count: input.count)
+        for y in 0..<h {
+            for x in 0..<w {
+                var acc0: Float = 0, acc1: Float = 0, acc2: Float = 0
+                for k in -radius...radius {
+                    let sx = min(w - 1, max(0, x + k))
+                    let idx = (y * w + sx) * 3
+                    let weight = kernel[k + radius]
+                    acc0 += input[idx] * weight
+                    acc1 += input[idx + 1] * weight
+                    acc2 += input[idx + 2] * weight
+                }
+                let o = (y * w + x) * 3
+                temp[o] = acc0; temp[o + 1] = acc1; temp[o + 2] = acc2
+            }
+        }
+        for y in 0..<h {
+            for x in 0..<w {
+                var acc0: Float = 0, acc1: Float = 0, acc2: Float = 0
+                for k in -radius...radius {
+                    let sy = min(h - 1, max(0, y + k))
+                    let idx = (sy * w + x) * 3
+                    let weight = kernel[k + radius]
+                    acc0 += temp[idx] * weight
+                    acc1 += temp[idx + 1] * weight
+                    acc2 += temp[idx + 2] * weight
+                }
+                let o = (y * w + x) * 3
+                out[o] = acc0; out[o + 1] = acc1; out[o + 2] = acc2
+            }
+        }
+        return out
     }
 
     /// Deterministic k-means in Oklab; cluster colours are lightness-graded
@@ -739,33 +748,40 @@ struct OctaveBackdrop: View {
     }
 
     nonisolated private static func gaussianBlur2D(_ input: [Double], size: Int, sigma: Double) -> [Double] {
-        let r = max(1, Int(sigma.rounded()))
-        var cur = input
-        for _ in 0..<3 {
-            var temp = [Double](repeating: 0, count: size * size)
-            for y in 0..<size {
-                let row = y * size
-                var acc = 0.0
-                for k in -r...r { acc += cur[row + min(size - 1, max(0, k))] }
-                for x in 0..<size {
-                    temp[row + x] = acc / Double(2 * r + 1)
-                    acc -= cur[row + min(size - 1, max(0, x - r))]
-                    acc += cur[row + min(size - 1, max(0, x + r + 1))]
-                }
-            }
-            var out = [Double](repeating: 0, count: size * size)
+        let radius = max(1, Int((sigma * 2.5).rounded(.up)))
+        var kernel = [Double](repeating: 0, count: radius * 2 + 1)
+        var sum = 0.0
+        for i in -radius...radius {
+            let w = exp(-Double(i * i) / (2.0 * sigma * sigma))
+            kernel[i + radius] = w
+            sum += w
+        }
+        for i in kernel.indices { kernel[i] /= sum }
+
+        var temp = [Double](repeating: 0, count: size * size)
+        var out = [Double](repeating: 0, count: size * size)
+        for y in 0..<size {
+            let row = y * size
             for x in 0..<size {
                 var acc = 0.0
-                for k in -r...r { acc += temp[min(size - 1, max(0, k)) * size + x] }
-                for y in 0..<size {
-                    out[y * size + x] = acc / Double(2 * r + 1)
-                    acc -= temp[min(size - 1, max(0, y - r)) * size + x]
-                    acc += temp[min(size - 1, max(0, y + r + 1)) * size + x]
+                for k in -radius...radius {
+                    let sx = min(size - 1, max(0, x + k))
+                    acc += input[row + sx] * kernel[k + radius]
                 }
+                temp[row + x] = acc
             }
-            cur = out
         }
-        return cur
+        for y in 0..<size {
+            for x in 0..<size {
+                var acc = 0.0
+                for k in -radius...radius {
+                    let sy = min(size - 1, max(0, y + k))
+                    acc += temp[sy * size + x] * kernel[k + radius]
+                }
+                out[y * size + x] = acc
+            }
+        }
+        return out
     }
 }
 
