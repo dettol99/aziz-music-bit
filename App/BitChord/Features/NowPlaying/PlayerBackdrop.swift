@@ -45,7 +45,11 @@ struct OctaveBackdrop: View {
     var isPlaying: Bool = true
     var reduceMotion: Bool = false
 
-    // Literal port of make_luxury_deep_concept_v2.py (Aziz approved v2):
+    // Literal port of make_luxury_deep_concept_v6.py (Aziz approved v6;
+    // algorithm identical to v2, script saved in full):
+    //   screen = designed background layer (composeField output, the
+    //            app equivalent of luxury-deep-*-after.jpg background;
+    //            real UI is drawn above, so no UI is baked in)
     //   field  = GaussianBlur(screen, 16)
     //   detail = screen - field
     //   dx = 7 sin(Y/190 + t*0.55) + 5 sin((X+Y)/320 - t*0.38)
@@ -65,8 +69,10 @@ struct OctaveBackdrop: View {
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
+        let orig: [Float]
         let field: [Float]
         let detail: [Float]
+        let mask: [Float]
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     }
 
@@ -524,9 +530,34 @@ struct OctaveBackdrop: View {
         return out
     }
 
+    /// prepare() from make_luxury_deep_concept_v6.py, verbatim:
+    ///   field  = GaussianBlur(screen, 16)
+    ///   detail = screen - field
+    ///   mask   = artwork card rect [70:470, 45:575] blurred by 10
+    /// Canvas is 256x192 vs script 1280x720, so blur sigmas and the
+    /// mask rect scale by canvas/script ratio per axis.
     nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
         guard let (tex, vignette) = fieldTexture(raw) else { return nil }
-        return PreparedBackdrop(id: UUID(), field: composeField(tex: tex, vignette: vignette), detail: [])
+        let orig = composeField(tex: tex, vignette: vignette)
+        let field = gaussianBlurRGB(orig, width: canvasW, height: canvasH,
+                                    sigma: 16.0 * Double(canvasW) / 1280.0)
+        var detail = [Float](repeating: 0, count: orig.count)
+        for i in orig.indices { detail[i] = orig[i] - field[i] }
+        var mask = [Float](repeating: 0, count: canvasW * canvasH * 3)
+        let mx0 = Int(45.0 * Double(canvasW) / 1280.0)
+        let mx1 = Int(575.0 * Double(canvasW) / 1280.0)
+        let my0 = Int(70.0 * Double(canvasH) / 720.0)
+        let my1 = Int(470.0 * Double(canvasH) / 720.0)
+        for y in my0..<my1 {
+            for x in mx0..<mx1 {
+                let i = (y * canvasW + x) * 3
+                mask[i] = 255; mask[i + 1] = 255; mask[i + 2] = 255
+            }
+        }
+        mask = gaussianBlurRGB(mask, width: canvasW, height: canvasH,
+                               sigma: 10.0 * Double(canvasW) / 1280.0)
+        for i in mask.indices { mask[i] /= 255.0 }
+        return PreparedBackdrop(id: UUID(), orig: orig, field: field, detail: detail, mask: mask)
     }
     /// render() from the script, verbatim constants. Coordinates are
     /// evaluated in script space (1280x720) and halved for the canvas.
@@ -573,7 +604,12 @@ struct OctaveBackdrop: View {
                     let top = field[i00 + c] * (1 - fx) + field[i10 + c] * fx
                     let bot = field[i01 + c] * (1 - fx) + field[i11 + c] * fx
                     let warped = top * (1 - fy) + bot * fy
-                    let v = warped * Float(bright)  // detail = 0: UI is real UI above
+                    // frame = warped + detail; artwork mask keeps orig;
+                    // then audio breathing, exactly as v6 render().
+                    var v = warped + item.detail[di + c]
+                    let m = item.mask[di + c]
+                    v = v * (1 - m) + item.orig[di + c] * m
+                    v *= Float(bright)
                     bytes[oi + c] = UInt8(min(255, max(0, v.rounded())))
                 }
             }
