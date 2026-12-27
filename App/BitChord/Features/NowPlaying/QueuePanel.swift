@@ -583,6 +583,31 @@ private struct QueueGlassCapsule: ViewModifier {
     }
 }
 
+private struct QueueModePillSurface: ViewModifier {
+    let active: Bool
+    let shape: Capsule
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .background {
+                    if #available(iOS 26.0, *) {
+                        shape.fill(Color.white.opacity(0.46))
+                            .glassEffect(.clear.tint(Color.white.opacity(0.14)).interactive(), in: shape)
+                    } else {
+                        shape.fill(Color.white.opacity(0.48))
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
+                }
+                .clipShape(shape)
+        } else {
+            content.modifier(QueueGlassCapsule(opacity: 0.14))
+        }
+    }
+}
+
 private struct ClearQueueButton: View {
     let action: () -> Void
 
@@ -672,13 +697,13 @@ private struct QueuePlaybackControls: View {
             guard !player.controlsLocked else { return }
             action()
         } label: {
+            let shape = Capsule(style: .continuous)
             icon
                 .frame(width: 24, height: 24)
-                .foregroundStyle(active ? Color.black.opacity(0.9) : .white)
+                .foregroundStyle(active ? Color.black.opacity(0.86) : .white.opacity(0.92))
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
-                .background(Color.white.opacity(active ? 0.82 : 0), in: Capsule())
-                .modifier(QueueGlassCapsule(opacity: 0.14))
+                .modifier(QueueModePillSurface(active: active, shape: shape))
                 .frame(height: 48)
                 .contentShape(Rectangle())
         }

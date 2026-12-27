@@ -647,7 +647,7 @@ struct PlayerCircleGlyph: View {
                 }
             }
             .overlay {
-                shape.strokeBorder(Color.white.opacity(active ? 0.30 : 0.14), lineWidth: 0.5)
+                shape.strokeBorder(Color.white.opacity(active ? 0.24 : 0.10), lineWidth: 0.5)
             }
             .frame(width: 44, height: 44)
             .contentShape(Circle())
