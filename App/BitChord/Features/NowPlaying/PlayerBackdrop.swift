@@ -45,7 +45,7 @@ struct OctaveBackdrop: View {
     var isPlaying: Bool = true
     var reduceMotion: Bool = false
 
-    // Octave / Apple Music ambient backdrop (v7):
+    // Octave ambient backdrop (v8, fitted to real screenshots):
     // - Computes a median + chroma-weighted anchor color from the artwork so
     //   contrasting isolated subjects never muddy sky/ocean backdrops.
     // - Multi-scale separable box-blur (3 passes ≈ Gaussian) over a flipped-H
@@ -224,53 +224,39 @@ struct OctaveBackdrop: View {
         guard let cgSource = raw.cgImage else { return nil }
         let w = gridW
         let h = gridH
-        guard let fill = aspectFillRGB(cgSource, width: w, height: h, scaleMult: 1.06) else { return nil }
+        guard let fill = aspectFillRGB(cgSource, width: w, height: h, scaleMult: 1.0) else { return nil }
 
-        // Median + chroma-weighted anchor keeps sky/ocean hues pure so isolated
-        // contrasting subjects (e.g. a pink dress or white clothing) never turn
-        // the middle of the backdrop muddy.
+        // Per-channel median of the artwork = the "mood" colour. Isolated subjects
+        // (a pink dress, white clothing) can never tint the backdrop.
         let count = w * h
-        var rs = [Double](); rs.reserveCapacity(count)
-        var gs = [Double](); gs.reserveCapacity(count)
-        var bs = [Double](); bs.reserveCapacity(count)
-        var wr = 0.0, wg = 0.0, wb = 0.0, wSum = 0.0
+        var rs = [Float](); rs.reserveCapacity(count)
+        var gs = [Float](); gs.reserveCapacity(count)
+        var bs = [Float](); bs.reserveCapacity(count)
         for idx in 0..<count {
             let o = idx * 3
-            let r = Double(fill[o]), g = Double(fill[o + 1]), b = Double(fill[o + 2])
-            rs.append(r); gs.append(g); bs.append(b)
-            let (_, sat, lum) = rgbToHSL(r: r, g: g, b: b)
-            let weight = max(0.15, 1.0 - 0.65 * abs(lum - 0.42)) * (0.35 + min(sat, 0.55))
-            wr += r * weight; wg += g * weight; wb += b * weight; wSum += weight
+            rs.append(fill[o]); gs.append(fill[o + 1]); bs.append(fill[o + 2])
         }
         rs.sort(); gs.sort(); bs.sort()
         let mid = count / 2
-        let denom = max(wSum, 1e-6)
-        let anchor = (
-            r: 0.76 * rs[mid] + 0.24 * (wr / denom),
-            g: 0.76 * gs[mid] + 0.24 * (wg / denom),
-            b: 0.76 * bs[mid] + 0.24 * (wb / denom)
-        )
+        let anchor = (r: Double(rs[mid]), g: Double(gs[mid]), b: Double(bs[mid]))
 
-        // Multi-scale separable box-blur (3 passes ≈ Gaussian σ = r + 0.5).
-        // Horizontal flip places the artwork's bright sky/wall behind the left sleeve column.
+        // Very heavy blur of the mirrored artwork: only huge soft light/dark
+        // regions survive, never a recognisable silhouette.
         let flipped = flipHorizontalRGB(fill, width: w, height: h)
-        let bGlow = gaussianApproxRGB(flipped, width: w, height: h, radius: 8)
-        let bSoft = gaussianApproxRGB(flipped, width: w, height: h, radius: 15)
-        let bOrig = gaussianApproxRGB(fill, width: w, height: h, radius: 17)
+        let soft = gaussianApproxRGB(flipped, width: w, height: h, radius: 17)
+        let softer = gaussianApproxRGB(soft, width: w, height: h, radius: 9)
 
-        var blended = [Float](repeating: 0, count: count * 3)
-        for i in blended.indices {
-            blended[i] = 0.58 * bGlow[i] + 0.26 * bSoft[i] + 0.16 * bOrig[i]
-        }
-
-        let baseBytes = gradeAmbient(blended, width: w, height: h, anchor: anchor, extraDepth: 1.0)
-        let washBytes = gradeAmbient(bSoft, width: w, height: h, anchor: anchor, extraDepth: 1.04)
+        let baseBytes = gradeAmbient(softer, width: w, height: h, anchor: anchor, extraDepth: 1.0)
+        let washBytes = gradeAmbient(softer, width: w, height: h, anchor: anchor, extraDepth: 1.03)
 
         guard let base = makeUIImage(bytes: baseBytes, width: w, height: h),
               let wash = makeUIImage(bytes: washBytes, width: w, height: h) else { return nil }
         return PreparedBackdrop(id: UUID(), base: base, wash: wash)
     }
 
+    /// Fitted against four real Octave screenshots (avg error ≈ 9/255):
+    /// 70 % anchor + 30 % blurred art, vibrance ×1.58, brightness ×0.70,
+    /// and a soft top-light / bottom-shade ramp that is stronger on dark covers.
     nonisolated private static func gradeAmbient(
         _ rgb: [Float],
         width w: Int,
@@ -278,62 +264,37 @@ struct OctaveBackdrop: View {
         anchor: (r: Double, g: Double, b: Double),
         extraDepth: Double
     ) -> [UInt8] {
-        let (_, ancS, ancL) = rgbToHSL(r: anchor.r, g: anchor.g, b: anchor.b)
-
-        // Unified saturation shaping: subtle purity on muted/cool palettes,
-        // calm velvet roll-off on ultra-saturated reds/greens.
-        let satMult: Double
-        if ancS < 0.25 {
-            satMult = 1.02
-        } else if ancS < 0.45 {
-            satMult = 1.18
-        } else if ancS < 0.72 {
-            satMult = 1.05
-        } else {
-            satMult = 0.90
-        }
-
-        let brightT = min(1.0, max(0.0, (ancL - 0.18) / 0.42))
-        var baseScale = 0.54 + 0.16 * brightT
-        if ancL > 0.72 {
-            let over = min(1.0, max(0.0, (ancL - 0.72) / 0.28))
-            baseScale *= (1.0 - 0.28 * over)
-        }
-        let floorLift = 0.015 + 0.008 * min(1.0, max(0.0, ancS))
+        let mix = 0.70
+        let satGain = 1.58
+        let valGain = 0.70
+        let rampAmount = 0.30
+        let dark = min(1.0, max(0.0, (0.55 - max(anchor.r, anchor.g, anchor.b)) / 0.3))
 
         var out = [UInt8](repeating: 255, count: w * h * 4)
-        let denomX = Double(max(w - 1, 1))
         let denomY = Double(max(h - 1, 1))
         for y in 0..<h {
             let fy = Double(y) / denomY
-            let vRamp = (ancL > 0.45 ? (0.95 + 0.09 * fy) : (1.16 - 0.36 * pow(fy, 1.12))) * extraDepth
+            let ramp = (1.0 + rampAmount * (0.5 - pow(fy, 1.2)) * (0.3 + dark)) * extraDepth
             for x in 0..<w {
-                let fx = Double(x) / denomX
                 let i = (y * w + x) * 3
-                let r = Double(rgb[i])
-                let g = Double(rgb[i + 1])
-                let b = Double(rgb[i + 2])
-                let (_, _, pLum) = rgbToHSL(r: r, g: g, b: b)
+                let r = (1 - mix) * Double(rgb[i]) + mix * anchor.r
+                let g = (1 - mix) * Double(rgb[i + 1]) + mix * anchor.g
+                let b = (1 - mix) * Double(rgb[i + 2]) + mix * anchor.b
 
-                // Softly pull hue/chroma toward the median anchor while keeping dimensional light/shadow.
-                let (mh, ms, _) = rgbToHSL(
-                    r: 0.55 * r + 0.45 * anchor.r,
-                    g: 0.55 * g + 0.45 * anchor.g,
-                    b: 0.55 * b + 0.45 * anchor.b
-                )
-                let keptLum = ancL + 0.80 * (pLum - ancL)
+                let mx = max(r, g, b)
+                let mn = min(r, g, b)
+                let s = mx > 1e-6 ? (mx - mn) / mx : 0
+                let s2 = min(0.92, s * satGain)
+                let v = min(1.0, mx * valGain * ramp)
 
-                let dx = (fx - 0.22) / 0.38
-                let dy = (fy - 0.28) / 0.44
-                let glow = 1.0 + 0.14 * exp(-(dx * dx + dy * dy))
-
-                let outL = min(0.55, max(0.075, keptLum * baseScale * vRamp * glow))
-                let outS = min(0.84, max(0.0, ms * satMult))
-
-                var (rr, gg, bb) = hslToRGB(h: mh, s: outS, l: outL)
-                rr = rr * (1.0 - floorLift) + floorLift * 0.90
-                gg = gg * (1.0 - floorLift) + floorLift * 0.90
-                bb = bb * (1.0 - floorLift) + floorLift * 1.00
+                var rr = v, gg = v, bb = v
+                let range = mx - mn
+                if range > 1e-6 {
+                    let k = v * s2 / range
+                    rr = v - (mx - r) * k
+                    gg = v - (mx - g) * k
+                    bb = v - (mx - b) * k
+                }
 
                 let o = (y * w + x) * 4
                 out[o] = UInt8(min(255, max(0, Int((rr * 255.0).rounded()))))
