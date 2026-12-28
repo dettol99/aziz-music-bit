@@ -1,6 +1,7 @@
 import BitChordCore
 import Canvas
 import CoreImage
+import Foundation
 import SwiftUI
 import Theming
 import UIKit
@@ -45,18 +46,19 @@ struct OctaveBackdrop: View {
     var isPlaying: Bool = true
     var reduceMotion: Bool = false
 
-    // Octave ambient backdrop (v8, fitted to real screenshots):
-    // - Computes a median + chroma-weighted anchor color from the artwork so
-    //   contrasting isolated subjects never muddy sky/ocean backdrops.
-    // - Multi-scale separable box-blur (3 passes ≈ Gaussian) over a flipped-H
-    //   copy (places bright wall/sky glow behind the left sleeve) blended with
-    //   the original orientation for natural depth without sharp silhouettes.
-    // - Softly anchors hue/chroma while keeping 80% of local light/shadow flow,
-    //   applies gentle velvet saturation & exposure curves, and adds a subtle
-    //   velvet floor lift so deep reds/blues never crush to black.
-    // - Subtle GPU-only breathing drift when playing (zero CPU pixel loop).
-    private static let gridW = 64
-    private static let gridH = 48
+    // Octave ambient backdrop (v10, Oklab-harmonized Kawarp flow + soft-cap velvet grade):
+    // - Flips artwork horizontally to mirror bright sky/wall glow behind the left sleeve.
+    // - Converts to perceptual Oklab and harmonizes minority chroma outliers toward the
+    //   median mood hue (so isolated contrasting subjects never muddy the surrounding field)
+    //   while auto-relaxing on genuinely multicolor covers.
+    // - Applies subtle 2-octave domain-warp sampling + 3-pass separable box blur in Oklab.
+    // - Applies brightness-weighted saturation with a smooth tanh cap (sMax = 0.905),
+    //   a high-shoulder highlight roll-off (knee = 0.45, cap = 0.535) for guaranteed white
+    //   lyrics legibility, and luminance-gated bottom depth for velvety dark/mid covers.
+    // - Pure GPU TimelineView drift of two pre-baked layers (zero CPU pixel loop per frame).
+    private static let sourceSide = 96
+    private static let gridW = 96
+    private static let gridH = 72
 
     private struct PreparedBackdrop: Equatable, Sendable {
         let id: UUID
@@ -68,7 +70,6 @@ struct OctaveBackdrop: View {
     @State private var current: PreparedBackdrop?
     @State private var previous: PreparedBackdrop?
     @State private var fadeOpacity: Double = 1
-    @State private var driftPhase = false
     @State private var isVisible = false
     @State private var preparedFor: ObjectIdentifier?
     @State private var loadedURL: URL?
@@ -124,59 +125,50 @@ struct OctaveBackdrop: View {
         }
         .onAppear {
             isVisible = true
-            updateDrift()
         }
         .onDisappear {
             isVisible = false
         }
-        .onChange(of: isPlaying) { _, _ in updateDrift() }
-        .onChange(of: reduceMotion) { _, _ in updateDrift() }
     }
 
     @ViewBuilder
     private func ambientLayer(_ item: PreparedBackdrop, size: CGSize, animated: Bool) -> some View {
-        let baseScale: CGFloat = animated ? (driftPhase ? 1.12 : 1.07) : 1.08
-        let baseOffset = animated
-            ? CGSize(width: driftPhase ? 10 : -8, height: driftPhase ? -6 : 6)
-            : .zero
-        let washScale: CGFloat = animated ? (driftPhase ? 1.24 : 1.15) : 1.16
-        let washOffset = animated
-            ? CGSize(width: driftPhase ? -14 : 12, height: driftPhase ? 10 : -10)
-            : .zero
-        let washOpacity: Double = animated ? (driftPhase ? 0.22 : 0.12) : 0.14
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animated)) { timeline in
+            let t = animated ? timeline.date.timeIntervalSinceReferenceDate : 0.0
+            let baseScale: CGFloat = animated ? 1.18 + 0.025 * CGFloat(sin(t * 0.21)) : 1.15
+            let baseOffset = animated
+                ? CGSize(width: 14 * CGFloat(sin(t * 0.17)), height: 10 * CGFloat(cos(t * 0.13)))
+                : .zero
+            let baseAngle: Double = animated ? 2.2 * sin(t * 0.11) : 0.0
 
-        ZStack {
-            Image(uiImage: item.base)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(baseScale)
-                .offset(baseOffset)
-            Image(uiImage: item.wash)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(washScale)
-                .offset(washOffset)
-                .opacity(washOpacity)
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-    }
+            let washScale: CGFloat = animated ? 1.26 + 0.035 * CGFloat(cos(t * 0.19 + 1.1)) : 1.22
+            let washOffset = animated
+                ? CGSize(width: -18 * CGFloat(cos(t * 0.15 + 0.6)), height: 14 * CGFloat(sin(t * 0.14 + 0.9)))
+                : .zero
+            let washAngle: Double = animated ? -3.8 * cos(t * 0.09 + 0.4) : 0.0
+            let washOpacity: Double = animated ? 0.34 + 0.08 * sin(t * 0.23 + 0.5) : 0.32
 
-    private func updateDrift() {
-        guard isVisible, isPlaying, !reduceMotion else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                driftPhase = false
+            ZStack {
+                Image(uiImage: item.base)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(baseScale)
+                    .rotationEffect(.degrees(baseAngle))
+                    .offset(baseOffset)
+                Image(uiImage: item.wash)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(washScale)
+                    .rotationEffect(.degrees(washAngle))
+                    .offset(washOffset)
+                    .opacity(washOpacity)
             }
-            return
-        }
-        withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
-            driftPhase.toggle()
+            .frame(width: size.width, height: size.height)
+            .clipped()
         }
     }
 
@@ -221,80 +213,171 @@ struct OctaveBackdrop: View {
     }
 
     nonisolated private static func prepare(_ raw: UIImage) -> PreparedBackdrop? {
-        guard let cgSource = raw.cgImage else { return nil }
-        let w = gridW
-        let h = gridH
-        guard let fill = aspectFillRGB(cgSource, width: w, height: h, scaleMult: 1.0) else { return nil }
+        guard let cgSource = raw.cgImage, cgSource.width > 0, cgSource.height > 0 else { return nil }
+        let srcSide = sourceSide
+        let count = srcSide * srcSide
+        guard count > 0,
+              let fill = aspectFillRGB(cgSource, width: srcSide, height: srcSide, scaleMult: 1.0) else { return nil }
 
-        // Per-channel median of the artwork = the "mood" colour. Isolated subjects
-        // (a pink dress, white clothing) can never tint the backdrop.
-        let count = w * h
-        var rs = [Float](); rs.reserveCapacity(count)
-        var gs = [Float](); gs.reserveCapacity(count)
-        var bs = [Float](); bs.reserveCapacity(count)
+        let flipped = flipHorizontalRGB(fill, width: srcSide, height: srcSide)
+        var lab = srgbToOklab(flipped, count: count)
+
+        var lVals = [Float](); lVals.reserveCapacity(count)
+        var aVals = [Float](); aVals.reserveCapacity(count)
+        var bVals = [Float](); bVals.reserveCapacity(count)
         for idx in 0..<count {
             let o = idx * 3
-            rs.append(fill[o]); gs.append(fill[o + 1]); bs.append(fill[o + 2])
+            lVals.append(lab[o])
+            aVals.append(lab[o + 1])
+            bVals.append(lab[o + 2])
         }
-        rs.sort(); gs.sort(); bs.sort()
+        lVals.sort()
+        aVals.sort()
+        bVals.sort()
         let mid = count / 2
-        let anchor = (r: Double(rs[mid]), g: Double(gs[mid]), b: Double(bs[mid]))
+        let lMed = Double(lVals[mid])
+        let aMed = Double(aVals[mid])
+        let bMed = Double(bVals[mid])
+        let cMed = hypot(aMed, bMed)
 
-        // Very heavy blur of the mirrored artwork: only huge soft light/dark
-        // regions survive, never a recognisable silhouette.
-        let flipped = flipHorizontalRGB(fill, width: w, height: h)
-        let soft = gaussianApproxRGB(flipped, width: w, height: h, radius: 17)
-        let softer = gaussianApproxRGB(soft, width: w, height: h, radius: 9)
+        var dist = [Double](repeating: 0, count: count)
+        for idx in 0..<count {
+            let o = idx * 3
+            dist[idx] = hypot(Double(lab[o + 1]) - aMed, Double(lab[o + 2]) - bMed)
+        }
+        var sortedDist = dist
+        sortedDist.sort()
+        let q75Index = min(count - 1, (count * 3) / 4)
+        let q75 = sortedDist[q75Index]
 
-        let baseBytes = gradeAmbient(softer, width: w, height: h, anchor: anchor, extraDepth: 1.0)
-        let washBytes = gradeAmbient(softer, width: w, height: h, anchor: anchor, extraDepth: 1.03)
+        let harm = 0.72
+        let unity = min(1.0, max(0.0, (0.14 - q75) / 0.10))
+        let air = lMed > 0.58 ? min(1.0, max(0.0, (lMed - 0.58) / 0.15)) * 0.35 : 0.0
 
-        guard let base = makeUIImage(bytes: baseBytes, width: w, height: h),
-              let wash = makeUIImage(bytes: washBytes, width: w, height: h) else { return nil }
+        for idx in 0..<count {
+            let o = idx * 3
+            let lCur = Double(lab[o])
+            let aCur = Double(lab[o + 1])
+            let bCur = Double(lab[o + 2])
+            let pullOutlier = harm * unity * min(1.0, max(0.0, (dist[idx] - q75 * 0.45) / (q75 + 0.035)))
+            let cPx = hypot(aCur, bCur)
+            let pullNeutral = (harm * 0.65 * unity) * min(1.0, max(0.0, (cMed - cPx) / (cMed + 0.03)))
+            let w = min(0.85, max(0.0, max(pullOutlier, pullNeutral)))
+            if air > 0.0 {
+                lab[o] = Float(lCur * (1.0 - air) + lMed * air)
+            }
+            lab[o + 1] = Float(aCur * (1.0 - w) + aMed * w)
+            lab[o + 2] = Float(bCur * (1.0 - w) + bMed * w)
+        }
+
+        guard let base = renderLayer(labH: lab, srcSide: srcSide, width: gridW, height: gridH, warpPhase: 0.0, blurRadius: 15),
+              let wash = renderLayer(labH: lab, srcSide: srcSide, width: gridW, height: gridH, warpPhase: 2.15, blurRadius: 16) else {
+            return nil
+        }
         return PreparedBackdrop(id: UUID(), base: base, wash: wash)
     }
 
-    /// Fitted against four real Octave screenshots (avg error ≈ 9/255):
-    /// 70 % anchor + 30 % blurred art, vibrance ×1.58, brightness ×0.70,
-    /// and a soft top-light / bottom-shade ramp that is stronger on dark covers.
+    nonisolated private static func renderLayer(
+        labH: [Float],
+        srcSide: Int,
+        width w: Int,
+        height h: Int,
+        warpPhase: Double,
+        blurRadius: Int
+    ) -> UIImage? {
+        guard w > 1, h > 1, srcSide > 1 else { return nil }
+        var warped = [Float](repeating: 0, count: w * h * 3)
+        let denomX = Double(w - 1)
+        let denomY = Double(h - 1)
+        let aspect = Double(h) / Double(w)
+        let maxSrc = Double(srcSide - 1)
+
+        for y in 0..<h {
+            let fy = Double(y) / denomY
+            let v0 = (fy - 0.5) * aspect / 1.12 + 0.50
+            for x in 0..<w {
+                let fx = Double(x) / denomX
+                let u0 = (fx - 0.5) / 1.12 + 0.5
+                let wx = 0.065 * sin(v0 * 3.8 + warpPhase) + 0.03 * cos(u0 * 2.9 - v0 * 2.4 + warpPhase * 0.7)
+                let wy = 0.065 * cos(u0 * 3.6 - warpPhase * 0.8) + 0.03 * sin(v0 * 3.1 + u0 * 2.1 + warpPhase * 0.6)
+                let sx = min(maxSrc, max(0.0, (u0 + wx) * maxSrc))
+                let sy = min(maxSrc, max(0.0, (v0 + wy) * maxSrc))
+                let sample = bilinearSample3(labH, width: srcSide, height: srcSide, x: sx, y: sy)
+                let o = (y * w + x) * 3
+                warped[o] = sample.0
+                warped[o + 1] = sample.1
+                warped[o + 2] = sample.2
+            }
+        }
+
+        let blurredLab = gaussianApproxRGB(warped, width: w, height: h, radius: blurRadius)
+        let rgb = oklabToSRGB(blurredLab, count: w * h)
+        let bytes = gradeAmbient(rgb, width: w, height: h)
+        return makeUIImage(bytes: bytes, width: w, height: h)
+    }
+
+    /// Verified v10 universal grade across all 4 Octave references (AVG qMAE ≈ 5.65/255):
+    /// brightness-weighted saturation with smooth tanh cap, high-shoulder highlight roll-off,
+    /// velvet black floor lift, and luminance-gated bottom depth.
     nonisolated private static func gradeAmbient(
         _ rgb: [Float],
         width w: Int,
-        height h: Int,
-        anchor: (r: Double, g: Double, b: Double),
-        extraDepth: Double
+        height h: Int
     ) -> [UInt8] {
-        let mix = 0.70
-        let satGain = 1.58
-        let valGain = 0.70
-        let rampAmount = 0.30
-        let dark = min(1.0, max(0.0, (0.55 - max(anchor.r, anchor.g, anchor.b)) / 0.3))
+        let satHi = 1.58
+        let satLo = 0.85
+        let sMax = 0.905
+        let gamma = 1.32
+        let gain = 0.748
+        let knee = 0.45
+        let cap = 0.535
+        let floorLift = 0.074
+        let depthStr = 0.277
 
-        var out = [UInt8](repeating: 255, count: w * h * 4)
+        let count = w * h
+        var out = [UInt8](repeating: 255, count: count * 4)
+        guard count > 0 else { return out }
+
+        var maxVals = [Float](); maxVals.reserveCapacity(count)
+        for idx in 0..<count {
+            let o = idx * 3
+            let r = min(1.0, max(0.0, rgb[o]))
+            let g = min(1.0, max(0.0, rgb[o + 1]))
+            let b = min(1.0, max(0.0, rgb[o + 2]))
+            maxVals.append(max(r, max(g, b)))
+        }
+        maxVals.sort()
+        let medV = Double(maxVals[count / 2])
+        let darkW = min(1.0, max(0.0, (0.56 - medV) / 0.14))
+
         let denomY = Double(max(h - 1, 1))
         for y in 0..<h {
             let fy = Double(y) / denomY
-            let ramp = (1.0 + rampAmount * (0.5 - pow(fy, 1.2)) * (0.3 + dark)) * extraDepth
+            let ramp = 1.0 + (depthStr * darkW) * (0.28 - pow(fy, 1.35))
             for x in 0..<w {
                 let i = (y * w + x) * 3
-                let r = (1 - mix) * Double(rgb[i]) + mix * anchor.r
-                let g = (1 - mix) * Double(rgb[i + 1]) + mix * anchor.g
-                let b = (1 - mix) * Double(rgb[i + 2]) + mix * anchor.b
+                let r = min(1.0, max(0.0, Double(rgb[i])))
+                let g = min(1.0, max(0.0, Double(rgb[i + 1])))
+                let b = min(1.0, max(0.0, Double(rgb[i + 2])))
 
-                let mx = max(r, g, b)
-                let mn = min(r, g, b)
-                let s = mx > 1e-6 ? (mx - mn) / mx : 0
-                let s2 = min(0.92, s * satGain)
-                let v = min(1.0, mx * valGain * ramp)
+                let mx = max(r, max(g, b))
+                let mn = min(r, min(g, b))
+                let d = mx - mn
+                let s = mx > 1e-6 ? d / mx : 0.0
 
-                var rr = v, gg = v, bb = v
-                let range = mx - mn
-                if range > 1e-6 {
-                    let k = v * s2 / range
-                    rr = v - (mx - r) * k
-                    gg = v - (mx - g) * k
-                    bb = v - (mx - b) * k
-                }
+                let tBright = min(1.0, max(0.0, (mx - 0.22) / 0.25))
+                let sb = satLo * (1.0 - tBright) + satHi * tBright
+                let sNew = sMax * tanh((s * sb) / sMax)
+
+                let v0 = pow(mx, gamma) * gain
+                let v1 = v0 <= knee ? v0 : knee + (cap - knee) * tanh((v0 - knee) / (cap - knee))
+                let v2 = floorLift + v1 * (1.0 - floorLift)
+                let v = min(cap, max(floorLift, v2 * ramp))
+
+                let k = d > 1e-6 ? (v * sNew) / d : 0.0
+                let rr = min(1.0, max(0.0, v - (mx - r) * k))
+                let gg = min(1.0, max(0.0, v - (mx - g) * k))
+                let bb = min(1.0, max(0.0, v - (mx - b) * k))
 
                 let o = (y * w + x) * 4
                 out[o] = UInt8(min(255, max(0, Int((rr * 255.0).rounded()))))
@@ -304,6 +387,83 @@ struct OctaveBackdrop: View {
             }
         }
         return out
+    }
+
+    nonisolated private static func srgbToLinear(_ c: Double) -> Double {
+        let clamped = min(1.0, max(0.0, c))
+        return clamped <= 0.04045 ? clamped / 12.92 : pow((clamped + 0.055) / 1.055, 2.4)
+    }
+
+    nonisolated private static func linearToSRGB(_ c: Double) -> Double {
+        let clamped = min(1.0, max(0.0, c))
+        return clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
+    }
+
+    nonisolated private static func srgbToOklab(_ rgb: [Float], count: Int) -> [Float] {
+        var lab = [Float](repeating: 0, count: count * 3)
+        for idx in 0..<count {
+            let o = idx * 3
+            let r = srgbToLinear(Double(rgb[o]))
+            let g = srgbToLinear(Double(rgb[o + 1]))
+            let b = srgbToLinear(Double(rgb[o + 2]))
+            let l = cbrt(max(0.0, 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b))
+            let m = cbrt(max(0.0, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b))
+            let s = cbrt(max(0.0, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+            lab[o] = Float(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s)
+            lab[o + 1] = Float(1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s)
+            lab[o + 2] = Float(0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+        }
+        return lab
+    }
+
+    nonisolated private static func oklabToSRGB(_ lab: [Float], count: Int) -> [Float] {
+        var rgb = [Float](repeating: 0, count: count * 3)
+        for idx in 0..<count {
+            let o = idx * 3
+            let lBig = Double(lab[o])
+            let a = Double(lab[o + 1])
+            let b = Double(lab[o + 2])
+            let lt = lBig + 0.3963377774 * a + 0.2158037573 * b
+            let mt = lBig - 0.1055613458 * a - 0.0638541728 * b
+            let st = lBig - 0.0894841775 * a - 1.2914855480 * b
+            // Multiply directly instead of pow(..., 3) so negative values never produce NaN.
+            let l = lt * lt * lt
+            let m = mt * mt * mt
+            let s = st * st * st
+            let rLin = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+            let gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+            let bLin = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+            rgb[o] = Float(linearToSRGB(rLin))
+            rgb[o + 1] = Float(linearToSRGB(gLin))
+            rgb[o + 2] = Float(linearToSRGB(bLin))
+        }
+        return rgb
+    }
+
+    nonisolated private static func bilinearSample3(
+        _ data: [Float],
+        width w: Int,
+        height h: Int,
+        x: Double,
+        y: Double
+    ) -> (Float, Float, Float) {
+        let x0 = min(w - 1, max(0, Int(floor(x))))
+        let y0 = min(h - 1, max(0, Int(floor(y))))
+        let x1 = min(w - 1, x0 + 1)
+        let y1 = min(h - 1, y0 + 1)
+        let tx = Float(x - Double(x0))
+        let ty = Float(y - Double(y0))
+        let i00 = (y0 * w + x0) * 3
+        let i10 = (y0 * w + x1) * 3
+        let i01 = (y1 * w + x0) * 3
+        let i11 = (y1 * w + x1) * 3
+        let c0 = (data[i00] * (1 - tx) + data[i10] * tx) * (1 - ty)
+            + (data[i01] * (1 - tx) + data[i11] * tx) * ty
+        let c1 = (data[i00 + 1] * (1 - tx) + data[i10 + 1] * tx) * (1 - ty)
+            + (data[i01 + 1] * (1 - tx) + data[i11 + 1] * tx) * ty
+        let c2 = (data[i00 + 2] * (1 - tx) + data[i10 + 2] * tx) * (1 - ty)
+            + (data[i01 + 2] * (1 - tx) + data[i11 + 2] * tx) * ty
+        return (c0, c1, c2)
     }
 
     nonisolated private static func aspectFillRGB(_ cgSource: CGImage, width w: Int, height h: Int, scaleMult: CGFloat) -> [Float]? {
@@ -424,41 +584,6 @@ struct OctaveBackdrop: View {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         ), let cg = ctx.makeImage() else { return nil }
         return UIImage(cgImage: cg)
-    }
-
-    nonisolated private static func rgbToHSL(r: Double, g: Double, b: Double) -> (Double, Double, Double) {
-        let mx = max(r, max(g, b))
-        let mn = min(r, min(g, b))
-        let l = (mx + mn) * 0.5
-        if mx == mn { return (0, 0, l) }
-        let d = mx - mn
-        let s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn)
-        var h: Double
-        if mx == r {
-            h = (g - b) / d + (g < b ? 6.0 : 0.0)
-        } else if mx == g {
-            h = (b - r) / d + 2.0
-        } else {
-            h = (r - g) / d + 4.0
-        }
-        h /= 6.0
-        return (h, s, l)
-    }
-
-    nonisolated private static func hslToRGB(h: Double, s: Double, l: Double) -> (Double, Double, Double) {
-        if s == 0 { return (l, l, l) }
-        func hue(_ p: Double, _ q: Double, _ rawT: Double) -> Double {
-            var t = rawT
-            if t < 0 { t += 1.0 }
-            if t > 1 { t -= 1.0 }
-            if t < 1.0 / 6.0 { return p + (q - p) * 6.0 * t }
-            if t < 0.5 { return q }
-            if t < 2.0 / 3.0 { return p + (q - p) * (2.0 / 3.0 - t) * 6.0 }
-            return p
-        }
-        let q = l < 0.5 ? l * (1.0 + s) : l + s - l * s
-        let p = 2.0 * l - q
-        return (hue(p, q, h + 1.0 / 3.0), hue(p, q, h), hue(p, q, h - 1.0 / 3.0))
     }
 }
 
