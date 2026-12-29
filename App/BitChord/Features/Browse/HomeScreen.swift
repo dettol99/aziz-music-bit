@@ -491,102 +491,290 @@ struct BrowseMessage: View {
     }
 }
 
-/// Smoothly animated, tab-reactive diagonal backdrop using the Porcelain Rose palette
-/// (`#F9DCEC` → `#4A4147`). Animates `startPoint`, `endPoint`, stop locations, and black Search
-/// fade continuously between `fromTab` and `toTab` so switching tabs slides the gradient visibly
-/// across the screen like dragging it with a finger.
-struct HomeBackdropView: View {
-    var fromTab: AppTab = .home
-    var toTab: AppTab = .home
-    var progress: Double = 1.0
+/// Six visual backdrop stages driving the dual-corner Porcelain Rose Oklab silk field.
+enum BackdropStage: Equatable, Sendable {
+    case home
+    case radio
+    case explore
+    case libraryLight
+    case playlistsFull
+    case search
 
-    struct Spec {
-        let startX: Double
-        let endX: Double
-        let s1: Double
-        let s2: Double
-        let s3: Double
-        let s4: Double
-        let black: Double
-
-        static func forTab(_ tab: AppTab) -> Spec {
-            switch tab {
-            case .home:
-                // Big ~50/50 diagonal crossing right across the middle (light top-left → dark bottom-right).
-                return Spec(startX: 0.0, endX: 1.0, s1: 0.16, s2: 0.34, s3: 0.50, s4: 0.68, black: 0.0)
-            case .radio:
-                // Same direction, dark corner visibly smaller/receded toward bottom-right.
-                return Spec(startX: 0.0, endX: 1.0, s1: 0.50, s2: 0.66, s3: 0.79, s4: 0.90, black: 0.0)
-            case .explore:
-                // Opposite direction (dark bottom-left, light top-right), gentle & smaller.
-                return Spec(startX: 1.0, endX: 0.0, s1: 0.56, s2: 0.70, s3: 0.82, s4: 0.91, black: 0.0)
-            case .library:
-                // Exact horizontal mirror of `.home` (big ~50/50 dark bottom-left → light top-right).
-                return Spec(startX: 1.0, endX: 0.0, s1: 0.16, s2: 0.34, s3: 0.50, s4: 0.68, black: 0.0)
-            case .search:
-                // Smooth fade to pure black.
-                return Spec(startX: 0.5, endX: 0.5, s1: 0.25, s2: 0.45, s3: 0.65, s4: 0.85, black: 1.0)
-            }
-        }
+    enum Side: Equatable, Sendable {
+        case right, left, neutral
     }
 
-    static func scrimColor(for tab: AppTab) -> Color {
-        switch tab {
+    var side: Side {
+        switch self {
+        case .home, .radio: .right
+        case .explore, .libraryLight, .playlistsFull: .left
+        case .search: .neutral
+        }
+    }
+}
+
+/// Six-parameter animatable pose for two independent corner auras, silk wave billow, and Search blackout.
+struct SilkPose: Equatable, Sendable {
+    var rightReach: Double
+    var rightDepth: Double
+    var leftReach: Double
+    var leftDepth: Double
+    var silkWave: Double
+    var noirVeil: Double
+
+    static func forStage(_ stage: BackdropStage) -> SilkPose {
+        switch stage {
+        case .home:
+            SilkPose(rightReach: 1.04, rightDepth: 1.02, leftReach: 0.48, leftDepth: 0.00, silkWave: 0.0, noirVeil: 0.0)
+        case .radio:
+            SilkPose(rightReach: 0.64, rightDepth: 0.70, leftReach: 0.48, leftDepth: 0.00, silkWave: 0.0, noirVeil: 0.0)
+        case .explore:
+            SilkPose(rightReach: 0.48, rightDepth: 0.00, leftReach: 0.50, leftDepth: 0.44, silkWave: 0.0, noirVeil: 0.0)
+        case .libraryLight:
+            SilkPose(rightReach: 0.48, rightDepth: 0.00, leftReach: 0.66, leftDepth: 0.72, silkWave: 0.0, noirVeil: 0.0)
+        case .playlistsFull:
+            SilkPose(rightReach: 0.48, rightDepth: 0.00, leftReach: 1.04, leftDepth: 1.02, silkWave: 0.0, noirVeil: 0.0)
+        case .search:
+            SilkPose(rightReach: 0.60, rightDepth: 0.45, leftReach: 0.60, leftDepth: 0.45, silkWave: 0.0, noirVeil: 1.0)
+        }
+    }
+}
+
+/// Smoothly animated 2D Liquid Silk dual-aura backdrop using the Porcelain Rose palette
+/// (`#F9DCEC` → `#4A4147`) interpolated via a degree-4 Bernstein Bézier curve in Oklab space.
+struct HomeBackdropView: View {
+    var pose: SilkPose = .forStage(.home)
+
+    static func scrimColor(for stage: BackdropStage) -> Color {
+        switch stage {
         case .search: .black
-        case .radio, .explore: AppTheme.porcelainRose
-        case .home, .library: AppTheme.fadedMauve
+        case .radio, .explore, .libraryLight: AppTheme.porcelainRose
+        case .home, .playlistsFull: AppTheme.fadedMauve
         }
     }
 
     var body: some View {
-        let from = Spec.forTab(fromTab)
-        let to = Spec.forTab(toTab)
         Color.clear
-            .modifier(SlidingGradientModifier(from: from, to: to, progress: progress))
+            .modifier(SilkAuraModifier(pose: pose))
             .ignoresSafeArea()
     }
 }
 
-private struct SlidingGradientModifier: ViewModifier, Animatable {
-    let from: HomeBackdropView.Spec
-    let to: HomeBackdropView.Spec
-    var progress: Double
+private struct SilkAuraModifier: ViewModifier, Animatable {
+    var pose: SilkPose
 
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
+    typealias AnimatableData = AnimatablePair<
+        AnimatablePair<Double, Double>,
+        AnimatablePair<
+            AnimatablePair<Double, Double>,
+            AnimatablePair<Double, Double>
+        >
+    >
+
+    var animatableData: AnimatableData {
+        get {
+            AnimatablePair(
+                AnimatablePair(pose.rightReach, pose.rightDepth),
+                AnimatablePair(
+                    AnimatablePair(pose.leftReach, pose.leftDepth),
+                    AnimatablePair(pose.silkWave, pose.noirVeil)
+                )
+            )
+        }
+        set {
+            pose = SilkPose(
+                rightReach: newValue.first.first,
+                rightDepth: newValue.first.second,
+                leftReach: newValue.second.first.first,
+                leftDepth: newValue.second.first.second,
+                silkWave: newValue.second.second.first,
+                noirVeil: newValue.second.second.second
+            )
+        }
     }
 
-    private func lerp(_ a: Double, _ b: Double) -> Double {
-        a + (b - a) * progress
+    /// Precomputed Oklab stops for `#F9DCEC`, `#C7B3BE`, `#9C8A95`, `#70626B`, `#4A4147`.
+    private static let oklabStops: [(Double, Double, Double)] = [
+        (0.92288, 0.03651, -0.01081),
+        (0.78697, 0.02621, -0.00779),
+        (0.65301, 0.02509, -0.00877),
+        (0.51254, 0.02100, -0.00802),
+        (0.38659, 0.01453, -0.00592)
+    ]
+
+    private static let invSqrt2 = 0.7071067811865476
+
+    private static func linearToSRGB(_ c: Double) -> Double {
+        let clamped = max(0.0, min(1.0, c))
+        return clamped <= 0.0031308
+            ? 12.92 * clamped
+            : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
+    }
+
+    private static func oklabToColor(l: Double, a: Double, b: Double) -> Color {
+        let lRoot = l + 0.3963377774 * a + 0.2158037573 * b
+        let mRoot = l - 0.1055613458 * a - 0.0638541728 * b
+        let sRoot = l - 0.0894841775 * a - 1.2914855480 * b
+
+        let lLin = lRoot * lRoot * lRoot
+        let mLin = mRoot * mRoot * mRoot
+        let sLin = sRoot * sRoot * sRoot
+
+        let rLin =  4.0767416621 * lLin - 3.3077115913 * mLin + 0.2309699292 * sLin
+        let gLin = -1.2684380046 * lLin + 2.6097574011 * mLin - 0.3413193965 * sLin
+        let bLin = -0.0041960863 * lLin - 0.7034186147 * mLin + 1.7076147010 * sLin
+
+        return Color(
+            .sRGB,
+            red: linearToSRGB(rLin),
+            green: linearToSRGB(gLin),
+            blue: linearToSRGB(bLin),
+            opacity: 1.0
+        )
+    }
+
+    private static func cornerWeight(xr: Double, yr: Double, reach: Double, depth: Double) -> Double {
+        guard depth > 1e-4 else { return 0.0 }
+        let safeReach = max(0.05, reach)
+        let dIn = max(0.0, (xr + yr) * invSqrt2)
+        let dWing = (xr - yr) * invSqrt2
+        let sigIn = 0.88 * safeReach
+        let sigWing = 1.45 * safeReach
+        return max(0.0, depth) * exp(-(dIn * dIn) / (sigIn * sigIn) - (dWing * dWing) / (sigWing * sigWing))
+    }
+
+    static func colorAt(x: Double, y: Double, pose: SilkPose) -> Color {
+        let wr = cornerWeight(xr: 1.03 - x, yr: 1.03 - y, reach: pose.rightReach, depth: pose.rightDepth)
+        let wl = cornerWeight(xr: x + 0.03, yr: 1.03 - y, reach: pose.leftReach, depth: pose.leftDepth)
+
+        let wave = max(-1.2, min(1.2, pose.silkWave))
+        let ribbon: Double
+        if abs(wave) > 1e-4 {
+            let crestX = 0.5 + 0.22 * wave
+            let dx = (x - crestX) / 0.34
+            let dy = (y - 0.62) / 0.44
+            ribbon = 0.13 * min(1.0, abs(wave)) * exp(-(dx * dx) - (dy * dy))
+        } else {
+            ribbon = 0.0
+        }
+
+        let wRaw = 1.0 - (1.0 - min(1.0, wr)) * (1.0 - min(1.0, wl)) * (1.0 - min(1.0, ribbon))
+        let w = max(0.0, min(1.0, wRaw))
+        let inv = 1.0 - w
+
+        // Degree-4 Bernstein Bézier curve in Oklab (C-infinity smooth across all 5 palette stops).
+        let b0 = inv * inv * inv * inv
+        let b1 = 4.0 * inv * inv * inv * w
+        let b2 = 6.0 * inv * inv * w * w
+        let b3 = 4.0 * inv * w * w * w
+        let b4 = w * w * w * w
+
+        let s = oklabStops
+        let noirScale = 1.0 - max(0.0, min(1.0, pose.noirVeil))
+        let l = (b0 * s[0].0 + b1 * s[1].0 + b2 * s[2].0 + b3 * s[3].0 + b4 * s[4].0) * noirScale
+        let a = (b0 * s[0].1 + b1 * s[1].1 + b2 * s[2].1 + b3 * s[3].1 + b4 * s[4].1) * noirScale
+        let b = (b0 * s[0].2 + b1 * s[1].2 + b2 * s[2].2 + b3 * s[3].2 + b4 * s[4].2) * noirScale
+        return oklabToColor(l: l, a: a, b: b)
+    }
+
+    private func meshPayload() -> (points: [SIMD2<Float>], colors: [Color]) {
+        let count = 6
+        var points: [SIMD2<Float>] = []
+        var colors: [Color] = []
+        points.reserveCapacity(count * count)
+        colors.reserveCapacity(count * count)
+
+        let wClamped = max(-1.2, min(1.2, pose.silkWave))
+        for row in 0..<count {
+            let v = Double(row) / 5.0
+            for col in 0..<count {
+                let u = Double(col) / 5.0
+                let px: Double
+                let py: Double
+                if row == 0 || row == count - 1 || col == 0 || col == count - 1 {
+                    px = u
+                    py = v
+                } else {
+                    let env = sin(.pi * u) * sin(.pi * v)
+                    px = u + 0.052 * wClamped * env
+                    py = v - 0.026 * abs(wClamped) * env * cos(.pi * u)
+                }
+                points.append(SIMD2<Float>(Float(px), Float(py)))
+                colors.append(Self.colorAt(x: px, y: py, pose: pose))
+            }
+        }
+        return (points, colors)
+    }
+
+    private func fallbackColor(weight: Double) -> Color {
+        let w = max(0.0, min(1.0, weight))
+        let inv = 1.0 - w
+        let b0 = inv * inv * inv * inv
+        let b1 = 4.0 * inv * inv * inv * w
+        let b2 = 6.0 * inv * inv * w * w
+        let b3 = 4.0 * inv * w * w * w
+        let b4 = w * w * w * w
+        let s = Self.oklabStops
+        return Self.oklabToColor(
+            l: b0 * s[0].0 + b1 * s[1].0 + b2 * s[2].0 + b3 * s[3].0 + b4 * s[4].0,
+            a: b0 * s[0].1 + b1 * s[1].1 + b2 * s[2].1 + b3 * s[3].1 + b4 * s[4].1,
+            b: b0 * s[0].2 + b1 * s[1].2 + b2 * s[2].2 + b3 * s[3].2 + b4 * s[4].2
+        )
     }
 
     func body(content: Content) -> some View {
-        let startX = lerp(from.startX, to.startX)
-        let endX = lerp(from.endX, to.endX)
-        let s1 = max(0.01, min(0.95, lerp(from.s1, to.s1)))
-        let s2 = max(s1 + 0.01, min(0.96, lerp(from.s2, to.s2)))
-        let s3 = max(s2 + 0.01, min(0.97, lerp(from.s3, to.s3)))
-        let s4 = max(s3 + 0.01, min(0.99, lerp(from.s4, to.s4)))
-        let black = max(0.0, min(1.0, lerp(from.black, to.black)))
-
-        ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: AppTheme.porcelainRose, location: 0.00),
-                    .init(color: AppTheme.porcelainRose, location: s1),
-                    .init(color: AppTheme.dustyRose, location: s2),
-                    .init(color: AppTheme.fadedMauve, location: s3),
-                    .init(color: AppTheme.antiquePlum, location: s4),
-                    .init(color: AppTheme.elderberry, location: 1.00)
-                ],
-                startPoint: .init(x: startX, y: 0.0),
-                endPoint: .init(x: endX, y: 1.0)
+        if #available(iOS 18.0, *) {
+            let mesh = meshPayload()
+            MeshGradient(
+                width: 6,
+                height: 6,
+                points: mesh.points,
+                colors: mesh.colors,
+                background: pose.noirVeil > 0.5 ? .black : AppTheme.porcelainRose,
+                smoothsColors: true,
+                colorSpace: .perceptual
             )
-            if black > 0.001 {
-                Color.black.opacity(black)
+        } else {
+            GeometryReader { proxy in
+                let maxDim = max(proxy.size.width, proxy.size.height, 1)
+                let rightDepth = max(0.0, min(1.0, pose.rightDepth))
+                let leftDepth = max(0.0, min(1.0, pose.leftDepth))
+                let noir = max(0.0, min(1.0, pose.noirVeil))
+                ZStack {
+                    AppTheme.porcelainRose
+                    if rightDepth > 1e-4 {
+                        RadialGradient(
+                            colors: [
+                                fallbackColor(weight: rightDepth),
+                                fallbackColor(weight: rightDepth * 0.7),
+                                fallbackColor(weight: rightDepth * 0.4),
+                                .clear
+                            ],
+                            center: .bottomTrailing,
+                            startRadius: 0,
+                            endRadius: maxDim * max(0.25, pose.rightReach * 1.15)
+                        )
+                    }
+                    if leftDepth > 1e-4 {
+                        RadialGradient(
+                            colors: [
+                                fallbackColor(weight: leftDepth),
+                                fallbackColor(weight: leftDepth * 0.7),
+                                fallbackColor(weight: leftDepth * 0.4),
+                                .clear
+                            ],
+                            center: .bottomLeading,
+                            startRadius: 0,
+                            endRadius: maxDim * max(0.25, pose.leftReach * 1.15)
+                        )
+                    }
+                    if noir > 1e-4 {
+                        Color.black.opacity(noir)
+                    }
+                }
             }
         }
     }
 }
+
 

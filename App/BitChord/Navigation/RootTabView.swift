@@ -452,8 +452,10 @@ struct RootTabView: View {
             .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
                 MiniPlayerAccessoryHost(tab: router.selectedTab)
             }
+            .onChange(of: activeSidebarTab, initial: true) { _, next in
+                backdrop.transition(to: next.backdropStage, reduceMotion: settings.reduceAnimation || systemReduceMotion)
+            }
             .onChange(of: router.selectedTab, initial: true) { _, next in
-                backdrop.transition(to: next, reduceMotion: settings.reduceAnimation || systemReduceMotion)
                 if next != activeSidebarTab.appTab {
                     if next == .library && horizontalSizeClass != .compact {
                         activeSidebarTab = .albums
@@ -469,6 +471,13 @@ struct RootTabView: View {
                         .tabItem { Label(tab.title, systemImage: tab.symbol) }
                         .tag(tab)
                 }
+            }
+            .environment(backdrop)
+            .onChange(of: router.selectedTab, initial: true) { _, next in
+                backdrop.transition(
+                    to: SidebarTab(appTab: next).backdropStage,
+                    reduceMotion: settings.reduceAnimation || systemReduceMotion
+                )
             }
         }
     }
@@ -597,6 +606,17 @@ private enum SidebarTab: Hashable {
         }
     }
 
+    var backdropStage: BackdropStage {
+        switch self {
+        case .home: .home
+        case .radio: .radio
+        case .explore: .explore
+        case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
+        case .playlists, .library, .newPlaylist: .playlistsFull
+        case .search: .search
+        }
+    }
+
     init(appTab: AppTab) {
         switch appTab {
         case .home: self = .home
@@ -628,6 +648,13 @@ private struct SidebarLibraryStack: View {
             case .albums, .artists, .songs, .downloads: .downloads
             }
         }
+
+        var backdropStage: BackdropStage {
+            switch self {
+            case .playlists: .playlistsFull
+            case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
+            }
+        }
     }
 
     let destination: Destination
@@ -643,7 +670,7 @@ private struct SidebarLibraryStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(TabBackdropModifier(tab: .library))
+                .modifier(TabBackdropModifier(stage: destination.backdropStage))
                 .appTopBar(TopBarPlacement(tab: .library, route: destination.topBarRoute, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -654,7 +681,7 @@ private struct SidebarLibraryStack: View {
             if !usesArtworkWash {
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
-                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: .library).opacity(0.06) : Color(.systemBackground)
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: destination.backdropStage).opacity(0.05) : Color(.systemBackground)
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -680,57 +707,106 @@ private struct SidebarLibraryStack: View {
     }
 }
 
-/// Shared smooth sliding-gradient state driving `HomeBackdropView` across all tabs.
+/// Shared 2-phase Liquid Silk choreographer driving `HomeBackdropView` across all tabs.
 @MainActor
 @Observable
 final class TabBackdropState {
-    var fromTab: AppTab = .home
-    var toTab: AppTab = .home
-    var progress: Double = 1.0
+    var stage: BackdropStage = .home
+    var pose: SilkPose = .forStage(.home)
+    @ObservationIgnored private var transitionTask: Task<Void, Never>?
 
-    func transition(to next: AppTab, reduceMotion: Bool) {
-        guard next != toTab else { return }
-        var reset = Transaction(animation: nil)
-        reset.disablesAnimations = true
-        withTransaction(reset) {
-            fromTab = toTab
-            toTab = next
-            progress = reduceMotion ? 1.0 : 0.0
+    func transition(to next: BackdropStage, reduceMotion: Bool) {
+        guard next != stage else { return }
+        let previous = stage
+        stage = next
+        transitionTask?.cancel()
+        let target = SilkPose.forStage(next)
+
+        if reduceMotion {
+            var reset = Transaction(animation: nil)
+            reset.disablesAnimations = true
+            withTransaction(reset) {
+                pose = target
+            }
+            return
         }
-        guard !reduceMotion else { return }
-        Task { @MainActor [weak self] in
+
+        transitionTask = Task { @MainActor [weak self] in
+            // Wait one frame so newly mounted tab hosting controllers keep the outgoing pose on Frame 0.
             try? await Task.sleep(for: .milliseconds(16))
-            guard let self, self.toTab == next else { return }
-            withAnimation(.spring(response: 0.68, dampingFraction: 0.90)) {
-                self.progress = 1.0
+            guard !Task.isCancelled, let self, self.stage == next else { return }
+
+            if previous == .search || next == .search {
+                withAnimation(.spring(duration: 0.68, bounce: 0.0)) {
+                    self.pose = target
+                }
+                return
+            }
+
+            if previous.side != .neutral && next.side != .neutral && previous.side != next.side {
+                // Phase 1: outgoing corner exhales & dissolves into Porcelain Rose mist while silkWave billows.
+                var exhale = self.pose
+                if previous.side == .right {
+                    exhale.rightDepth = 0.0
+                    exhale.rightReach = 0.46
+                } else {
+                    exhale.leftDepth = 0.0
+                    exhale.leftReach = 0.46
+                }
+                exhale.noirVeil = 0.0
+                exhale.silkWave = next.side == .right ? 1.0 : -1.0
+                withAnimation(.spring(duration: 0.52, bounce: 0.0)) {
+                    self.pose = exhale
+                }
+
+                try? await Task.sleep(for: .milliseconds(115))
+                guard !Task.isCancelled, self.stage == next else { return }
+
+                // Phase 2: destination corner blooms organically out of its own side while silkWave relaxes.
+                withAnimation(.spring(duration: 0.76, bounce: 0.0)) {
+                    self.pose = target
+                }
+            } else {
+                // Same-side intensity change: subtle silk ripple paired with reach/depth settle.
+                let waveKick = next.side == .right ? 0.42 : -0.42
+                withAnimation(.spring(duration: 0.36, bounce: 0.0)) {
+                    self.pose.silkWave = waveKick
+                }
+                withAnimation(.spring(duration: 0.72, bounce: 0.0)) {
+                    self.pose.rightReach = target.rightReach
+                    self.pose.rightDepth = target.rightDepth
+                    self.pose.leftReach = target.leftReach
+                    self.pose.leftDepth = target.leftDepth
+                    self.pose.noirVeil = target.noirVeil
+                }
+
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled, self.stage == next else { return }
+
+                withAnimation(.spring(duration: 0.62, bounce: 0.0)) {
+                    self.pose.silkWave = 0.0
+                }
             }
         }
     }
 }
 
-/// Applies the animated Porcelain Rose diagonal backdrop (or pure black on Search)
+/// Applies the animated Porcelain Rose dual-aura Oklab silk backdrop (or pure black on Search)
 /// edge-to-edge under the floating Liquid Glass sidebar, top pill, and MiniPlayer.
 private struct TabBackdropModifier: ViewModifier {
-    let tab: AppTab
-    @Environment(TabBackdropState.self) private var backdrop
+    let stage: BackdropStage
+    @Environment(TabBackdropState.self) private var backdrop: TabBackdropState?
 
     func body(content: Content) -> some View {
-        let isDark = tab == .search
+        let currentPose = backdrop?.pose ?? .forStage(stage)
+        let isDark = stage == .search
         content
             .background {
                 if #available(iOS 26.0, *) {
-                    HomeBackdropView(
-                        fromTab: backdrop.fromTab,
-                        toTab: backdrop.toTab,
-                        progress: backdrop.progress
-                    )
-                    .backgroundExtensionEffect()
+                    HomeBackdropView(pose: currentPose)
+                        .backgroundExtensionEffect()
                 } else {
-                    HomeBackdropView(
-                        fromTab: backdrop.fromTab,
-                        toTab: backdrop.toTab,
-                        progress: backdrop.progress
-                    )
+                    HomeBackdropView(pose: currentPose)
                 }
             }
             .environment(\.colorScheme, isDark ? .dark : .light)
@@ -746,6 +822,16 @@ struct TabStack: View {
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
 
+    private var backdropStage: BackdropStage {
+        switch tab {
+        case .home: .home
+        case .radio: .radio
+        case .explore: .explore
+        case .library: .playlistsFull
+        case .search: .search
+        }
+    }
+
     var body: some View {
         let path = router.path(for: tab)
         let usesArtworkWash: Bool = switch path.last {
@@ -755,7 +841,7 @@ struct TabStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(TabBackdropModifier(tab: tab))
+                .modifier(TabBackdropModifier(stage: backdropStage))
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -766,7 +852,7 @@ struct TabStack: View {
             if !usesArtworkWash {
                 let rootScrim = tab == .search
                     ? Color.black.opacity(0.65)
-                    : HomeBackdropView.scrimColor(for: tab).opacity(0.06)
+                    : HomeBackdropView.scrimColor(for: backdropStage).opacity(0.05)
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
                     pageColor: path.isEmpty ? rootScrim : Color(.systemBackground)
