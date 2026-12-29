@@ -491,14 +491,44 @@ struct BrowseMessage: View {
     }
 }
 
-/// Tab-reactive diagonal backdrop using the Porcelain Rose palette (`#F9DCEC` → `#4A4147`).
-/// - `.home`: light top-left fading diagonally to dark bottom-right.
-/// - `.radio`: same angle, smaller/softer dark corner so most of the canvas stays bright.
-/// - `.explore`: reversed gently (dark bottom-left, light top-right).
-/// - `.library`: exact mirror of `.home` (strong dark bottom-left, light top-right).
-/// - `.search`: pure black.
+/// Smoothly animated, tab-reactive diagonal backdrop using the Porcelain Rose palette
+/// (`#F9DCEC` → `#4A4147`). Animates `startPoint`, `endPoint`, stop locations, and black Search
+/// fade continuously between `fromTab` and `toTab` so switching tabs slides the gradient visibly
+/// across the screen like dragging it with a finger.
 struct HomeBackdropView: View {
-    var tab: AppTab = .home
+    var fromTab: AppTab = .home
+    var toTab: AppTab = .home
+    var progress: Double = 1.0
+
+    struct Spec {
+        let startX: Double
+        let endX: Double
+        let s1: Double
+        let s2: Double
+        let s3: Double
+        let s4: Double
+        let black: Double
+
+        static func forTab(_ tab: AppTab) -> Spec {
+            switch tab {
+            case .home:
+                // Big ~50/50 diagonal crossing right across the middle (light top-left → dark bottom-right).
+                return Spec(startX: 0.0, endX: 1.0, s1: 0.16, s2: 0.34, s3: 0.50, s4: 0.68, black: 0.0)
+            case .radio:
+                // Same direction, dark corner visibly smaller/receded toward bottom-right.
+                return Spec(startX: 0.0, endX: 1.0, s1: 0.50, s2: 0.66, s3: 0.79, s4: 0.90, black: 0.0)
+            case .explore:
+                // Opposite direction (dark bottom-left, light top-right), gentle & smaller.
+                return Spec(startX: 1.0, endX: 0.0, s1: 0.56, s2: 0.70, s3: 0.82, s4: 0.91, black: 0.0)
+            case .library:
+                // Exact horizontal mirror of `.home` (big ~50/50 dark bottom-left → light top-right).
+                return Spec(startX: 1.0, endX: 0.0, s1: 0.16, s2: 0.34, s3: 0.50, s4: 0.68, black: 0.0)
+            case .search:
+                // Smooth fade to pure black.
+                return Spec(startX: 0.5, endX: 0.5, s1: 0.25, s2: 0.45, s3: 0.65, s4: 0.85, black: 1.0)
+            }
+        }
+    }
 
     static func scrimColor(for tab: AppTab) -> Color {
         switch tab {
@@ -508,78 +538,55 @@ struct HomeBackdropView: View {
         }
     }
 
-    private var gradientSpec: (start: UnitPoint, end: UnitPoint, stops: [Gradient.Stop]) {
-        switch tab {
-        case .home:
-            return (
-                .init(x: 0.0, y: 0.0),
-                .init(x: 1.0, y: 1.0),
-                [
-                    .init(color: AppTheme.porcelainRose, location: 0.00),
-                    .init(color: AppTheme.porcelainRose, location: 0.42),
-                    .init(color: AppTheme.dustyRose, location: 0.62),
-                    .init(color: AppTheme.fadedMauve, location: 0.78),
-                    .init(color: AppTheme.antiquePlum, location: 0.90),
-                    .init(color: AppTheme.elderberry, location: 1.00)
-                ]
-            )
-        case .radio:
-            return (
-                .init(x: 0.0, y: 0.0),
-                .init(x: 1.0, y: 1.0),
-                [
-                    .init(color: AppTheme.porcelainRose, location: 0.00),
-                    .init(color: AppTheme.porcelainRose, location: 0.70),
-                    .init(color: AppTheme.dustyRose, location: 0.84),
-                    .init(color: AppTheme.fadedMauve, location: 0.94),
-                    .init(color: AppTheme.antiquePlum, location: 1.00)
-                ]
-            )
-        case .explore:
-            return (
-                .init(x: 1.0, y: 0.0),
-                .init(x: 0.0, y: 1.0),
-                [
-                    .init(color: AppTheme.porcelainRose, location: 0.00),
-                    .init(color: AppTheme.porcelainRose, location: 0.62),
-                    .init(color: AppTheme.dustyRose, location: 0.80),
-                    .init(color: AppTheme.fadedMauve, location: 0.92),
-                    .init(color: AppTheme.antiquePlum, location: 1.00)
-                ]
-            )
-        case .library:
-            return (
-                .init(x: 1.0, y: 0.0),
-                .init(x: 0.0, y: 1.0),
-                [
-                    .init(color: AppTheme.porcelainRose, location: 0.00),
-                    .init(color: AppTheme.porcelainRose, location: 0.42),
-                    .init(color: AppTheme.dustyRose, location: 0.62),
-                    .init(color: AppTheme.fadedMauve, location: 0.78),
-                    .init(color: AppTheme.antiquePlum, location: 0.90),
-                    .init(color: AppTheme.elderberry, location: 1.00)
-                ]
-            )
-        case .search:
-            return (
-                .top,
-                .bottom,
-                [.init(color: .black, location: 0), .init(color: .black, location: 1)]
-            )
-        }
+    var body: some View {
+        let from = Spec.forTab(fromTab)
+        let to = Spec.forTab(toTab)
+        Color.clear
+            .modifier(SlidingGradientModifier(from: from, to: to, progress: progress))
+            .ignoresSafeArea()
+    }
+}
+
+private struct SlidingGradientModifier: ViewModifier, Animatable {
+    let from: HomeBackdropView.Spec
+    let to: HomeBackdropView.Spec
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
     }
 
-    var body: some View {
-        let spec = gradientSpec
-        Group {
-            if tab == .search {
-                Color.black
-            } else {
-                LinearGradient(stops: spec.stops, startPoint: spec.start, endPoint: spec.end)
+    private func lerp(_ a: Double, _ b: Double) -> Double {
+        a + (b - a) * progress
+    }
+
+    func body(content: Content) -> some View {
+        let startX = lerp(from.startX, to.startX)
+        let endX = lerp(from.endX, to.endX)
+        let s1 = max(0.01, min(0.95, lerp(from.s1, to.s1)))
+        let s2 = max(s1 + 0.01, min(0.96, lerp(from.s2, to.s2)))
+        let s3 = max(s2 + 0.01, min(0.97, lerp(from.s3, to.s3)))
+        let s4 = max(s3 + 0.01, min(0.99, lerp(from.s4, to.s4)))
+        let black = max(0.0, min(1.0, lerp(from.black, to.black)))
+
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: AppTheme.porcelainRose, location: 0.00),
+                    .init(color: AppTheme.porcelainRose, location: s1),
+                    .init(color: AppTheme.dustyRose, location: s2),
+                    .init(color: AppTheme.fadedMauve, location: s3),
+                    .init(color: AppTheme.antiquePlum, location: s4),
+                    .init(color: AppTheme.elderberry, location: 1.00)
+                ],
+                startPoint: .init(x: startX, y: 0.0),
+                endPoint: .init(x: endX, y: 1.0)
+            )
+            if black > 0.001 {
+                Color.black.opacity(black)
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: tab)
-        .ignoresSafeArea()
     }
 }
 

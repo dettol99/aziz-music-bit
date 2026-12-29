@@ -56,13 +56,13 @@ struct HomeChipRow: View {
                         Text(verbatim: chip.title)
                             .font(BrowseFont.label)
                             .lineLimit(1)
-                            .foregroundStyle(active ? AppTheme.dustyRoseInk : Color.primary)
+                            .foregroundStyle(active ? Color.white : Color.primary)
                             .padding(.horizontal, 15)
                             .padding(.vertical, 8)
                             .background {
                                 if active {
                                     Capsule(style: .continuous)
-                                        .fill(AppTheme.dustyRose)
+                                        .fill(AppTheme.fadedMauve)
                                 } else {
                                     Capsule(style: .continuous)
                                         .fill(.ultraThinMaterial)

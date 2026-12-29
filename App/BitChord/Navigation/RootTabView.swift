@@ -20,6 +20,7 @@ struct RootTabView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var activeSidebarTab: SidebarTab = .home
+    @State private var backdrop = TabBackdropState()
     @State private var downloadsReady = false
     @State private var activeBrowseItem: BrowseItem?
     @State private var activeBrowseAnchor: CGRect?
@@ -444,13 +445,15 @@ struct RootTabView: View {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tint(AppTheme.dustyRose)
+            .tint(AppTheme.fadedMauve)
             .environment(\.colorScheme, router.selectedTab == .search ? .dark : .light)
+            .environment(backdrop)
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
                 MiniPlayerAccessoryHost(tab: router.selectedTab)
             }
             .onChange(of: router.selectedTab, initial: true) { _, next in
+                backdrop.transition(to: next, reduceMotion: settings.reduceAnimation || systemReduceMotion)
                 if next != activeSidebarTab.appTab {
                     if next == .library && horizontalSizeClass != .compact {
                         activeSidebarTab = .albums
@@ -651,7 +654,7 @@ private struct SidebarLibraryStack: View {
             if !usesArtworkWash {
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
-                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: .library).opacity(0.18) : Color(.systemBackground)
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: .library).opacity(0.06) : Color(.systemBackground)
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -665,32 +668,69 @@ private struct SidebarLibraryStack: View {
     @ViewBuilder
     private var root: some View {
         switch destination {
-        case .albums: DownloadsScreen(folder: .downloads, initialTab: .albums)
-        case .artists: DownloadsScreen(folder: .downloads, initialTab: .artists)
-        case .songs: DownloadsScreen(folder: .downloads, initialTab: .songs)
-        case .liked: DownloadsScreen(folder: .localMusic, initialTab: .playlists, initialLiked: true)
-        case .downloads: DownloadsScreen(folder: .downloads, initialTab: .songs)
-        case .localMusic: DownloadsScreen(folder: .localMusic, initialTab: .songs)
+        case .albums: DownloadsScreen(folder: .downloads, initialTab: .albums, showsBackdrop: false)
+        case .artists: DownloadsScreen(folder: .downloads, initialTab: .artists, showsBackdrop: false)
+        case .songs: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
+        case .liked: DownloadsScreen(folder: .localMusic, initialTab: .playlists, initialLiked: true, showsBackdrop: false)
+        case .downloads: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
+        case .localMusic: DownloadsScreen(folder: .localMusic, initialTab: .songs, showsBackdrop: false)
         case .history: HistoryScreen()
-        case .playlists: DownloadsScreen(folder: .localMusic, initialTab: .playlists)
+        case .playlists: DownloadsScreen(folder: .localMusic, initialTab: .playlists, showsBackdrop: false)
         }
     }
 }
 
-/// Applies the tab-reactive Porcelain Rose diagonal backdrop (or pure black on Search)
+/// Shared smooth sliding-gradient state driving `HomeBackdropView` across all tabs.
+@MainActor
+@Observable
+final class TabBackdropState {
+    var fromTab: AppTab = .home
+    var toTab: AppTab = .home
+    var progress: Double = 1.0
+
+    func transition(to next: AppTab, reduceMotion: Bool) {
+        guard next != toTab else { return }
+        var reset = Transaction(animation: nil)
+        reset.disablesAnimations = true
+        withTransaction(reset) {
+            fromTab = toTab
+            toTab = next
+            progress = reduceMotion ? 1.0 : 0.0
+        }
+        guard !reduceMotion else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(16))
+            guard let self, self.toTab == next else { return }
+            withAnimation(.spring(response: 0.68, dampingFraction: 0.90)) {
+                self.progress = 1.0
+            }
+        }
+    }
+}
+
+/// Applies the animated Porcelain Rose diagonal backdrop (or pure black on Search)
 /// edge-to-edge under the floating Liquid Glass sidebar, top pill, and MiniPlayer.
 private struct TabBackdropModifier: ViewModifier {
     let tab: AppTab
+    @Environment(TabBackdropState.self) private var backdrop
 
     func body(content: Content) -> some View {
         let isDark = tab == .search
         content
             .background {
                 if #available(iOS 26.0, *) {
-                    HomeBackdropView(tab: tab)
-                        .backgroundExtensionEffect()
+                    HomeBackdropView(
+                        fromTab: backdrop.fromTab,
+                        toTab: backdrop.toTab,
+                        progress: backdrop.progress
+                    )
+                    .backgroundExtensionEffect()
                 } else {
-                    HomeBackdropView(tab: tab)
+                    HomeBackdropView(
+                        fromTab: backdrop.fromTab,
+                        toTab: backdrop.toTab,
+                        progress: backdrop.progress
+                    )
                 }
             }
             .environment(\.colorScheme, isDark ? .dark : .light)
@@ -726,7 +766,7 @@ struct TabStack: View {
             if !usesArtworkWash {
                 let rootScrim = tab == .search
                     ? Color.black.opacity(0.65)
-                    : HomeBackdropView.scrimColor(for: tab).opacity(0.18)
+                    : HomeBackdropView.scrimColor(for: tab).opacity(0.06)
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
                     pageColor: path.isEmpty ? rootScrim : Color(.systemBackground)

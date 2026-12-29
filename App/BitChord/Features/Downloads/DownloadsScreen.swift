@@ -15,11 +15,14 @@ struct DownloadsScreen: View {
     var folder: LocalFolder = .downloads
     var initialTab: LocalMusicState.Tab = .songs
     var initialLiked: Bool = false
+    var showsBackdrop: Bool = true
 
-    init(folder: LocalFolder = .downloads, initialTab: LocalMusicState.Tab = .songs, initialLiked: Bool = false) {
+    init(folder: LocalFolder = .downloads, initialTab: LocalMusicState.Tab = .songs,
+         initialLiked: Bool = false, showsBackdrop: Bool = true) {
         self.folder = folder
         self.initialTab = initialTab
         self.initialLiked = initialLiked
+        self.showsBackdrop = showsBackdrop
     }
 
     @Environment(AppModel.self) private var model
@@ -60,7 +63,8 @@ struct DownloadsScreen: View {
                     }
                 }
             },
-            isDownloaded: { _ in false }
+            isDownloaded: { _ in false },
+            showsBackdrop: showsBackdrop
         )
         .navigationBarTitleDisplayMode(.inline)
         .task(id: folder) {

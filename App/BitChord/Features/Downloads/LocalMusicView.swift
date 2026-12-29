@@ -241,6 +241,8 @@ struct LocalMusicView: View {
     var onUnlinkFolder: (() -> Void)? = nil
     var onToggleMediaLibrary: (() -> Void)? = nil
     var isDownloaded: (String) -> Bool = { _ in false }
+    /// Set false when hosted inside a tab/sidebar shell that supplies its own backdrop.
+    var showsBackdrop: Bool = true
 
     @State private var state: LocalMusicState
     @State private var editingPlaylist: LocalPlaylistStore.DevicePlaylist?
@@ -275,7 +277,8 @@ struct LocalMusicView: View {
          onImport: (() -> Void)? = nil,
          onLinkFolder: (() -> Void)? = nil, onSyncLinkedFolder: (() -> Void)? = nil,
          onUnlinkFolder: (() -> Void)? = nil, onToggleMediaLibrary: (() -> Void)? = nil,
-         isDownloaded: @escaping (String) -> Bool = { _ in false }) {
+         isDownloaded: @escaping (String) -> Bool = { _ in false },
+         showsBackdrop: Bool = true) {
         self.title = title
         self.subtitle = subtitle
         self.browseId = browseId
@@ -290,6 +293,7 @@ struct LocalMusicView: View {
         self.onUnlinkFolder = onUnlinkFolder
         self.onToggleMediaLibrary = onToggleMediaLibrary
         self.isDownloaded = isDownloaded
+        self.showsBackdrop = showsBackdrop
         let initial = LocalMusicState(isDownloads: isDownloads)
         let allowed = isDownloads ? LocalMusicState.Tab.basic : LocalMusicState.Tab.allCases
         if allowed.contains(initialTab) {
@@ -397,7 +401,11 @@ struct LocalMusicView: View {
             if missing { state.leaveDrillDown() }
         }
         .animation(.snappy(duration: 0.25), value: state.isSelecting)
-        .background { FolderBackdrop() }
+        .background {
+            if showsBackdrop {
+                FolderBackdrop()
+            }
+        }
         .navigationTitle(showNavTitle || state.isSelecting || state.inDrillDown ? title : "")
         #if DEBUG
         .task(id: songs.count) { applyDebugTargets(listing) }
