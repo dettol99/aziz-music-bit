@@ -48,37 +48,32 @@ struct OctaveBackdrop: View {
     var isPlaying: Bool = true
     var reduceMotion: Bool = false
 
-    // Octave ambient backdrop (v12, Apple Music / ColorfulX-inspired real-time Metal fluid shader):
-    // - Extracts 6 proportional mood stops via deterministic Oklab k-means (outer border colors
-    //   naturally anchor the atmosphere while contrasting subjects contribute a subtle accent glow).
-    // - Grades each stop in linear light (Rec.709 saturation boost, mild gamut softening, clean
-    //   readability darken, high-only highlight cap for white covers, subtle dark floor).
-    // - Renders directly on the GPU via MTKView with a runtime-compiled Metal fragment shader:
-    //   double domain-warped smooth fBM noise, 6 gently orbiting Oklab color pools (zero muddy
-    //   gray transitions), subtle vignette, and fine dithering grain (zero 8-bit banding).
-    // - Morphs smoothly between tracks inside the shader itself (zero stacked UIImage layers).
+    // Octave ambient backdrop (v13, Apple Music-style 4-sprite blurred-cover Metal compositor):
+    // - Downscales cover to 128x128, reflect-pads by 64px to 256x256, and applies a 3-pass
+    //   separable box blur (r=17) in sRGB so regional color pools stay distinct and silky
+    //   (no k-means dot collapsing and no cloudy fBM domain warp).
+    // - Grades each blurred pixel with chroma-adaptive linear-light vibrancy (neutral grays
+    //   stay pure while rich hues stay lush), velvet contrast, soft highlight knee, and
+    //   dark floor for crisp white lyric contrast.
+    // - Composites 4 slowly counter-rotating feathered sprites directly on the GPU via
+    //   MTKView with C2-continuous quintic texture filtering, 0.95s crossfade, and invisible
+    //   sub-LSB triangular dithering.
     // - Zero project.pbxproj or external SPM dependency changes.
-    private static let sampleSide = 32
-    private static let clusterCount = 6
-    private static let defaultPalette: [SIMD4<Float>] = [
-        SIMD4<Float>(0.18, 0.00, 0.00, 0.0),
-        SIMD4<Float>(0.16, 0.00, 0.00, 0.0),
-        SIMD4<Float>(0.20, 0.00, 0.00, 0.0),
-        SIMD4<Float>(0.14, 0.00, 0.00, 0.0),
-        SIMD4<Float>(0.17, 0.00, 0.00, 0.0),
-        SIMD4<Float>(0.15, 0.00, 0.00, 0.0),
-    ]
+    private static let sourceSide = 128
+    private static let padSide = 64
+    private static let tileSide = sourceSide + padSide * 2
+    private static let blurRadius = 17
 
-    private struct PreparedPalette: Equatable, Sendable {
+    fileprivate struct PreparedTile: Equatable, Sendable {
         let id: UUID
-        let oklabStops: [SIMD4<Float>]
+        let rgbaBytes: [UInt8]
         let fallbackTop: Color
         let fallbackBottom: Color
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     }
 
-    @State private var current: PreparedPalette?
-    @State private var previous: PreparedPalette?
+    @State private var current: PreparedTile?
+    @State private var previous: PreparedTile?
     @State private var transitionStart: Double = 0
     @State private var isVisible = false
     @State private var preparedFor: ObjectIdentifier?
@@ -101,9 +96,9 @@ struct OctaveBackdrop: View {
                     endPoint: .bottomTrailing
                 )
 
-                MetalFluidBackdropView(
-                    currentStops: current?.oklabStops ?? Self.defaultPalette,
-                    previousStops: previous?.oklabStops ?? current?.oklabStops ?? Self.defaultPalette,
+                MetalSilkBackdropView(
+                    currentTile: current,
+                    previousTile: previous,
                     transitionStart: transitionStart,
                     isAnimating: isPlaying && !reduceMotion && isVisible,
                     reduceMotion: reduceMotion
@@ -125,12 +120,12 @@ struct OctaveBackdrop: View {
             let id = ObjectIdentifier(fallbackImage)
             guard preparedFor != id else { return }
             let extracted = await Task.detached(priority: .userInitiated) {
-                Self.preparePalette(fallbackImage)
+                Self.prepareTile(fallbackImage)
             }.value
             guard !Task.isCancelled, let extracted else { return }
             preparedFor = id
             loadedURL = url
-            applyPalette(extracted)
+            applyTile(extracted)
         }
         .task(id: url) {
             await loadFromURL()
@@ -143,7 +138,7 @@ struct OctaveBackdrop: View {
         }
     }
 
-    private func applyPalette(_ next: PreparedPalette) {
+    private func applyTile(_ next: PreparedTile) {
         if current == nil || reduceMotion {
             previous = next
             current = next
@@ -164,11 +159,11 @@ struct OctaveBackdrop: View {
               let raw = await ArtworkImageCache.shared.image(for: fetchURL) else { return }
         if loadedURL == url, preparedFor != nil { return }
         let extracted = await Task.detached(priority: .userInitiated) {
-            Self.preparePalette(raw)
+            Self.prepareTile(raw)
         }.value
         guard !Task.isCancelled, let extracted else { return }
         loadedURL = url
-        applyPalette(extracted)
+        applyTile(extracted)
     }
 
     private static var demoTurned: Bool {
@@ -180,116 +175,173 @@ struct OctaveBackdrop: View {
         #endif
     }
 
-    // MARK: - Oklab k-means palette extraction (off main thread)
+    // MARK: - Reflect-padded blurred cover tile & chroma-adaptive grade (off main thread)
 
-    nonisolated private static func preparePalette(_ raw: UIImage) -> PreparedPalette? {
+    nonisolated private static func prepareTile(_ raw: UIImage) -> PreparedTile? {
         guard let cgSource = raw.cgImage, cgSource.width > 0, cgSource.height > 0 else { return nil }
-        let side = sampleSide
-        let count = side * side
-        guard let rgb = aspectFillRGB(cgSource, width: side, height: side) else { return nil }
+        let srcSide = sourceSide
+        let pad = padSide
+        let side = tileSide
+        let radius = blurRadius
+        guard let srcRGB = aspectFillRGB(cgSource, width: srcSide, height: srcSide) else { return nil }
 
-        var pxLab = [SIMD3<Double>]()
-        pxLab.reserveCapacity(count)
-        for idx in 0..<count {
-            let o = idx * 3
-            pxLab.append(srgbToOklab(Double(rgb[o]), Double(rgb[o + 1]), Double(rgb[o + 2])))
-        }
-
-        // Seed 6 deterministic centers evenly spread across perceptual lightness.
-        let sortedL = pxLab.sorted { $0.x < $1.x }
-        var centers = [SIMD3<Double>](repeating: .zero, count: clusterCount)
-        for k in 0..<clusterCount {
-            let pos = Int(((Double(k) + 0.5) * Double(count)) / Double(clusterCount))
-            centers[k] = sortedL[min(count - 1, max(0, pos))]
-        }
-
-        var labels = [Int](repeating: 0, count: count)
-        var sums = [SIMD3<Double>](repeating: .zero, count: clusterCount)
-        var counts = [Int](repeating: 0, count: clusterCount)
-
-        for _ in 0..<8 {
-            for k in 0..<clusterCount {
-                sums[k] = .zero
-                counts[k] = 0
+        // 1. Reflect-pad 128x128 cover by 64px on all four edges -> 256x256x3.
+        var padded = [Float](repeating: 0, count: side * side * 3)
+        var reflectLUT = [Int](repeating: 0, count: side)
+        for k in 0..<side {
+            let rawIdx = k - pad
+            let idx: Int
+            if rawIdx < 0 {
+                idx = -rawIdx
+            } else if rawIdx >= srcSide {
+                idx = 2 * (srcSide - 1) - rawIdx
+            } else {
+                idx = rawIdx
             }
-            for i in 0..<count {
-                let p = pxLab[i]
-                var bestK = 0
-                var bestD = Double.greatestFiniteMagnitude
-                for k in 0..<clusterCount {
-                    let d = p - centers[k]
-                    let d2 = d.x * d.x + d.y * d.y + d.z * d.z
-                    if d2 < bestD {
-                        bestD = d2
-                        bestK = k
-                    }
+            reflectLUT[k] = min(srcSide - 1, max(0, idx))
+        }
+        for y in 0..<side {
+            let sy = reflectLUT[y] * srcSide
+            let dy = y * side
+            for x in 0..<side {
+                let sOff = (sy + reflectLUT[x]) * 3
+                let dOff = (dy + x) * 3
+                padded[dOff] = srcRGB[sOff]
+                padded[dOff + 1] = srcRGB[sOff + 1]
+                padded[dOff + 2] = srcRGB[sOff + 2]
+            }
+        }
+
+        // 2. Three-pass separable box blur (r=17, window=35) in sRGB with clamped borders.
+        var scratch = [Float](repeating: 0, count: side * side * 3)
+        let window = Double(radius * 2 + 1)
+        let invWindow = 1.0 / window
+
+        for _ in 0..<3 {
+            // Horizontal pass: padded -> scratch
+            for y in 0..<side {
+                let rowBase = y * side
+                var sumR = Double(padded[rowBase * 3]) * Double(radius + 1)
+                var sumG = Double(padded[rowBase * 3 + 1]) * Double(radius + 1)
+                var sumB = Double(padded[rowBase * 3 + 2]) * Double(radius + 1)
+                for k in 1...radius {
+                    let cOff = (rowBase + min(side - 1, k)) * 3
+                    sumR += Double(padded[cOff])
+                    sumG += Double(padded[cOff + 1])
+                    sumB += Double(padded[cOff + 2])
                 }
-                labels[i] = bestK
-                sums[bestK] += p
-                counts[bestK] += 1
+                for x in 0..<side {
+                    let dOff = (rowBase + x) * 3
+                    scratch[dOff] = Float(sumR * invWindow)
+                    scratch[dOff + 1] = Float(sumG * invWindow)
+                    scratch[dOff + 2] = Float(sumB * invWindow)
+                    let addX = min(side - 1, x + radius + 1)
+                    let subX = max(0, x - radius)
+                    let addOff = (rowBase + addX) * 3
+                    let subOff = (rowBase + subX) * 3
+                    sumR += Double(padded[addOff]) - Double(padded[subOff])
+                    sumG += Double(padded[addOff + 1]) - Double(padded[subOff + 1])
+                    sumB += Double(padded[addOff + 2]) - Double(padded[subOff + 2])
+                }
             }
-            for k in 0..<clusterCount where counts[k] > 0 {
-                centers[k] = sums[k] / Double(counts[k])
+
+            // Vertical pass: scratch -> padded
+            for x in 0..<side {
+                var sumR = Double(scratch[x * 3]) * Double(radius + 1)
+                var sumG = Double(scratch[x * 3 + 1]) * Double(radius + 1)
+                var sumB = Double(scratch[x * 3 + 2]) * Double(radius + 1)
+                for k in 1...radius {
+                    let cOff = (min(side - 1, k) * side + x) * 3
+                    sumR += Double(scratch[cOff])
+                    sumG += Double(scratch[cOff + 1])
+                    sumB += Double(scratch[cOff + 2])
+                }
+                for y in 0..<side {
+                    let dOff = (y * side + x) * 3
+                    padded[dOff] = Float(sumR * invWindow)
+                    padded[dOff + 1] = Float(sumG * invWindow)
+                    padded[dOff + 2] = Float(sumB * invWindow)
+                    let addY = min(side - 1, y + radius + 1)
+                    let subY = max(0, y - radius)
+                    let addOff = (addY * side + x) * 3
+                    let subOff = (subY * side + x) * 3
+                    sumR += Double(scratch[addOff]) - Double(scratch[subOff])
+                    sumG += Double(scratch[addOff + 1]) - Double(scratch[subOff + 1])
+                    sumB += Double(scratch[addOff + 2]) - Double(scratch[subOff + 2])
+                }
             }
         }
 
-        let ranked = (0..<clusterCount).sorted { counts[$0] > counts[$1] }
-        var oklabStops = [SIMD4<Float>]()
-        oklabStops.reserveCapacity(clusterCount)
-        var fallbackColors = [Color]()
-        fallbackColors.reserveCapacity(clusterCount)
+        // 3. Chroma-adaptive linear-light grade + velvet contrast + soft highlight knee.
+        let satLow = 1.06
+        let satHigh = 1.28
+        let scV = 0.46
+        let dark = 0.620
+        let toe = 0.028
+        let knee = 0.520
+        let cap = 0.580
+        let floorMin = 0.020
+        let pixelCount = side * side
+        var rgba = [UInt8](repeating: 255, count: pixelCount * 4)
 
-        for idx in ranked {
-            let rawRGB = oklabToSRGB(centers[idx])
-            let graded = gradeStopSRGB(rawRGB.x, rawRGB.y, rawRGB.z)
-            let lab = srgbToOklab(graded.x, graded.y, graded.z)
-            oklabStops.append(SIMD4<Float>(Float(lab.x), Float(lab.y), Float(lab.z), 0.0))
-            fallbackColors.append(Color(red: graded.x, green: graded.y, blue: graded.z))
+        for i in 0..<pixelCount {
+            let sOff = i * 3
+            let dOff = i * 4
+            let br = Double(padded[sOff])
+            let bg = Double(padded[sOff + 1])
+            let bb = Double(padded[sOff + 2])
+
+            let mxB = max(br, max(bg, bb))
+            let mnB = min(br, min(bg, bb))
+            let rawSat = mxB > 1e-5 ? (mxB - mnB) / mxB : 0.0
+            let ts = min(1.0, max(0.0, (rawSat - 0.08) / 0.30))
+            let sat = satLow + (satHigh - satLow) * (ts * ts * (3.0 - 2.0 * ts))
+
+            var rl = srgbToLinear(br)
+            var gl = srgbToLinear(bg)
+            var bl = srgbToLinear(bb)
+            let y = 0.2126 * rl + 0.7152 * gl + 0.0722 * bl
+            rl = min(1.0, max(0.0, y + sat * (rl - y)))
+            gl = min(1.0, max(0.0, y + sat * (gl - y)))
+            bl = min(1.0, max(0.0, y + sat * (bl - y)))
+
+            let sr = linearToSRGB(rl)
+            let sg = linearToSRGB(gl)
+            let sb = linearToSRGB(bl)
+            let mx = max(sr, max(sg, sb))
+            let vSc = min(1.0, max(0.0, mx + scV * mx * (1.0 - mx) * (2.0 * mx - 1.0)))
+            let v0 = vSc * dark + toe * (1.0 - exp(-mx * 10.0))
+            let v1 = v0 <= knee ? v0 : knee + (cap - knee) * tanh((v0 - knee) / (cap - knee))
+            let sc = mx > 1e-6 ? v1 / mx : 0.0
+
+            let fr = min(1.0, max(floorMin, sr * sc))
+            let fg = min(1.0, max(floorMin, sg * sc))
+            let fb = min(1.0, max(floorMin, sb * sc))
+
+            rgba[dOff] = UInt8(min(255, max(0, Int((fr * 255.0).rounded()))))
+            rgba[dOff + 1] = UInt8(min(255, max(0, Int((fg * 255.0).rounded()))))
+            rgba[dOff + 2] = UInt8(min(255, max(0, Int((fb * 255.0).rounded()))))
+            rgba[dOff + 3] = 255
         }
 
-        return PreparedPalette(
-            id: UUID(),
-            oklabStops: oklabStops,
-            fallbackTop: fallbackColors.first ?? Color(red: 0.05, green: 0.05, blue: 0.06),
-            fallbackBottom: fallbackColors.last ?? Color(red: 0.03, green: 0.03, blue: 0.04)
+        let topIdx = (64 * side + 64) * 4
+        let botIdx = (191 * side + 191) * 4
+        let fallbackTop = Color(
+            red: Double(rgba[topIdx]) / 255.0,
+            green: Double(rgba[topIdx + 1]) / 255.0,
+            blue: Double(rgba[topIdx + 2]) / 255.0
         )
-    }
+        let fallbackBottom = Color(
+            red: Double(rgba[botIdx]) / 255.0,
+            green: Double(rgba[botIdx + 1]) / 255.0,
+            blue: Double(rgba[botIdx + 2]) / 255.0
+        )
 
-    nonisolated private static func gradeStopSRGB(_ r: Double, _ g: Double, _ b: Double) -> SIMD3<Double> {
-        let sat = 1.42
-        let desat = 0.935
-        let dark = 0.69
-        let knee = 0.50
-        let cap = 0.56
-        let floorMin = 0.024
-
-        var rl = srgbToLinear(r)
-        var gl = srgbToLinear(g)
-        var bl = srgbToLinear(b)
-
-        let y1 = 0.2126 * rl + 0.7152 * gl + 0.0722 * bl
-        rl = min(1.0, max(0.0, y1 + sat * (rl - y1)))
-        gl = min(1.0, max(0.0, y1 + sat * (gl - y1)))
-        bl = min(1.0, max(0.0, y1 + sat * (bl - y1)))
-
-        let y2 = 0.2126 * rl + 0.7152 * gl + 0.0722 * bl
-        rl = min(1.0, max(0.0, y2 + desat * (rl - y2)))
-        gl = min(1.0, max(0.0, y2 + desat * (gl - y2)))
-        bl = min(1.0, max(0.0, y2 + desat * (bl - y2)))
-
-        let sr = linearToSRGB(rl)
-        let sg = linearToSRGB(gl)
-        let sb = linearToSRGB(bl)
-
-        let mx = max(sr, max(sg, sb))
-        let v0 = mx * dark
-        let v1 = v0 <= knee ? v0 : knee + (cap - knee) * tanh((v0 - knee) / (cap - knee))
-        let sc = mx > 1e-6 ? v1 / mx : 0.0
-
-        return SIMD3<Double>(
-            min(1.0, max(floorMin, sr * sc)),
-            min(1.0, max(floorMin, sg * sc)),
-            min(1.0, max(floorMin, sb * sc))
+        return PreparedTile(
+            id: UUID(),
+            rgbaBytes: rgba,
+            fallbackTop: fallbackTop,
+            fallbackBottom: fallbackBottom
         )
     }
 
@@ -301,33 +353,6 @@ struct OctaveBackdrop: View {
     nonisolated private static func linearToSRGB(_ c: Double) -> Double {
         let clamped = min(1.0, max(0.0, c))
         return clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
-    }
-
-    nonisolated private static func srgbToOklab(_ rIn: Double, _ gIn: Double, _ bIn: Double) -> SIMD3<Double> {
-        let r = srgbToLinear(rIn)
-        let g = srgbToLinear(gIn)
-        let b = srgbToLinear(bIn)
-        let l = cbrt(max(0.0, 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b))
-        let m = cbrt(max(0.0, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b))
-        let s = cbrt(max(0.0, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
-        return SIMD3<Double>(
-            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-        )
-    }
-
-    nonisolated private static func oklabToSRGB(_ lab: SIMD3<Double>) -> SIMD3<Double> {
-        let lt = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z
-        let mt = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z
-        let st = lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z
-        let l = lt * lt * lt
-        let m = mt * mt * mt
-        let s = st * st * st
-        let rLin = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
-        let gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
-        let bLin = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-        return SIMD3<Double>(linearToSRGB(rLin), linearToSRGB(gLin), linearToSRGB(bLin))
     }
 
     nonisolated private static func aspectFillRGB(_ cgSource: CGImage, width w: Int, height h: Int) -> [Float]? {
@@ -365,11 +390,11 @@ struct OctaveBackdrop: View {
     }
 }
 
-// MARK: - Runtime Metal Fluid Shader View (ColorfulX-style Oklab interpolation + double domain warp)
+// MARK: - Runtime Metal 4-Sprite Quintic Silk Backdrop View
 
-private struct MetalFluidBackdropView: UIViewRepresentable {
-    let currentStops: [SIMD4<Float>]
-    let previousStops: [SIMD4<Float>]
+private struct MetalSilkBackdropView: UIViewRepresentable {
+    let currentTile: OctaveBackdrop.PreparedTile?
+    let previousTile: OctaveBackdrop.PreparedTile?
     let transitionStart: Double
     let isAnimating: Bool
     let reduceMotion: Bool
@@ -393,15 +418,16 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
             context.coordinator.configure(device: device, pixelFormat: view.colorPixelFormat)
         }
         context.coordinator.update(
-            currentStops: currentStops,
-            previousStops: previousStops,
+            currentTile: currentTile,
+            previousTile: previousTile,
             transitionStart: transitionStart,
             isAnimating: isAnimating,
             reduceMotion: reduceMotion
         )
         view.delegate = context.coordinator
-        view.isPaused = !isAnimating
-        if !isAnimating {
+        let inTransition = !reduceMotion && transitionStart > 0 && (CACurrentMediaTime() - transitionStart) < 1.05
+        view.isPaused = !(isAnimating || inTransition)
+        if view.isPaused {
             view.draw()
         }
         return view
@@ -409,13 +435,14 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         let needsStaticRedraw = context.coordinator.update(
-            currentStops: currentStops,
-            previousStops: previousStops,
+            currentTile: currentTile,
+            previousTile: previousTile,
             transitionStart: transitionStart,
             isAnimating: isAnimating,
             reduceMotion: reduceMotion
         )
-        let paused = !isAnimating
+        let inTransition = !reduceMotion && transitionStart > 0 && (CACurrentMediaTime() - transitionStart) < 1.05
+        let paused = !(isAnimating || inTransition)
         if view.isPaused != paused {
             view.isPaused = paused
         }
@@ -429,14 +456,16 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
             var resolution: SIMD2<Float>
             var time: Float
             var blend: Float
-            var currentStops: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-            var previousStops: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
         }
 
+        private var device: MTLDevice?
         private var commandQueue: MTLCommandQueue?
         private var pipelineState: MTLRenderPipelineState?
-        private var currentStops: [SIMD4<Float>] = []
-        private var previousStops: [SIMD4<Float>] = []
+        private var fallbackTexture: MTLTexture?
+        private var currentTexture: MTLTexture?
+        private var currentTileID: UUID?
+        private var previousTexture: MTLTexture?
+        private var previousTileID: UUID?
         private var transitionStart: Double = 0
         private var isAnimating: Bool = false
         private var reduceMotion: Bool = false
@@ -444,7 +473,9 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
         private var lastFrameTimestamp: Double?
 
         func configure(device: MTLDevice, pixelFormat: MTLPixelFormat) {
+            self.device = device
             commandQueue = device.makeCommandQueue()
+            fallbackTexture = Self.makeFallbackTexture(device: device)
             guard let library = try? device.makeLibrary(source: Self.shaderSource, options: nil),
                   let vert = library.makeFunction(name: "fluidVertex"),
                   let frag = library.makeFunction(name: "fluidFragment") else {
@@ -459,22 +490,67 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
 
         @discardableResult
         func update(
-            currentStops: [SIMD4<Float>],
-            previousStops: [SIMD4<Float>],
+            currentTile: OctaveBackdrop.PreparedTile?,
+            previousTile: OctaveBackdrop.PreparedTile?,
             transitionStart: Double,
             isAnimating: Bool,
             reduceMotion: Bool
         ) -> Bool {
-            let paletteChanged = self.currentStops != currentStops || self.transitionStart != transitionStart
-            self.currentStops = currentStops
-            self.previousStops = previousStops
+            let changed = currentTileID != currentTile?.id
+                || previousTileID != previousTile?.id
+                || self.transitionStart != transitionStart
+
+            let oldCurID = currentTileID
+            let oldCurTex = currentTexture
+            let oldPrevID = previousTileID
+            let oldPrevTex = previousTexture
+
+            let resolvedCur = resolveTexture(
+                for: currentTile,
+                oldCurID: oldCurID,
+                oldCurTex: oldCurTex,
+                oldPrevID: oldPrevID,
+                oldPrevTex: oldPrevTex
+            )
+            let resolvedPrev = resolveTexture(
+                for: previousTile,
+                oldCurID: oldCurID,
+                oldCurTex: oldCurTex,
+                oldPrevID: oldPrevID,
+                oldPrevTex: oldPrevTex
+            )
+
+            currentTileID = resolvedCur.id
+            currentTexture = resolvedCur.texture
+            previousTileID = resolvedPrev.id
+            previousTexture = resolvedPrev.texture
             self.transitionStart = transitionStart
             self.isAnimating = isAnimating
             self.reduceMotion = reduceMotion
             if !isAnimating {
                 lastFrameTimestamp = nil
             }
-            return paletteChanged
+            return changed
+        }
+
+        private func resolveTexture(
+            for tile: OctaveBackdrop.PreparedTile?,
+            oldCurID: UUID?,
+            oldCurTex: MTLTexture?,
+            oldPrevID: UUID?,
+            oldPrevTex: MTLTexture?
+        ) -> (id: UUID?, texture: MTLTexture?) {
+            guard let tile else { return (nil, nil) }
+            if tile.id == oldCurID, let oldCurTex {
+                return (tile.id, oldCurTex)
+            }
+            if tile.id == oldPrevID, let oldPrevTex {
+                return (tile.id, oldPrevTex)
+            }
+            guard let device, let uploaded = Self.makeTileTexture(device: device, bytes: tile.rgbaBytes, side: 256) else {
+                return (nil, nil)
+            }
+            return (tile.id, uploaded)
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -486,6 +562,7 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
         func draw(in view: MTKView) {
             guard let pipelineState,
                   let commandQueue,
+                  let fallbackTexture,
                   let descriptor = view.currentRenderPassDescriptor,
                   let drawable = view.currentDrawable,
                   let cmd = commandQueue.makeCommandBuffer(),
@@ -507,38 +584,87 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
             if reduceMotion || transitionStart <= 0 {
                 blend = 1.0
             } else {
-                let raw = Float((now - transitionStart) / 0.9)
+                let raw = Float((now - transitionStart) / 0.95)
                 let t = min(1.0, max(0.0, raw))
                 blend = t * t * (3.0 - 2.0 * t)
             }
 
-            let cur = Self.pack6(currentStops)
-            let prev = Self.pack6(previousStops.isEmpty ? currentStops : previousStops)
             let w = max(Float(view.drawableSize.width), 1.0)
             let h = max(Float(view.drawableSize.height), 1.0)
-
             var uniforms = Uniforms(
                 resolution: SIMD2<Float>(w, h),
                 time: Float(elapsedTime),
-                blend: blend,
-                currentStops: cur,
-                previousStops: prev
+                blend: blend
             )
+
+            let curTex = currentTexture ?? fallbackTexture
+            let prevTex = previousTexture ?? curTex
 
             encoder.setRenderPipelineState(pipelineState)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentTexture(curTex, index: 0)
+            encoder.setFragmentTexture(prevTex, index: 1)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
             cmd.present(drawable)
             cmd.commit()
+
+            if blend >= 1.0 && !isAnimating && !view.isPaused {
+                view.isPaused = true
+            }
         }
 
-        private static func pack6(_ arr: [SIMD4<Float>]) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
-            let fallback = SIMD4<Float>(0.16, 0, 0, 0)
-            func at(_ i: Int) -> SIMD4<Float> {
-                i < arr.count ? arr[i] : (arr.first ?? fallback)
+        private static func makeFallbackTexture(device: MTLDevice) -> MTLTexture? {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm,
+                width: 4,
+                height: 4,
+                mipmapped: false
+            )
+            desc.usage = .shaderRead
+            desc.storageMode = .shared
+            guard let tex = device.makeTexture(descriptor: desc) else { return nil }
+            var pixels = [UInt8](repeating: 0, count: 4 * 4 * 4)
+            for i in 0..<16 {
+                let o = i * 4
+                pixels[o] = 13
+                pixels[o + 1] = 13
+                pixels[o + 2] = 15
+                pixels[o + 3] = 255
             }
-            return (at(0), at(1), at(2), at(3), at(4), at(5))
+            pixels.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                tex.replace(
+                    region: MTLRegionMake2D(0, 0, 4, 4),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: 16
+                )
+            }
+            return tex
+        }
+
+        private static func makeTileTexture(device: MTLDevice, bytes: [UInt8], side: Int) -> MTLTexture? {
+            guard bytes.count == side * side * 4 else { return nil }
+            let desc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm,
+                width: side,
+                height: side,
+                mipmapped: false
+            )
+            desc.usage = .shaderRead
+            desc.storageMode = .shared
+            guard let tex = device.makeTexture(descriptor: desc) else { return nil }
+            bytes.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                tex.replace(
+                    region: MTLRegionMake2D(0, 0, side, side),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: side * 4
+                )
+            }
+            return tex
         }
 
         private static let shaderSource = """
@@ -554,8 +680,6 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
             float2 resolution;
             float time;
             float blend;
-            float4 currentStops[6];
-            float4 previousStops[6];
         };
 
         vertex VertexOut fluidVertex(uint vid [[vertex_id]]) {
@@ -570,105 +694,91 @@ private struct MetalFluidBackdropView: UIViewRepresentable {
             return out;
         }
 
-        static inline float hash22(float2 p) {
-            return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
-        }
-
-        static inline float vnoise(float2 p) {
+        static inline float3 sampleQuintic(texture2d<float> tex, sampler smp, float2 uv) {
+            const float texSize = 256.0;
+            float2 clamped = clamp(uv, 0.0, 1.0);
+            float2 p = clamped * (texSize - 1.0);
             float2 i = floor(p);
-            float2 f = fract(p);
-            float2 u = f * f * (3.0 - 2.0 * f);
-            float a = hash22(i);
-            float b = hash22(i + float2(1.0, 0.0));
-            float c = hash22(i + float2(0.0, 1.0));
-            float d = hash22(i + float2(1.0, 1.0));
-            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            float2 f = p - i;
+            f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+            float2 smoothUV = (i + f + 0.5) / texSize;
+            return tex.sample(smp, smoothUV).rgb;
         }
 
-        static inline float fbm2(float2 p) {
-            return 0.65 * vnoise(p) + 0.35 * vnoise(p * 1.93 + float2(5.2, 1.3));
-        }
-
-        static inline float linearToSRGB(float c) {
-            float clamped = clamp(c, 0.0, 1.0);
-            return clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055;
-        }
-
-        static inline float3 oklabToSRGB(float3 lab) {
-            float lt = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z;
-            float mt = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
-            float st = lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z;
-            float l = lt * lt * lt;
-            float m = mt * mt * mt;
-            float s = st * st * st;
-            float r =  4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-            float g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-            float b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
-            return float3(linearToSRGB(r), linearToSRGB(g), linearToSRGB(b));
-        }
-
-        fragment float4 fluidFragment(VertexOut in [[stage_in]], constant FluidUniforms& u [[buffer(0)]]) {
-            float aspect = u.resolution.x / max(u.resolution.y, 1.0);
-            float2 uv = float2((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y));
-
-            float t = u.time;
-            float s = t * 0.09;
-            float2 p = uv * 1.45;
-
-            float2 q = float2(
-                fbm2(p + float2(s * 0.7, -s * 0.5)) - 0.5,
-                fbm2(p + float2(4.3 - s * 0.6, 2.8 + s * 0.4)) - 0.5
+        static inline float3 evalSprite(
+            texture2d<float> tex,
+            sampler smp,
+            float2 px,
+            float2 res,
+            float t,
+            float side,
+            float cxf,
+            float cyf,
+            float orbr,
+            float orbw,
+            float orbp,
+            float uvZoom,
+            float ang0,
+            float rot,
+            thread float2& outD
+        ) {
+            float2 c = float2(
+                (cxf + orbr * cos(t * orbw + orbp)) * res.x,
+                (cyf + orbr * sin(t * orbw * 0.87 + orbp)) * res.y
             );
-            float2 r = float2(
-                fbm2(p + 2.1 * q + float2(1.7 + s * 0.35, 9.2 - s * 0.30)) - 0.5,
-                fbm2(p + 2.1 * q + float2(8.3 - s * 0.25, 2.8 + s * 0.40)) - 0.5
-            );
-            float2 w = uv + r * 0.78;
+            float2 d = (px - c) / side;
+            outD = d;
+            float rad = (ang0 + t * rot) * 0.01745329252;
+            float ca = cos(rad);
+            float sa = sin(rad);
+            float2 tuv = float2(d.x * ca + d.y * sa, -d.x * sa + d.y * ca) * uvZoom + 0.5;
+            return sampleQuintic(tex, smp, tuv);
+        }
 
-            const float phases[6] = { 0.0, 1.05, 2.1, 3.15, 4.2, 5.25 };
-            const float2 bases[6] = {
-                float2( 0.18,  0.14),
-                float2(-0.32,  0.18),
-                float2( 0.34, -0.18),
-                float2(-0.20, -0.28),
-                float2( 0.10,  0.30),
-                float2(-0.38,  0.00)
-            };
-            const float2 amps[6] = {
-                float2(0.30, 0.22),
-                float2(0.28, 0.25),
-                float2(0.31, 0.22),
-                float2(0.26, 0.24),
-                float2(0.33, 0.20),
-                float2(0.25, 0.28)
-            };
+        static inline float radialFeather(float2 d, float amax) {
+            float r = length(d) * 2.0;
+            float tm = clamp(1.0 - r, 0.0, 1.0);
+            float feather = tm * tm * tm * (tm * (tm * 6.0 - 15.0) + 10.0);
+            return amax * feather;
+        }
 
-            float3 accLab = float3(0.0);
-            float totalW = 1e-6;
-            const float sigma2 = 0.21;
+        static inline float3 evalSprites(texture2d<float> tex, sampler smp, float2 px, float2 res, float t) {
+            float diag = length(res);
+            float minDim = min(res.x, res.y);
+            float side0 = max(diag * 1.34, minDim * 2.38);
 
-            for (int i = 0; i < 6; ++i) {
-                float fi = float(i);
-                float ph = phases[i];
-                float2 c = bases[i] + amps[i] * float2(
-                    cos(t * (0.095 + fi * 0.014) + ph),
-                    sin(t * (0.080 + fi * 0.012) + ph * 1.3)
-                );
-                float2 d = w - c;
-                float weight = exp(-dot(d, d) / sigma2);
-                float3 stopLab = mix(u.previousStops[i].xyz, u.currentStops[i].xyz, u.blend);
-                accLab += weight * stopLab;
-                totalW += weight;
-            }
+            float2 d;
+            float3 acc = evalSprite(tex, smp, px, res, t, side0 * 1.00, 0.50, 0.50, 0.035,  0.07, 0.0, 0.94, 160.0,  1.9, d);
 
-            float3 lab = accLab / totalW;
-            float vig = 1.0 - 0.08 * clamp(dot(uv, uv) * 1.1, 0.0, 1.0);
-            lab.x *= vig;
+            float3 s1 = evalSprite(tex, smp, px, res, t, side0 * 1.02, 0.28, 0.30, 0.075,  0.09, 1.1, 0.92, -35.0, -2.8, d);
+            acc = mix(acc, s1, radialFeather(d, 0.68));
 
-            float3 rgb = oklabToSRGB(lab);
-            float grain = (hash22(in.position.xy) - 0.5) * (1.8 / 255.0);
-            rgb = clamp(rgb + grain, 0.0, 1.0);
-            return float4(rgb, 1.0);
+            float3 s2 = evalSprite(tex, smp, px, res, t, side0 * 0.98, 0.76, 0.30, 0.075, -0.08, 2.5, 0.94,  75.0,  3.2, d);
+            acc = mix(acc, s2, radialFeather(d, 0.62));
+
+            float3 s3 = evalSprite(tex, smp, px, res, t, side0 * 1.00, 0.44, 0.78, 0.080,  0.07, 4.0, 0.94, 205.0, -2.3, d);
+            acc = mix(acc, s3, radialFeather(d, 0.58));
+
+            return acc;
+        }
+
+        fragment float4 fluidFragment(
+            VertexOut in [[stage_in]],
+            constant FluidUniforms& u [[buffer(0)]],
+            texture2d<float> curTex [[texture(0)]],
+            texture2d<float> prevTex [[texture(1)]]
+        ) {
+            constexpr sampler linSmp(coord::normalized, address::clamp_to_edge, filter::linear);
+            float2 px = float2(in.uv.x * u.resolution.x, (1.0 - in.uv.y) * u.resolution.y);
+            float3 curCol = evalSprites(curTex, linSmp, px, u.resolution, u.time);
+            float3 rgb = (u.blend >= 0.999)
+                ? curCol
+                : mix(evalSprites(prevTex, linSmp, px, u.resolution, u.time), curCol, u.blend);
+
+            float h1 = fract(sin(dot(in.position.xy, float2(12.9898, 78.233))) * 43758.5453);
+            float h2 = fract(sin(dot(in.position.xy + float2(1.7, 3.1), float2(39.346, 11.135))) * 24634.6345);
+            float dither = (h1 + h2 - 1.0) * (0.45 / 255.0);
+            return float4(clamp(rgb + dither, 0.0, 1.0), 1.0);
         }
         """
     }
