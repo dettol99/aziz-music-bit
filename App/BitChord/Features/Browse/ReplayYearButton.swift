@@ -85,6 +85,7 @@ struct ReplayYearButton: View {
                 .padding(.leading, height * 0.42)
                 .padding(.trailing, height * 0.30)
                 .frame(height: height)
+                .environment(\.layoutDirection, .leftToRight)
                 .background(fill, in: Capsule(style: .continuous))
                 .clipShape(Capsule(style: .continuous))
                 .scaleEffect(pressScale)

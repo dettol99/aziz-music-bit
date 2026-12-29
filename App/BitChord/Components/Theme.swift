@@ -9,6 +9,14 @@ enum AppTheme {
     /// Apple Music's red, kept for the spots that want it whatever the theme (Replay's rank badge).
     static let accentRed = Color(red: 0xFA / 255, green: 0x2D / 255, blue: 0x48 / 255)
 
+    /// Porcelain Rose shades palette (#F9DCEC → #4A4147) for tab-reactive backgrounds and active tint.
+    static let porcelainRose = Color(red: 0xF9 / 255, green: 0xDC / 255, blue: 0xEC / 255)
+    static let dustyRose = Color(red: 0xC7 / 255, green: 0xB3 / 255, blue: 0xBE / 255)
+    static let fadedMauve = Color(red: 0x9C / 255, green: 0x8A / 255, blue: 0x95 / 255)
+    static let antiquePlum = Color(red: 0x70 / 255, green: 0x62 / 255, blue: 0x6B / 255)
+    static let elderberry = Color(red: 0x4A / 255, green: 0x41 / 255, blue: 0x47 / 255)
+    static let dustyRoseInk = Color(red: 0x29 / 255, green: 0x21 / 255, blue: 0x26 / 255)
+
     /// Inverted monochrome ink for text/icons rendered over filled `Color.accentColor` pills
     /// (black on white in Dark Mode, white on black in Light Mode, matching Android `onPrimary`).
     static let onAccent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white })

@@ -379,12 +379,13 @@ struct RootTabView: View {
                 } label: {
                     Label(AppTab.explore.title, systemImage: AppTab.explore.symbol)
                 }
-                Tab(value: SidebarTab.library) {
-                    TabStack(tab: .library, hostsLegacyAccessory: false)
-                } label: {
-                    Label(AppTab.library.title, systemImage: AppTab.library.symbol)
+                if horizontalSizeClass == .compact {
+                    Tab(value: SidebarTab.library) {
+                        TabStack(tab: .library, hostsLegacyAccessory: false)
+                    } label: {
+                        Label(AppTab.library.title, systemImage: AppTab.library.symbol)
+                    }
                 }
-                .defaultVisibility(horizontalSizeClass == .compact ? .visible : .hidden, for: .tabBar)
                 TabSection(L10n.library) {
                     Tab(value: SidebarTab.albums) {
                         SidebarLibraryStack(destination: .albums)
@@ -443,15 +444,19 @@ struct RootTabView: View {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tint(AppTheme.accentRed)
-            .environment(\.colorScheme, .light)
+            .tint(AppTheme.dustyRose)
+            .environment(\.colorScheme, router.selectedTab == .search ? .dark : .light)
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
                 MiniPlayerAccessoryHost(tab: router.selectedTab)
             }
             .onChange(of: router.selectedTab, initial: true) { _, next in
                 if next != activeSidebarTab.appTab {
-                    activeSidebarTab = SidebarTab(appTab: next)
+                    if next == .library && horizontalSizeClass != .compact {
+                        activeSidebarTab = .albums
+                    } else {
+                        activeSidebarTab = SidebarTab(appTab: next)
+                    }
                 }
             }
         } else {
@@ -635,7 +640,7 @@ private struct SidebarLibraryStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(ChampagneGlassRootModifier())
+                .modifier(TabBackdropModifier(tab: .library))
                 .appTopBar(TopBarPlacement(tab: .library, route: destination.topBarRoute, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -646,7 +651,7 @@ private struct SidebarLibraryStack: View {
             if !usesArtworkWash {
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
-                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor.opacity(0.42) : Color(.systemBackground)
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: .library).opacity(0.18) : Color(.systemBackground)
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -672,21 +677,24 @@ private struct SidebarLibraryStack: View {
     }
 }
 
-/// Applies the unified Champagne Pearl backdrop edge-to-edge under the floating Liquid Glass
-/// sidebar, top pill, and MiniPlayer on every tab and sidebar root screen.
-private struct ChampagneGlassRootModifier: ViewModifier {
+/// Applies the tab-reactive Porcelain Rose diagonal backdrop (or pure black on Search)
+/// edge-to-edge under the floating Liquid Glass sidebar, top pill, and MiniPlayer.
+private struct TabBackdropModifier: ViewModifier {
+    let tab: AppTab
+
     func body(content: Content) -> some View {
+        let isDark = tab == .search
         content
             .background {
                 if #available(iOS 26.0, *) {
-                    HomeBackdropView()
+                    HomeBackdropView(tab: tab)
                         .backgroundExtensionEffect()
                 } else {
-                    HomeBackdropView()
+                    HomeBackdropView(tab: tab)
                 }
             }
-            .environment(\.colorScheme, .light)
-            .toolbarColorScheme(.light, for: .navigationBar)
+            .environment(\.colorScheme, isDark ? .dark : .light)
+            .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
     }
 }
 
@@ -707,7 +715,7 @@ struct TabStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(ChampagneGlassRootModifier())
+                .modifier(TabBackdropModifier(tab: tab))
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -716,9 +724,12 @@ struct TabStack: View {
         }
         .overlay(alignment: .bottom) {
             if !usesArtworkWash {
+                let rootScrim = tab == .search
+                    ? Color.black.opacity(0.65)
+                    : HomeBackdropView.scrimColor(for: tab).opacity(0.18)
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
-                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor.opacity(0.42) : Color(.systemBackground)
+                    pageColor: path.isEmpty ? rootScrim : Color(.systemBackground)
                 )
                 .ignoresSafeArea(edges: .bottom)
             }

@@ -491,23 +491,94 @@ struct BrowseMessage: View {
     }
 }
 
-/// Unified, single-hue luxury light backdrop for Home (Champagne Pearl): subtle tonal depth of
-/// one cohesive warm ivory-champagne color so album artwork pops and the floating Liquid Glass
-/// sidebar, top pill, and MiniPlayer read cleanly without multiple competing colors.
+/// Tab-reactive diagonal backdrop using the Porcelain Rose palette (`#F9DCEC` → `#4A4147`).
+/// - `.home`: light top-left fading diagonally to dark bottom-right.
+/// - `.radio`: same angle, smaller/softer dark corner so most of the canvas stays bright.
+/// - `.explore`: reversed gently (dark bottom-left, light top-right).
+/// - `.library`: exact mirror of `.home` (strong dark bottom-left, light top-right).
+/// - `.search`: pure black.
 struct HomeBackdropView: View {
-    /// Bottom scrim tone matched to the lower Champagne Pearl stop.
-    static let scrimColor = Color(red: 0.918, green: 0.859, blue: 0.776)
+    var tab: AppTab = .home
+
+    static func scrimColor(for tab: AppTab) -> Color {
+        switch tab {
+        case .search: .black
+        case .radio, .explore: AppTheme.porcelainRose
+        case .home, .library: AppTheme.fadedMauve
+        }
+    }
+
+    private var gradientSpec: (start: UnitPoint, end: UnitPoint, stops: [Gradient.Stop]) {
+        switch tab {
+        case .home:
+            return (
+                .init(x: 0.0, y: 0.0),
+                .init(x: 1.0, y: 1.0),
+                [
+                    .init(color: AppTheme.porcelainRose, location: 0.00),
+                    .init(color: AppTheme.porcelainRose, location: 0.42),
+                    .init(color: AppTheme.dustyRose, location: 0.62),
+                    .init(color: AppTheme.fadedMauve, location: 0.78),
+                    .init(color: AppTheme.antiquePlum, location: 0.90),
+                    .init(color: AppTheme.elderberry, location: 1.00)
+                ]
+            )
+        case .radio:
+            return (
+                .init(x: 0.0, y: 0.0),
+                .init(x: 1.0, y: 1.0),
+                [
+                    .init(color: AppTheme.porcelainRose, location: 0.00),
+                    .init(color: AppTheme.porcelainRose, location: 0.70),
+                    .init(color: AppTheme.dustyRose, location: 0.84),
+                    .init(color: AppTheme.fadedMauve, location: 0.94),
+                    .init(color: AppTheme.antiquePlum, location: 1.00)
+                ]
+            )
+        case .explore:
+            return (
+                .init(x: 1.0, y: 0.0),
+                .init(x: 0.0, y: 1.0),
+                [
+                    .init(color: AppTheme.porcelainRose, location: 0.00),
+                    .init(color: AppTheme.porcelainRose, location: 0.62),
+                    .init(color: AppTheme.dustyRose, location: 0.80),
+                    .init(color: AppTheme.fadedMauve, location: 0.92),
+                    .init(color: AppTheme.antiquePlum, location: 1.00)
+                ]
+            )
+        case .library:
+            return (
+                .init(x: 1.0, y: 0.0),
+                .init(x: 0.0, y: 1.0),
+                [
+                    .init(color: AppTheme.porcelainRose, location: 0.00),
+                    .init(color: AppTheme.porcelainRose, location: 0.42),
+                    .init(color: AppTheme.dustyRose, location: 0.62),
+                    .init(color: AppTheme.fadedMauve, location: 0.78),
+                    .init(color: AppTheme.antiquePlum, location: 0.90),
+                    .init(color: AppTheme.elderberry, location: 1.00)
+                ]
+            )
+        case .search:
+            return (
+                .top,
+                .bottom,
+                [.init(color: .black, location: 0), .init(color: .black, location: 1)]
+            )
+        }
+    }
 
     var body: some View {
-        LinearGradient(
-            colors: [
-                Color(red: 0.969, green: 0.941, blue: 0.902), // #F7F0E6 — Soft Pearl Highlight
-                Color(red: 0.941, green: 0.898, blue: 0.835), // #F0E5D5 — Warm Champagne
-                Color(red: 0.910, green: 0.847, blue: 0.761)  // #E8D8C2 — Rich Sand Pearl
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        let spec = gradientSpec
+        Group {
+            if tab == .search {
+                Color.black
+            } else {
+                LinearGradient(stops: spec.stops, startPoint: spec.start, endPoint: spec.end)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: tab)
         .ignoresSafeArea()
     }
 }
