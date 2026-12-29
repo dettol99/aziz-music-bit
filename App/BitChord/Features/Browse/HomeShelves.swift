@@ -56,11 +56,22 @@ struct HomeChipRow: View {
                         Text(verbatim: chip.title)
                             .font(BrowseFont.label)
                             .lineLimit(1)
-                            .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
-                            .padding(.horizontal, 14)
+                            .foregroundStyle(active ? Color.white : Color.primary)
+                            .padding(.horizontal, 15)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(active ? 1 : 0.1),
-                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background {
+                                if active {
+                                    Capsule(style: .continuous)
+                                        .fill(AppTheme.accentRed)
+                                } else {
+                                    Capsule(style: .continuous)
+                                        .fill(.ultraThinMaterial)
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(Color.white.opacity(0.65), lineWidth: 0.75)
+                                        )
+                                }
+                            }
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }

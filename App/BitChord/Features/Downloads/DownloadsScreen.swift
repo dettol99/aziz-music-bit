@@ -13,9 +13,13 @@ struct DownloadsScreen: View {
     /// Which folder. The shell routes `.downloads` here with the Downloads folder and `.localMusic`
     /// with Local Music (see `AppRoute.downloads` / `.localMusic`).
     var folder: LocalFolder = .downloads
+    var initialTab: LocalMusicState.Tab = .songs
+    var initialLiked: Bool = false
 
-    init(folder: LocalFolder = .downloads) {
+    init(folder: LocalFolder = .downloads, initialTab: LocalMusicState.Tab = .songs, initialLiked: Bool = false) {
         self.folder = folder
+        self.initialTab = initialTab
+        self.initialLiked = initialLiked
     }
 
     @Environment(AppModel.self) private var model
@@ -38,6 +42,8 @@ struct DownloadsScreen: View {
             isDownloads: isDownloads,
             emptyMessage: folder.emptyMessage,
             isLoading: !loaded,
+            initialTab: initialTab,
+            initialLiked: initialLiked,
             onDelete: isDownloads ? { chosen in service.delete(chosen.map(\.videoId)) } : nil,
             onImport: isDownloads ? nil : { picker = .importAudio },
             onLinkFolder: isDownloads ? nil : { picker = .linkFolder },

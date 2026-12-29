@@ -270,7 +270,8 @@ struct LocalMusicView: View {
 
     init(title: String, subtitle: String? = nil, browseId: String, songs: [Song],
          collections: [DownloadedCollection] = [], isDownloads: Bool, emptyMessage: String? = nil,
-         isLoading: Bool = false, onDelete: (([Song]) -> Void)? = nil,
+         isLoading: Bool = false, initialTab: LocalMusicState.Tab = .songs, initialLiked: Bool = false,
+         onDelete: (([Song]) -> Void)? = nil,
          onImport: (() -> Void)? = nil,
          onLinkFolder: (() -> Void)? = nil, onSyncLinkedFolder: (() -> Void)? = nil,
          onUnlinkFolder: (() -> Void)? = nil, onToggleMediaLibrary: (() -> Void)? = nil,
@@ -289,7 +290,16 @@ struct LocalMusicView: View {
         self.onUnlinkFolder = onUnlinkFolder
         self.onToggleMediaLibrary = onToggleMediaLibrary
         self.isDownloaded = isDownloaded
-        _state = State(initialValue: LocalMusicState(isDownloads: isDownloads))
+        let initial = LocalMusicState(isDownloads: isDownloads)
+        let allowed = isDownloads ? LocalMusicState.Tab.basic : LocalMusicState.Tab.allCases
+        if allowed.contains(initialTab) {
+            initial.tab = initialTab
+        }
+        if initialLiked && !isDownloads {
+            initial.tab = .playlists
+            initial.openPlaylist(LocalPlaylistStore.DevicePlaylist.likedID)
+        }
+        _state = State(initialValue: initial)
     }
 
     private var isLocalMusic: Bool { browseId == LocalBrowseID.all }

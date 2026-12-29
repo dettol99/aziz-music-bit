@@ -16,6 +16,7 @@ struct AppLanguage: Hashable, Identifiable {
     /// Android's picker order, with script identifiers for the two Chinese catalogs.
     static let all: [AppLanguage] = [
         AppLanguage(code: "en", name: { L10n.english }),
+        AppLanguage(code: "ar", name: { L10n.arabic }),
         AppLanguage(code: "es", name: { L10n.spanish }),
         AppLanguage(code: "fr", name: { L10n.french }),
         AppLanguage(code: "de", name: { L10n.german }),

@@ -123,6 +123,8 @@ enum L10n {
     static var appName: String { tr("app_name") }
     /// Appearance
     static var appearance: String { tr("appearance") }
+    /// Arabic
+    static var arabic: String { tr("arabic") }
     /// artist
     static var artist: String { tr("artist") }
     /// Artists

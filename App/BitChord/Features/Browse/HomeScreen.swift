@@ -119,14 +119,6 @@ struct HomeScreen: View {
             await homeFeed.refresh(model.repository, listener: nil, signedIn: false)
             refreshTopPicks(force: true)
         }
-        .background {
-            // Octave-style vibrant home: a rich colour wash, never plain black or white.
-            LinearGradient(colors: [Color(red: 0.05, green: 0.45, blue: 0.55),
-                                    Color(red: 0.35, green: 0.15, blue: 0.65),
-                                    Color(red: 0.85, green: 0.25, blue: 0.45)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            .ignoresSafeArea()
-        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -498,3 +490,25 @@ struct BrowseMessage: View {
         .accessibilityIdentifier("browse.message")
     }
 }
+
+/// Unified, single-hue luxury light backdrop for Home (Champagne Pearl): subtle tonal depth of
+/// one cohesive warm ivory-champagne color so album artwork pops and the floating Liquid Glass
+/// sidebar, top pill, and MiniPlayer read cleanly without multiple competing colors.
+struct HomeBackdropView: View {
+    /// Bottom scrim tone matched to the lower Champagne Pearl stop.
+    static let scrimColor = Color(red: 0.918, green: 0.859, blue: 0.776)
+
+    var body: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.969, green: 0.941, blue: 0.902), // #F7F0E6 — Soft Pearl Highlight
+                Color(red: 0.941, green: 0.898, blue: 0.835), // #F0E5D5 — Warm Champagne
+                Color(red: 0.910, green: 0.847, blue: 0.761)  // #E8D8C2 — Rich Sand Pearl
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+    }
+}
+

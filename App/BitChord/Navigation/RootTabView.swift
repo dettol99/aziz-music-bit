@@ -16,8 +16,10 @@ struct RootTabView: View {
     @Environment(SearchHistory.self) private var searchHistory
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var activeSidebarTab: SidebarTab = .home
     @State private var downloadsReady = false
     @State private var activeBrowseItem: BrowseItem?
     @State private var activeBrowseAnchor: CGRect?
@@ -354,41 +356,103 @@ struct RootTabView: View {
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
     }
 
-    /// Native Liquid Glass tab shell on iOS 26.1+ (scroll-collapsing pill bar, separated circular
-    /// Search tab, and system-hosted `MiniPlayer` bottom accessory), falling back cleanly on earlier OS.
+    /// Native Liquid Glass tab shell on iOS 26.1+: Apple Music-style adaptable iPad sidebar that
+    /// collapses into a floating top pill (`Home`, `Radio`, `Explore`, `Search`) with Library and
+    /// Playlists inside expandable sidebar sections, while keeping all 5 tabs in the bottom bar on
+    /// iPhone. Uses the restrained coral-red accent over pure system black with no poster wash.
     @ViewBuilder
     private var tabShell: some View {
         if #available(iOS 26.1, *) {
-            TabView(selection: tabSelection) {
-                Tab(value: AppTab.home) {
+            TabView(selection: sidebarSelection) {
+                Tab(value: SidebarTab.home) {
                     TabStack(tab: .home, hostsLegacyAccessory: false)
                 } label: {
                     Label(AppTab.home.title, systemImage: AppTab.home.symbol)
                 }
-                Tab(value: AppTab.explore) {
-                    TabStack(tab: .explore, hostsLegacyAccessory: false)
-                } label: {
-                    Label(AppTab.explore.title, systemImage: AppTab.explore.symbol)
-                }
-                Tab(value: AppTab.radio) {
+                Tab(value: SidebarTab.radio) {
                     TabStack(tab: .radio, hostsLegacyAccessory: false)
                 } label: {
                     Label(AppTab.radio.title, systemImage: AppTab.radio.symbol)
                 }
-                Tab(value: AppTab.library) {
+                Tab(value: SidebarTab.explore) {
+                    TabStack(tab: .explore, hostsLegacyAccessory: false)
+                } label: {
+                    Label(AppTab.explore.title, systemImage: AppTab.explore.symbol)
+                }
+                Tab(value: SidebarTab.library) {
                     TabStack(tab: .library, hostsLegacyAccessory: false)
                 } label: {
                     Label(AppTab.library.title, systemImage: AppTab.library.symbol)
                 }
-                Tab(value: AppTab.search, role: .search) {
+                .defaultVisibility(horizontalSizeClass == .compact ? .visible : .hidden, for: .tabBar)
+                TabSection(L10n.library) {
+                    Tab(value: SidebarTab.albums) {
+                        SidebarLibraryStack(destination: .albums)
+                    } label: {
+                        Label(L10n.albums, systemImage: AppSymbol.album)
+                    }
+                    Tab(value: SidebarTab.artists) {
+                        SidebarLibraryStack(destination: .artists)
+                    } label: {
+                        Label(L10n.artists, systemImage: AppSymbol.artist)
+                    }
+                    Tab(value: SidebarTab.songs) {
+                        SidebarLibraryStack(destination: .songs)
+                    } label: {
+                        Label(L10n.songs, systemImage: AppSymbol.musicNote)
+                    }
+                    Tab(value: SidebarTab.liked) {
+                        SidebarLibraryStack(destination: .liked)
+                    } label: {
+                        Label(L10n.likedMusic, systemImage: AppSymbol.heart)
+                    }
+                    Tab(value: SidebarTab.downloads) {
+                        SidebarLibraryStack(destination: .downloads)
+                    } label: {
+                        Label(L10n.downloads, systemImage: AppSymbol.download)
+                    }
+                    Tab(value: SidebarTab.localMusic) {
+                        SidebarLibraryStack(destination: .localMusic)
+                    } label: {
+                        Label(L10n.localMusic, systemImage: "folder")
+                    }
+                    Tab(value: SidebarTab.history) {
+                        SidebarLibraryStack(destination: .history)
+                    } label: {
+                        Label(L10n.history, systemImage: AppSymbol.history)
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+                TabSection(L10n.playlists) {
+                    Tab(value: SidebarTab.playlists) {
+                        SidebarLibraryStack(destination: .playlists)
+                    } label: {
+                        Label(L10n.playlists, systemImage: AppSymbol.empty)
+                    }
+                    Tab(value: SidebarTab.newPlaylist) {
+                        Color.clear
+                    } label: {
+                        Label(L10n.newPlaylist, systemImage: AppSymbol.plus)
+                    }
+                }
+                .defaultVisibility(.hidden, for: .tabBar)
+                Tab(value: SidebarTab.search, role: .search) {
                     TabStack(tab: .search, hostsLegacyAccessory: false)
                 } label: {
                     Label(AppTab.search.title, systemImage: AppTab.search.symbol)
                 }
             }
+            .tabViewStyle(.sidebarAdaptable)
+            .tint(AppTheme.accentRed)
+            .environment(\.colorScheme, .light)
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
                 MiniPlayerAccessoryHost(tab: router.selectedTab)
+            }
+            .onChange(of: router.selectedTab, initial: true) { _, next in
+                if next != activeSidebarTab.appTab {
+                    activeSidebarTab = SidebarTab(appTab: next)
+                }
             }
         } else {
             TabView(selection: tabSelection) {
@@ -467,6 +531,163 @@ struct RootTabView: View {
             }
         )
     }
+
+    /// Maps the adaptable iPad sidebar / top pill selection onto `AppRouter`, intercepting the
+    /// `+ New playlist` action row so it presents the sheet without leaving the current view.
+    private var sidebarSelection: Binding<SidebarTab> {
+        Binding(
+            get: { activeSidebarTab },
+            set: { next in
+                if next == .newPlaylist {
+                    Haptics.shared.play(.tap)
+                    router.present(.playlistPicker([]))
+                    return
+                }
+                if next != activeSidebarTab { Haptics.shared.play(.select) }
+                if next.appTab == .library && next != .library {
+                    router.setPath([], for: .library)
+                    if router.selectedTab != .library {
+                        router.select(.library)
+                    }
+                    activeSidebarTab = next
+                } else {
+                    activeSidebarTab = next
+                    router.select(next.appTab)
+                }
+            }
+        )
+    }
+}
+
+/// Destinations for the iOS 26.1+ `sidebarAdaptable` TabView: top-level tabs sit in the collapsed
+/// floating pill, while Library and Playlists shortcuts live inside expandable sidebar sections.
+private enum SidebarTab: Hashable {
+    case home
+    case radio
+    case explore
+    case library
+    case albums
+    case artists
+    case songs
+    case liked
+    case downloads
+    case localMusic
+    case history
+    case playlists
+    case newPlaylist
+    case search
+
+    /// Underlying `AppTab` used by `AppRouter` for navigation stacks, deep links, and playback sources.
+    var appTab: AppTab {
+        switch self {
+        case .home: .home
+        case .radio: .radio
+        case .explore: .explore
+        case .search: .search
+        case .library, .albums, .artists, .songs, .liked, .downloads, .localMusic, .history, .playlists, .newPlaylist:
+            .library
+        }
+    }
+
+    init(appTab: AppTab) {
+        switch appTab {
+        case .home: self = .home
+        case .explore: self = .explore
+        case .radio: self = .radio
+        case .library: self = .library
+        case .search: self = .search
+        }
+    }
+}
+
+/// A sidebar Library shortcut hosted inside the Library tab's NavigationStack so pushed albums,
+/// playlists, artists, and Settings routes behave identically to the main tabs.
+private struct SidebarLibraryStack: View {
+    enum Destination {
+        case albums
+        case artists
+        case songs
+        case liked
+        case downloads
+        case localMusic
+        case history
+        case playlists
+
+        var topBarRoute: AppRoute {
+            switch self {
+            case .history: .history
+            case .liked, .localMusic, .playlists: .localMusic
+            case .albums, .artists, .songs, .downloads: .downloads
+            }
+        }
+    }
+
+    let destination: Destination
+    @Environment(AppRouter.self) private var router
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        let path = router.path(for: .library)
+        let usesArtworkWash: Bool = switch path.last {
+        case .album, .playlist, .artist: true
+        default: false
+        }
+
+        NavigationStack(path: pathBinding) {
+            root
+                .modifier(ChampagneGlassRootModifier())
+                .appTopBar(TopBarPlacement(tab: .library, route: destination.topBarRoute, path: path))
+                .navigationDestination(for: AppRoute.self) { route in
+                    RouteDestination(route: route)
+                        .appTopBar(TopBarPlacement(tab: .library, route: route, path: path))
+                }
+        }
+        .overlay(alignment: .bottom) {
+            if !usesArtworkWash {
+                BottomFadeScrim(
+                    withMiniPlayer: player.currentSong != nil,
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor.opacity(0.42) : Color(.systemBackground)
+                )
+                .ignoresSafeArea(edges: .bottom)
+            }
+        }
+    }
+
+    private var pathBinding: Binding<[AppRoute]> {
+        Binding(get: { router.path(for: .library) }, set: { router.setPath($0, for: .library) })
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        switch destination {
+        case .albums: DownloadsScreen(folder: .downloads, initialTab: .albums)
+        case .artists: DownloadsScreen(folder: .downloads, initialTab: .artists)
+        case .songs: DownloadsScreen(folder: .downloads, initialTab: .songs)
+        case .liked: DownloadsScreen(folder: .localMusic, initialTab: .playlists, initialLiked: true)
+        case .downloads: DownloadsScreen(folder: .downloads, initialTab: .songs)
+        case .localMusic: DownloadsScreen(folder: .localMusic, initialTab: .songs)
+        case .history: HistoryScreen()
+        case .playlists: DownloadsScreen(folder: .localMusic, initialTab: .playlists)
+        }
+    }
+}
+
+/// Applies the unified Champagne Pearl backdrop edge-to-edge under the floating Liquid Glass
+/// sidebar, top pill, and MiniPlayer on every tab and sidebar root screen.
+private struct ChampagneGlassRootModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if #available(iOS 26.0, *) {
+                    HomeBackdropView()
+                        .backgroundExtensionEffect()
+                } else {
+                    HomeBackdropView()
+                }
+            }
+            .environment(\.colorScheme, .light)
+            .toolbarColorScheme(.light, for: .navigationBar)
+    }
 }
 
 /// One tab: its root screen in a NavigationStack over the router's path for it, with an eased
@@ -486,6 +707,7 @@ struct TabStack: View {
 
         NavigationStack(path: pathBinding) {
             root
+                .modifier(ChampagneGlassRootModifier())
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -494,8 +716,11 @@ struct TabStack: View {
         }
         .overlay(alignment: .bottom) {
             if !usesArtworkWash {
-                BottomFadeScrim(withMiniPlayer: player.currentSong != nil)
-                    .ignoresSafeArea(edges: .bottom)
+                BottomFadeScrim(
+                    withMiniPlayer: player.currentSong != nil,
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor.opacity(0.42) : Color(.systemBackground)
+                )
+                .ignoresSafeArea(edges: .bottom)
             }
         }
         .modifier(LegacyBottomAccessoryModifier(tab: tab, enabled: hostsLegacyAccessory))
