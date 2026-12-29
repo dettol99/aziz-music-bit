@@ -188,6 +188,7 @@ struct PlayerScrubberView: View {
             }
             .offset(y: -9)
         }
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
         .accessibilityValue(duration > 0
@@ -389,6 +390,7 @@ struct PlayerTransportRow: View {
         .buttonStyle(PlayerGlyphButtonStyle())
         .foregroundStyle(.white)
         .artworkInk()
+        .environment(\.layoutDirection, .leftToRight)
         .animation(.easeOut(duration: 0.2), value: previousEnabled)
         .animation(.easeOut(duration: 0.2), value: nextEnabled)
     }
@@ -437,6 +439,7 @@ struct PlayerVolumeRow: View {
         .font(.footnote)
         .foregroundStyle(.white.opacity(0.55))
         .artworkInk()
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
     }
 }

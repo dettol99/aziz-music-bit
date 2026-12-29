@@ -24,7 +24,6 @@ struct LandscapePlayer: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
-    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     /// True while the player's drag is alive. SwiftUI resets it even when the system cancels the
     /// drag and `onEnded` never runs.
@@ -141,6 +140,7 @@ struct LandscapePlayer: View {
                 if !dragging { router.nowPlaying.abandonHold(settlingOpen: true) }
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     /// The sleeve's place in the left column stays the same in every state. The artwork itself is
@@ -182,7 +182,7 @@ struct LandscapePlayer: View {
                         sleeveDragAxis = nil
                         switch axis {
                         case .horizontal:
-                            switch PlayerSkipSwipe.outcome(translation: model.swipeTranslation, controlsLocked: player.controlsLocked, rightToLeft: layoutDirection == .rightToLeft) {
+                            switch PlayerSkipSwipe.outcome(translation: model.swipeTranslation, controlsLocked: player.controlsLocked, rightToLeft: false) {
                             case .next:
                                 Haptics.shared.play(.skipNext)
                                 player.next()
