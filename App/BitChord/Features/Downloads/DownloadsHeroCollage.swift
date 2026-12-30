@@ -2,39 +2,28 @@ import BitChordCore
 import Downloads
 import SwiftUI
 
-// MARK: - Deterministic Per-Launch Random Sampler
+// MARK: - Always-Random Per-Launch Poster Sampler
 
-/// Samples exactly 9 poster URLs for the Downloads tilted collage matching Aziz's rule:
-/// - `primary.count > 9`: shuffle strictly among `primary` (no fallback images mixed in).
-/// - `primary.count == 9`: show all 9 exact `primary` images (no swapping).
-/// - `primary.count < 9`: keep every `primary` image and fill ONLY the missing slots randomly
-///   from `fallback` artwork (library, history, playlists). Re-randomizes once per app launch.
+/// Picks 15 random unique artwork URLs from across the entire app (library, history,
+/// favorites, playlists, home shelves, and downloads). Re-shuffles on every app launch.
 enum DownloadsCollageSampler {
-    static let slotCount = 9
+    static let slotCount = 15
     private static let launchSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
 
-    static func sample(primary rawPrimary: [String], fallback rawFallback: [String], salt: UInt64) -> [String?] {
-        let primary = uniqueNonEmpty(rawPrimary)
-        if primary.count > slotCount {
-            let shuffled = seededShuffle(primary, seed: launchSeed ^ salt)
-            return Array(shuffled.prefix(slotCount)).map { Optional($0) }
+    static func sampleRandom(from rawPool: [String], salt: UInt64 = 0) -> [String?] {
+        let unique = uniqueNonEmpty(rawPool)
+        guard !unique.isEmpty else {
+            return Array(repeating: nil, count: slotCount)
         }
-        if primary.count == slotCount {
-            return primary.map { Optional($0) }
+        let shuffled = seededShuffle(unique, seed: launchSeed ^ salt)
+        var out: [String?] = Array(shuffled.prefix(slotCount)).map { Optional($0) }
+        // If the entire app currently has fewer than 15 cached posters, softly cycle them so all 15 slots stay rich.
+        var cycle = 0
+        while out.count < slotCount {
+            out.append(shuffled[cycle % shuffled.count])
+            cycle += 1
         }
-        // Fewer than 9: keep ALL user items, fill ONLY the missing slots from fallback pool.
-        let primarySet = Set(primary)
-        let extras = uniqueNonEmpty(rawFallback).filter { !primarySet.contains($0) }
-        let shuffledExtras = seededShuffle(extras, seed: launchSeed ^ salt ^ 0x9E37_79B9_7F4A_7C15)
-        let needed = slotCount - primary.count
-        var result: [String?] = primary.map { Optional($0) }
-        for url in shuffledExtras.prefix(needed) {
-            result.append(url)
-        }
-        while result.count < slotCount {
-            result.append(nil)
-        }
-        return result
+        return out
     }
 
     private static func uniqueNonEmpty(_ items: [String]) -> [String] {
@@ -61,45 +50,35 @@ enum DownloadsCollageSampler {
     }
 }
 
-// MARK: - HBO Max–style Tilted Multi-Card Fading Collage (Left Edge → Fades Toward Center)
+// MARK: - HBO Max–style 15-Card Tilted Fading Collage (Left Edge → Dissolves Toward Center)
 
 struct DownloadsHeroCollage: View {
     let urls: [String?]
     let tab: LocalMusicState.Tab
 
+    private let tileSide: CGFloat = 86
+    private let tileSpacing: CGFloat = 9
+
     private var tileFallbackPalette: [Color] {
-        switch tab {
-        case .songs:
-            return [
-                Color(red: 0.56, green: 0.36, blue: 0.48),
-                Color(red: 0.38, green: 0.42, blue: 0.58),
-                Color(red: 0.62, green: 0.44, blue: 0.46),
-            ]
-        case .artists:
-            return [
-                Color(red: 0.42, green: 0.34, blue: 0.54),
-                Color(red: 0.52, green: 0.40, blue: 0.52),
-                Color(red: 0.34, green: 0.44, blue: 0.54),
-            ]
-        default:
-            return [
-                Color(red: 0.48, green: 0.38, blue: 0.52),
-                Color(red: 0.58, green: 0.42, blue: 0.44),
-                Color(red: 0.36, green: 0.40, blue: 0.56),
-            ]
-        }
+        [
+            Color(red: 0.56, green: 0.36, blue: 0.48),
+            Color(red: 0.38, green: 0.42, blue: 0.58),
+            Color(red: 0.62, green: 0.44, blue: 0.46),
+        ]
     }
 
     var body: some View {
         let filled = paddedURLs
-        HStack(spacing: 10) {
-            collageColumn(indices: [0, 3, 6], urls: filled, yOffset: -18)
-            collageColumn(indices: [1, 4, 7], urls: filled, yOffset: 10)
-            collageColumn(indices: [2, 5, 8], urls: filled, yOffset: -12)
+        HStack(spacing: tileSpacing) {
+            collageColumn(indices: [0, 5, 10], urls: filled, yOffset: -20)
+            collageColumn(indices: [1, 6, 11], urls: filled, yOffset: 10)
+            collageColumn(indices: [2, 7, 12], urls: filled, yOffset: -14)
+            collageColumn(indices: [3, 8, 13], urls: filled, yOffset: 14)
+            collageColumn(indices: [4, 9, 14], urls: filled, yOffset: -10)
         }
         .rotationEffect(.degrees(-16))
-        .offset(x: -18, y: -10)
-        .frame(width: 390, height: 290, alignment: .leading)
+        .offset(x: -22, y: -12)
+        .frame(width: 495, height: 320, alignment: .leading)
         .clipped()
         .mask(horizontalFadeMask)
         .allowsHitTesting(false)
@@ -115,7 +94,7 @@ struct DownloadsHeroCollage: View {
     }
 
     private func collageColumn(indices: [Int], urls: [String?], yOffset: CGFloat) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: tileSpacing) {
             ForEach(indices, id: \.self) { idx in
                 collageTile(url: urls[idx], index: idx)
             }
@@ -124,11 +103,11 @@ struct DownloadsHeroCollage: View {
     }
 
     private func collageTile(url: String?, index: Int) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return ZStack {
             if let url, !url.isEmpty {
-                ArtworkImage(url, pixels: 320, cornerRadius: 15, placeholderSymbol: tileSymbol)
-                    .frame(width: 96, height: 96)
+                ArtworkImage(url, pixels: 300, cornerRadius: 14, placeholderSymbol: "music.note")
+                    .frame(width: tileSide, height: tileSide)
             } else {
                 let colors = tileFallbackPalette
                 LinearGradient(
@@ -140,37 +119,29 @@ struct DownloadsHeroCollage: View {
                     endPoint: .bottomTrailing
                 )
                 .overlay {
-                    Image(systemName: tileSymbol)
-                        .font(.system(size: 24, weight: .semibold))
+                    Image(systemName: "music.note")
+                        .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.42))
                 }
             }
         }
-        .frame(width: 96, height: 96)
+        .frame(width: tileSide, height: tileSide)
         .clipShape(shape)
         .overlay(
-            shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.7)
+            shape.strokeBorder(Color.white.opacity(0.20), lineWidth: 0.7)
         )
-        .shadow(color: .black.opacity(0.22), radius: 10, x: 2, y: 5)
+        .shadow(color: .black.opacity(0.20), radius: 9, x: 2, y: 5)
     }
 
-    private var tileSymbol: String {
-        switch tab {
-        case .artists: return "music.mic"
-        case .albums: return "square.stack.fill"
-        default: return "music.note"
-        }
-    }
-
-    /// Vivid on far left, smoothly dissolving across the last 2–3 cards toward the center.
+    /// Vivid across leftmost columns, smoothly fading through the last 2–3 columns near center.
     private var horizontalFadeMask: some View {
         LinearGradient(
             stops: [
                 .init(color: .white.opacity(1.0), location: 0.0),
-                .init(color: .white.opacity(0.95), location: 0.36),
-                .init(color: .white.opacity(0.58), location: 0.60),
-                .init(color: .white.opacity(0.18), location: 0.80),
-                .init(color: .clear, location: 0.98),
+                .init(color: .white.opacity(0.95), location: 0.34),
+                .init(color: .white.opacity(0.62), location: 0.56),
+                .init(color: .white.opacity(0.22), location: 0.76),
+                .init(color: .clear, location: 0.96),
             ],
             startPoint: .leading,
             endPoint: .trailing
@@ -178,16 +149,17 @@ struct DownloadsHeroCollage: View {
     }
 }
 
-// MARK: - Right-Side Vertical Tab Rail (Bottom-to-Top: 1=التنزيلات, 2=الفنانون, 3=الألبومات)
+// MARK: - Luxury Right-Side Vertical Tab Cards (Bottom-to-Top: 1=التنزيلات, 2=الفنانون, 3=الألبومات)
 
 struct DownloadsVerticalTabRail: View {
     let tabs: [LocalMusicState.Tab]
     let selection: LocalMusicState.Tab
+    var counts: [LocalMusicState.Tab: Int] = [:]
     let onSelect: (LocalMusicState.Tab) -> Void
 
     @Environment(AppSettings.self) private var settings
 
-    /// Ordered top-to-bottom so visually: bottom = 1 (Songs/Downloads), middle = 2 (Artists), top = 3 (Albums).
+    /// Ordered top-to-bottom so visually: bottom = 1 (التنزيلات), middle = 2 (الفنانون), top = 3 (الألبومات).
     private var orderedTopToBottom: [LocalMusicState.Tab] {
         let base: [LocalMusicState.Tab] = [.albums, .artists, .songs]
         return base.filter { tabs.contains($0) }
@@ -203,51 +175,88 @@ struct DownloadsVerticalTabRail: View {
         }
     }
 
+    private func countSubtitle(for tab: LocalMusicState.Tab) -> String? {
+        guard let count = counts[tab], count > 0 else { return nil }
+        let arabic = LanguageBundle.locale.language.languageCode?.identifier == "ar"
+        switch tab {
+        case .songs: return arabic ? "\(count) أغنية" : "\(count) songs"
+        case .artists: return arabic ? "\(count) فنان" : "\(count) artists"
+        case .albums: return arabic ? "\(count) ألبوم" : "\(count) albums"
+        default: return nil
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .trailing, spacing: 11) {
             ForEach(orderedTopToBottom) { tab in
-                tabPill(tab)
+                tabCard(tab)
             }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private func tabPill(_ tab: LocalMusicState.Tab) -> some View {
+    private func tabCard(_ tab: LocalMusicState.Tab) -> some View {
         let active = tab == selection
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let palette = BackdropPalette.resolve(from: settings)
+
         return Button {
             if tab != selection { Haptics.shared.play(.select) }
-            withAnimation(.snappy(duration: 0.25)) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
                 onSelect(tab)
             }
         } label: {
-            HStack(spacing: 8) {
-                Text(label(for: tab))
-                    .font(.subheadline.weight(active ? .bold : .semibold))
-                    .lineLimit(1)
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 13.5, weight: .semibold))
+            HStack(spacing: 12) {
+                if active {
+                    Capsule()
+                        .fill(palette.accentColor)
+                        .frame(width: 4, height: 24)
+                }
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(label(for: tab))
+                        .font(.system(size: 16.5, weight: active ? .bold : .semibold))
+                        .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.76))
+                        .lineLimit(1)
+                    if let sub = countSubtitle(for: tab) {
+                        Text(sub)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(active ? Color.primary.opacity(0.68) : Color.primary.opacity(0.48))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(active ? palette.accentColor.opacity(0.24) : Color.primary.opacity(0.08))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(active ? palette.accentColor : Color.primary.opacity(0.70))
+                }
             }
-            .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.68))
-            .padding(.horizontal, 16)
-            .frame(minWidth: 134, minHeight: 42, alignment: .trailing)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(width: 210, height: 60, alignment: .trailing)
             .background {
                 if active {
-                    shape.fill(Color.primary.opacity(0.14))
+                    shape.fill(Color.white.opacity(palette.prefersDarkChrome ? 0.14 : 0.44))
                 }
             }
             .liquidGlassSurface(
                 in: shape,
                 interactive: true,
-                tint: active ? Color.white.opacity(0.32) : Color.clear,
+                tint: active ? palette.accentColor.opacity(0.14) : Color.white.opacity(palette.prefersDarkChrome ? 0.04 : 0.14),
                 reduceBlur: settings.reduceDynamicBlur
             )
             .overlay(
                 shape.strokeBorder(
-                    active ? Color.white.opacity(0.55) : Color.white.opacity(0.16),
-                    lineWidth: active ? 1.0 : 0.6
+                    active ? Color.white.opacity(palette.prefersDarkChrome ? 0.42 : 0.78) : Color.white.opacity(palette.prefersDarkChrome ? 0.14 : 0.34),
+                    lineWidth: active ? 1.15 : 0.7
                 )
             )
+            .shadow(color: .black.opacity(active ? 0.14 : 0.06), radius: active ? 14 : 6, y: active ? 6 : 3)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? [.isSelected] : [])

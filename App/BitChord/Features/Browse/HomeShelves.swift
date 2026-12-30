@@ -23,8 +23,8 @@ struct BrowseSectionHeader: View {
                 let strapline = ShelfLocalization.subtitle(subtitle)
                 if !strapline.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text(strapline)
-                        .font(BrowseFont.title)
-                        .foregroundStyle(.secondary)
+                        .font(BrowseFont.title.weight(.medium))
+                        .foregroundStyle(Color.primary.opacity(0.76))
                         .lineLimit(1)
                 }
             }
@@ -216,8 +216,8 @@ struct HomeShelfCard: View {
                 .lineLimit(1)
                 .padding(.top, 10)
             Text(ShelfLocalization.cardSubtitle(item.subtitle))
-                .font(BrowseFont.body)
-                .foregroundStyle(.secondary)
+                .font(BrowseFont.body.weight(.medium))
+                .foregroundStyle(Color.primary.opacity(0.80))
                 .lineLimit(1)
         }
         .frame(width: width, alignment: .leading)
@@ -423,8 +423,8 @@ private struct RecentTrackRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(item.subtitle)
-                    .font(BrowseFont.body)
-                    .foregroundStyle(.secondary)
+                    .font(BrowseFont.body.weight(.medium))
+                    .foregroundStyle(Color.primary.opacity(0.78))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

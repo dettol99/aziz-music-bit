@@ -801,20 +801,12 @@ struct LocalMusicView: View {
     }
 
     private func downloadsCollageURLs(for listing: LocalMusicListing) -> [String?] {
-        let primary: [String]
-        let salt: UInt64
-        switch state.tab {
-        case .artists:
-            primary = listing.artists.compactMap { $0.songs.lazy.compactMap(\.thumbnailUrl).first }
-            salt = 0x2222_AAAA_3333_BBBB
-        case .albums:
-            primary = listing.albums.compactMap { $0.thumbnailUrl ?? $0.songs.lazy.compactMap(\.thumbnailUrl).first }
-            salt = 0x4444_CCCC_5555_DDDD
-        default:
-            primary = listing.songs.compactMap(\.thumbnailUrl)
-            salt = 0x1111_EEEE_7777_FFFF
-        }
-        return DownloadsCollageSampler.sample(primary: primary, fallback: fallbackArtworkPool, salt: salt)
+        var pool: [String] = []
+        pool.append(contentsOf: fallbackArtworkPool)
+        pool.append(contentsOf: listing.songs.compactMap(\.thumbnailUrl))
+        pool.append(contentsOf: listing.albums.compactMap { $0.thumbnailUrl ?? $0.songs.lazy.compactMap(\.thumbnailUrl).first })
+        pool.append(contentsOf: listing.artists.compactMap { $0.songs.lazy.compactMap(\.thumbnailUrl).first })
+        return DownloadsCollageSampler.sampleRandom(from: pool)
     }
 
     private func downloadsHeroHeader(listing: LocalMusicListing, containerSize: CGSize) -> some View {
@@ -823,17 +815,22 @@ struct LocalMusicView: View {
         let playtime = missingDuration ? nil : listing.sorted.playtime
         let countText = L10n.trackCountPlural(listing.sorted.count)
         let meta = [countText, playtime].compactMap { $0 }.joined(separator: " · ")
-        let heroHeight = max(290, min(360, containerSize.height * 0.42))
+        let heroHeight = max(320, min(390, containerSize.height * 0.45))
+        let tabCounts: [LocalMusicState.Tab: Int] = [
+            .songs: listing.songs.count,
+            .artists: listing.artists.count,
+            .albums: listing.albums.count,
+        ]
 
         return ZStack(alignment: .bottomLeading) {
-            // Left-side HBO Max–style tilted fading multi-card wall (preserves our existing app theme!)
+            // Left-side HBO Max–style 15-card tilted fading collage (always random app posters!)
             HStack(spacing: 0) {
                 DownloadsHeroCollage(urls: downloadsCollageURLs(for: listing), tab: state.tab)
                     .mask(
                         LinearGradient(
                             stops: [
                                 .init(color: .white, location: 0.0),
-                                .init(color: .white, location: 0.56),
+                                .init(color: .white, location: 0.58),
                                 .init(color: .white.opacity(0.28), location: 0.80),
                                 .init(color: .clear, location: 0.98),
                             ],
@@ -845,10 +842,10 @@ struct LocalMusicView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            // Right-side vertical tabs rail ordered bottom-to-top: 1=التنزيلات, 2=الفنانون, 3=الألبومات
+            // Right-side larger luxury vertical tab cards (bottom-to-top: 1=التنزيلات, 2=الفنانون, 3=الألبومات)
             HStack {
                 Spacer()
-                DownloadsVerticalTabRail(tabs: tabs, selection: state.tab) { next in
+                DownloadsVerticalTabRail(tabs: tabs, selection: state.tab, counts: tabCounts) { next in
                     state.select(next)
                 }
                 .padding(.trailing, AppTheme.gutter)

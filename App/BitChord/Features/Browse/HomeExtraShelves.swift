@@ -251,8 +251,8 @@ private struct HomePlayableCard: View {
                 .frame(width: 146, alignment: .leading)
 
             Text(subtitle)
-                .font(AppTheme.Typeface.styled(.caption, .regular))
-                .foregroundStyle(.secondary)
+                .font(AppTheme.Typeface.styled(.caption, .medium))
+                .foregroundStyle(Color.primary.opacity(0.78))
                 .lineLimit(1)
                 .frame(width: 146, alignment: .leading)
         }
