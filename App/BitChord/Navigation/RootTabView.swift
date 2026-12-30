@@ -531,7 +531,7 @@ struct RootTabView: View {
             uniquingKeysWith: { first, _ in first }
         )
         let downloadedMap = Dictionary(
-            store.service.downloadedPlaylists.map { ($0.browseId, $0.title) },
+            store.service.downloadedPlaylists.map { (LocalBrowseID.playlistPrefix + $0.id, $0.title) },
             uniquingKeysWith: { first, _ in first }
         )
         return settings.pinnedPlaylists.compactMap { id in
