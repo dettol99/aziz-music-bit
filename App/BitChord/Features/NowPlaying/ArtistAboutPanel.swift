@@ -321,175 +321,218 @@ private struct ListeningStatsBentoCard: View {
         let snap = BentoStatsSnapshot.compute(song: song, artistName: artistName, stats: app.replayStats, arabic: isArabic)
 
         VStack(alignment: .leading, spacing: 11) {
-            // Header
-            HStack {
-                Text(isArabic ? "إحصائيات الاستماع" : "Listening Stats")
-                    .font(AppTheme.Typeface.styled(.system(size: 14.5), .bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(isArabic ? "هذا الشهر · \(artistName)" : "This month · \(artistName)")
-                    .font(AppTheme.Typeface.styled(.system(size: 10.5), .semibold))
-                    .foregroundStyle(.white.opacity(0.84))
-                    .lineLimit(1)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.white.opacity(0.11)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.13), lineWidth: 0.6))
-            }
+            statsHeader
 
-            // Top row: Song plays + 7-day sparkline | Artist share ring
             HStack(spacing: 10) {
-                // Song tile
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(isArabic ? "هذه الأغنية" : "This track")
-                            .font(AppTheme.Typeface.styled(.system(size: 11), .medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                        Spacer(minLength: 4)
-                        Text(snap.lastPlayedText)
-                            .font(AppTheme.Typeface.styled(.system(size: 10), .semibold))
-                            .foregroundStyle(accentColor.opacity(0.95))
-                            .lineLimit(1)
-                    }
-
-                    HStack(alignment: .lastTextBaseline, spacing: 4) {
-                        Text("\(snap.songPlays)")
-                            .font(AppTheme.Typeface.styled(.system(size: 25), .bold))
-                            .foregroundStyle(.white)
-                        Text(isArabic ? "مرة" : "plays")
-                            .font(AppTheme.Typeface.styled(.system(size: 12), .semibold))
-                            .foregroundStyle(.white.opacity(0.62))
-                    }
-
-                    Text(isArabic ? "\(snap.songMinutes) دقيقة استماع" : "\(snap.songMinutes) min listened")
-                        .font(AppTheme.Typeface.styled(.system(size: 10.5), .regular))
-                        .foregroundStyle(.white.opacity(0.45))
-
-                    Spacer(minLength: 4)
-
-                    HStack(alignment: .bottom, spacing: 4) {
-                        ForEach(0..<7, id: \.self) { idx in
-                            let isToday = idx == 6
-                            VStack(spacing: 3) {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(isToday ? accentColor : Color.white.opacity(0.24))
-                                    .frame(maxWidth: 12)
-                                    .frame(height: max(5, CGFloat(snap.last7DaysBars[idx]) * 30))
-                                Text(snap.last7DayLabels[idx])
-                                    .font(.system(size: 8.5, weight: isToday ? .bold : .regular))
-                                    .foregroundStyle(isToday ? .white : .white.opacity(0.42))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .frame(height: 44, alignment: .bottom)
-                }
-                .padding(11)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 0.6))
-
-                // Artist share circular ring tile
-                VStack(spacing: 5) {
-                    Text(isArabic ? "حصة الفنان" : "Artist share")
-                        .font(AppTheme.Typeface.styled(.system(size: 11), .medium))
-                        .foregroundStyle(.white.opacity(0.62))
-
-                    ZStack {
-                        Circle()
-                            .stroke(Color.white.opacity(0.12), lineWidth: 7)
-                        Circle()
-                            .trim(from: 0, to: CGFloat(max(snap.artistPercent, 2)) / 100)
-                            .stroke(
-                                LinearGradient(colors: [accentColor.opacity(0.75), accentColor], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                        VStack(spacing: 1) {
-                            Text("\(snap.artistPercent)%")
-                                .font(AppTheme.Typeface.styled(.system(size: 17), .bold))
-                                .foregroundStyle(.white)
-                            Text(snap.artistHoursText)
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.62))
-                        }
-                    }
-                    .frame(width: 72, height: 72)
-
-                    if snap.artistRank > 0 {
-                        Text(isArabic ? "#\(snap.artistRank) الأكثر استماعًا" : "#\(snap.artistRank) most played")
-                            .font(AppTheme.Typeface.styled(.system(size: 10), .semibold))
-                            .foregroundStyle(accentColor.opacity(0.95))
-                            .lineLimit(1)
-                    } else {
-                        Text(isArabic ? "جاري التجميع" : "Tracking")
-                            .font(AppTheme.Typeface.styled(.system(size: 10), .medium))
-                            .foregroundStyle(.white.opacity(0.46))
-                    }
-                }
-                .padding(11)
-                .frame(width: 132)
-                .frame(maxHeight: .infinity)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 0.6))
+                songTile(snap: snap)
+                artistShareTile(snap: snap)
             }
             .frame(height: 138)
 
-            // Bottom full-width tile: 24-hour bars + 14-day dot heatmap
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(isArabic ? "أوقاتك المفضّلة" : "Peak listening hours")
-                            .font(AppTheme.Typeface.styled(.system(size: 10.5), .medium))
-                            .foregroundStyle(.white.opacity(0.60))
-                        Text(isArabic ? "ذروتك: \(snap.peakRangeText)" : "Peak: \(snap.peakRangeText)")
-                            .font(AppTheme.Typeface.styled(.system(size: 13), .bold))
-                            .foregroundStyle(.white)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(snap.weekHoursText)
-                            .font(AppTheme.Typeface.styled(.system(size: 14), .bold))
-                            .foregroundStyle(.white)
-                        Text(isArabic ? "مجموع الأسبوع" : "Last 7 days")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.white.opacity(0.48))
-                    }
-                }
-
-                hoursBarChart(snap: snap)
-
-                HStack {
-                    Text(isArabic ? "12 ص" : "12A")
-                    Spacer()
-                    Text(isArabic ? "6 ص" : "6A")
-                    Spacer()
-                    Text(isArabic ? "12 م" : "12P")
-                    Spacer()
-                    Text(isArabic ? "6 م" : "6P")
-                    Spacer()
-                    Text(isArabic ? "11 م" : "11P")
-                }
-                .font(.system(size: 9))
-                .foregroundStyle(.white.opacity(0.42))
-                .environment(\.layoutDirection, .leftToRight)
-
-                Rectangle()
-                    .fill(Color.white.opacity(0.09))
-                    .frame(height: 0.6)
-
-                dotHeatmapRow(snap: snap)
-            }
-            .padding(11)
-            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.09), lineWidth: 0.6))
+            hoursTile(snap: snap)
         }
         .padding(14)
-        .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .background(cardSurface)
+        .overlay(cardBorder)
+    }
+
+    private var cardSurface: some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(Color.white.opacity(0.09))
+    }
+
+    private var cardBorder: some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+    }
+
+    private var tileSurface: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color.white.opacity(0.06))
+    }
+
+    private var tileBorder: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.6)
+    }
+
+    private var statsHeader: some View {
+        HStack {
+            Text(isArabic ? "إحصائيات الاستماع" : "Listening Stats")
+                .font(AppTheme.Typeface.styled(.system(size: 14.5), .bold))
+                .foregroundStyle(.white)
+            Spacer()
+            Text(isArabic ? "هذا الشهر · \(artistName)" : "This month · \(artistName)")
+                .font(AppTheme.Typeface.styled(.system(size: 10.5), .semibold))
+                .foregroundStyle(.white.opacity(0.84))
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(0.11)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.13), lineWidth: 0.6))
+        }
+    }
+
+    private func songTile(snap: BentoStatsSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(isArabic ? "هذه الأغنية" : "This track")
+                    .font(AppTheme.Typeface.styled(.system(size: 11), .medium))
+                    .foregroundStyle(.white.opacity(0.62))
+                Spacer(minLength: 4)
+                Text(snap.lastPlayedText)
+                    .font(AppTheme.Typeface.styled(.system(size: 10), .semibold))
+                    .foregroundStyle(accentColor.opacity(0.95))
+                    .lineLimit(1)
+            }
+
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                Text("\(snap.songPlays)")
+                    .font(AppTheme.Typeface.styled(.system(size: 25), .bold))
+                    .foregroundStyle(.white)
+                Text(isArabic ? "مرة" : "plays")
+                    .font(AppTheme.Typeface.styled(.system(size: 12), .semibold))
+                    .foregroundStyle(.white.opacity(0.62))
+            }
+
+            Text(isArabic ? "\(snap.songMinutes) دقيقة استماع" : "\(snap.songMinutes) min listened")
+                .font(AppTheme.Typeface.styled(.system(size: 10.5), .regular))
+                .foregroundStyle(.white.opacity(0.45))
+
+            Spacer(minLength: 4)
+
+            sparkline7Days(snap: snap)
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(tileSurface)
+        .overlay(tileBorder)
+    }
+
+    private func sparkline7Days(snap: BentoStatsSnapshot) -> some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(0..<7, id: \.self) { idx in
+                let isToday: Bool = idx == 6
+                let barH: CGFloat = max(5, CGFloat(snap.last7DaysBars[idx]) * 30)
+                VStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(isToday ? accentColor : Color.white.opacity(0.24))
+                        .frame(maxWidth: 12)
+                        .frame(height: barH)
+                    Text(snap.last7DayLabels[idx])
+                        .font(.system(size: 8.5, weight: isToday ? .bold : .regular))
+                        .foregroundStyle(isToday ? .white : .white.opacity(0.42))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 44, alignment: .bottom)
+    }
+
+    private func artistShareTile(snap: BentoStatsSnapshot) -> some View {
+        VStack(spacing: 5) {
+            Text(isArabic ? "حصة الفنان" : "Artist share")
+                .font(AppTheme.Typeface.styled(.system(size: 11), .medium))
+                .foregroundStyle(.white.opacity(0.62))
+
+            artistShareRing(snap: snap)
+
+            if snap.artistRank > 0 {
+                Text(isArabic ? "#\(snap.artistRank) الأكثر استماعًا" : "#\(snap.artistRank) most played")
+                    .font(AppTheme.Typeface.styled(.system(size: 10), .semibold))
+                    .foregroundStyle(accentColor.opacity(0.95))
+                    .lineLimit(1)
+            } else {
+                Text(isArabic ? "جاري التجميع" : "Tracking")
+                    .font(AppTheme.Typeface.styled(.system(size: 10), .medium))
+                    .foregroundStyle(.white.opacity(0.46))
+            }
+        }
+        .padding(11)
+        .frame(width: 132)
+        .frame(maxHeight: .infinity)
+        .background(tileSurface)
+        .overlay(tileBorder)
+    }
+
+    private func artistShareRing(snap: BentoStatsSnapshot) -> some View {
+        let trimEnd: CGFloat = CGFloat(max(snap.artistPercent, 2)) / 100
+        let ringGradient = LinearGradient(
+            colors: [accentColor.opacity(0.75), accentColor],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
         )
+        return ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.12), lineWidth: 7)
+            Circle()
+                .trim(from: 0, to: trimEnd)
+                .stroke(ringGradient, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 1) {
+                Text("\(snap.artistPercent)%")
+                    .font(AppTheme.Typeface.styled(.system(size: 17), .bold))
+                    .foregroundStyle(.white)
+                Text(snap.artistHoursText)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.62))
+            }
+        }
+        .frame(width: 72, height: 72)
+    }
+
+    private func hoursTile(snap: BentoStatsSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            hoursHeader(snap: snap)
+            hoursBarChart(snap: snap)
+            hoursAxisLabels
+            Rectangle()
+                .fill(Color.white.opacity(0.09))
+                .frame(height: 0.6)
+            dotHeatmapRow(snap: snap)
+        }
+        .padding(11)
+        .background(tileSurface)
+        .overlay(tileBorder)
+    }
+
+    private func hoursHeader(snap: BentoStatsSnapshot) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isArabic ? "أوقاتك المفضّلة" : "Peak listening hours")
+                    .font(AppTheme.Typeface.styled(.system(size: 10.5), .medium))
+                    .foregroundStyle(.white.opacity(0.60))
+                Text(isArabic ? "ذروتك: \(snap.peakRangeText)" : "Peak: \(snap.peakRangeText)")
+                    .font(AppTheme.Typeface.styled(.system(size: 13), .bold))
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(snap.weekHoursText)
+                    .font(AppTheme.Typeface.styled(.system(size: 14), .bold))
+                    .foregroundStyle(.white)
+                Text(isArabic ? "مجموع الأسبوع" : "Last 7 days")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.white.opacity(0.48))
+            }
+        }
+    }
+
+    private var hoursAxisLabels: some View {
+        HStack {
+            Text(isArabic ? "12 ص" : "12A")
+            Spacer()
+            Text(isArabic ? "6 ص" : "6A")
+            Spacer()
+            Text(isArabic ? "12 م" : "12P")
+            Spacer()
+            Text(isArabic ? "6 م" : "6P")
+            Spacer()
+            Text(isArabic ? "11 م" : "11P")
+        }
+        .font(.system(size: 9))
+        .foregroundStyle(.white.opacity(0.42))
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private func hoursBarChart(snap: BentoStatsSnapshot) -> some View {
