@@ -16,13 +16,15 @@ struct DownloadsScreen: View {
     var initialTab: LocalMusicState.Tab = .songs
     var initialLiked: Bool = false
     var showsBackdrop: Bool = true
+    var customTitle: String? = nil
 
     init(folder: LocalFolder = .downloads, initialTab: LocalMusicState.Tab = .songs,
-         initialLiked: Bool = false, showsBackdrop: Bool = true) {
+         initialLiked: Bool = false, showsBackdrop: Bool = true, customTitle: String? = nil) {
         self.folder = folder
         self.initialTab = initialTab
         self.initialLiked = initialLiked
         self.showsBackdrop = showsBackdrop
+        self.customTitle = customTitle
     }
 
     @Environment(AppModel.self) private var model
@@ -37,7 +39,7 @@ struct DownloadsScreen: View {
         let service = context.service
         let isDownloads = folder == .downloads
         LocalMusicView(
-            title: folder.title,
+            title: customTitle ?? folder.title,
             subtitle: isDownloads ? L10n.downloadedSongs : L10n.audioFilesOnDevice,
             browseId: folder.browseId,
             songs: songs,

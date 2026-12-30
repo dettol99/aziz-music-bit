@@ -62,7 +62,7 @@ struct HomeChipRow: View {
                             .background {
                                 if active {
                                     Capsule(style: .continuous)
-                                        .fill(AppTheme.fadedMauve)
+                                        .fill(BackdropPalette.resolve(from: settings).accentColor)
                                 } else {
                                     Capsule(style: .continuous)
                                         .fill(.ultraThinMaterial)

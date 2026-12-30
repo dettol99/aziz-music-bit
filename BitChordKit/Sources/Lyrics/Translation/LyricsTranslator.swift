@@ -38,9 +38,8 @@ public final class LyricsTranslator: Sendable {
 
     static let endpoint = URL(string: "https://translate.googleapis.com/translate_a/single")!
     static let inputToolsEndpoint = URL(string: "https://inputtools.google.com/request")!
-    /// Version 3 invalidates answers cached before the Latin-script retry existed; otherwise
-    /// a song that once came back untranslated would never take the repaired path.
-    static let cacheVersion = 3
+    /// Version 4 invalidates answers cached before Arabic PUA-marker recovery existed.
+    static let cacheVersion = 4
     static let maxCacheBytes = 2 * 1024 * 1024
     static let maxBatchChars = 3_500
     static let maxParallelRequests = 2
@@ -282,12 +281,63 @@ public final class LyricsTranslator: Sendable {
         var translated = ""
         for segment in segments {
             guard let parts = segment.array else { return nil }
-            translated += parts.first?.content ?? ""
+            let out = parts.first?.content ?? ""
+            let src = parts.kGet(1)?.content ?? ""
+            let srcTrimmed = src.kTrimmed
+            // Google's Arabic NMT model strips U+E000/U+E001 from `seg[0]` ("0001\n") while
+            // echoing the untouched marker "\u{E000}0001\u{E001}\n" in `seg[1]`. When `seg[1]`
+            // is purely a marker segment, restore the marker verbatim so splitting never fails.
+            if !srcTrimmed.isEmpty,
+               marker.containsMatch(in: srcTrimmed),
+               marker.replacing(in: srcTrimmed, with: "").kTrimmed.isEmpty {
+                translated += "\n" + srcTrimmed + "\n"
+            } else {
+                translated += out
+            }
         }
         let source = root.kGet(2)?.content ?? ""
-        let parts = marker.split(translated).map(\.kTrimmed)
+        var parts = marker.split(translated).map(\.kTrimmed)
+        if parts.count != batch.slots.count && batch.slots.count > 1 {
+            parts = splitBySequentialBareMarkers(translated, expectedCount: batch.slots.count)
+        }
         if parts.count != batch.slots.count || parts.contains(where: \.kIsBlank) { return nil }
         return BatchAnswer(translations: parts, sourceLanguage: source, sourceWeight: batch.payload.kLength)
+    }
+
+    /// Fallback splitter when a translation model merges a marker into an adjacent sentence and
+    /// strips U+E000/U+E001, leaving bare sequential line counters (`0001`, `0002`, or Arabic-Indic `٠٠٠١`).
+    private static func splitBySequentialBareMarkers(_ text: String, expectedCount: Int) -> [String] {
+        var remaining = normalizeIndicDigitsInMarkers(text)
+        var out: [String] = []
+        out.reserveCapacity(expectedCount)
+        for index in 1..<expectedCount {
+            let digits = String(index)
+            let code = String(repeating: "0", count: max(0, 4 - digits.count)) + digits
+            let pattern = LyricsRegex("(?m)(?:^|\\n)[ \\t]*[\u{E000}]?" + code + "[\u{E001}]?[ \\t]*(?:\\n|$)")
+            guard let match = pattern.firstMatch(in: remaining),
+                  let range = Range(match.range, in: remaining) else {
+                return []
+            }
+            out.append(String(remaining[..<range.lowerBound]).kTrimmed)
+            remaining = String(remaining[range.upperBound...])
+        }
+        out.append(remaining.kTrimmed)
+        return out
+    }
+
+    private static func normalizeIndicDigitsInMarkers(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(text.unicodeScalars.count)
+        for s in text.unicodeScalars {
+            if (0x0660...0x0669).contains(s.value), let ascii = UnicodeScalar(0x30 + (s.value - 0x0660)) {
+                scalars.append(ascii)
+            } else if (0x06F0...0x06F9).contains(s.value), let ascii = UnicodeScalar(0x30 + (s.value - 0x06F0)) {
+                scalars.append(ascii)
+            } else {
+                scalars.append(s)
+            }
+        }
+        return String(scalars)
     }
 
     private func requestRomanizationBatch(_ batch: Batch, target: String) async throws -> BatchAnswer? {

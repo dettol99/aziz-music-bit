@@ -646,11 +646,14 @@ private struct LyricsList: View {
             // owns word reveals, overlapping vocals, gaps and VoiceOver selection.
             let arriving = playing && !model.browsing && !picking && !active && !line.isGap
                 && model.leadLine == index && line.timeMs > clock.positionMs
-            let inFocus = active || arriving
-            let falloff = LyricRowStyle.alpha(synced: synced, active: inFocus, browsing: model.browsing, distance: offset)
-            let alpha = falloff
-            let radius = LyricRowStyle.blur(synced: synced, active: inFocus, browsing: model.browsing, distance: offset, blurEnabled: blurEnabled)
-            let blur = radius
+            let inFocus = !picking && (active || arriving)
+            let isPicked = picks.contains(index)
+            let alpha: Double = picking
+                ? (isPicked ? 1.0 : 0.78)
+                : LyricRowStyle.alpha(synced: synced, active: inFocus, browsing: model.browsing, distance: offset)
+            let blur: CGFloat = picking
+                ? 0
+                : LyricRowStyle.blur(synced: synced, active: inFocus, browsing: model.browsing, distance: offset, blurEnabled: blurEnabled)
             if line.isGap {
                 LyricGapRow(
                     line: line,
@@ -917,12 +920,18 @@ private struct LyricRow: View {
             .frame(maxWidth: .infinity, alignment: alignEnd ? .trailing : .leading)
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(LyricRowButtonStyle(active: active || arrival != nil, alignEnd: alignEnd, systemReduceMotion: systemReduceMotion))
+        .buttonStyle(LyricRowButtonStyle(active: !picking && (active || arrival != nil), alignEnd: alignEnd, systemReduceMotion: systemReduceMotion))
         // The chosen lines are marked on the row itself rather than with a mark beside it: a lane
         // down the side would have to be reserved for every line whether or not anybody was picking,
         // and this panel is words from edge to edge. Everything else dims a little instead, so what
         // is picked is read against what isn't.
-        .background(rowFill, in: RoundedRectangle(cornerRadius: 10))
+        .background(rowFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            if picked {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.white.opacity(0.26), lineWidth: 1)
+            }
+        }
         // Long-press is the way in: a list of words gives no sign that pressing one does anything
         // beyond seeking. Where a card cannot be made there is nothing to pick, and a long press that
         // did nothing would be the only sign of it — so the gesture is off there.
@@ -947,8 +956,8 @@ private struct LyricRow: View {
     }
 
     private var rowFill: Color {
-        if picked { return .white.opacity(0.16) }
-        if picking { return .white.opacity(0.05) }
+        if picked { return .white.opacity(0.20) }
+        if picking { return .white.opacity(0.06) }
         return .clear
     }
 
@@ -967,19 +976,65 @@ private struct LyricRow: View {
     }
 
     /// Fade untimed words with the row's movement. A word-synced voice keeps
-    /// its layer-driven sweep, including the unlit tail ahead of the singer.
+    /// its layer-driven sweep during playback, while Share pick mode draws crisp
+    /// static wrapped text with natural script shaping and zero mid-word sweeps.
+    @ViewBuilder
     private func voice(_ voice: LyricLine, typeface: LyricTypeface, room: CGFloat, glow: CGFloat, particles: Int = 0) -> some View {
-        let sweeps = voice.isWordSynced
-        let brightness = LyricRowStyle.litAlpha(synced: synced, sung: sung, active: active || arrival != nil)
-        return ScaledLyricVoice(
-            line: voice,
-            style: LyricVoiceStyle(typeface: typeface, alignEnd: alignEnd, room: room, sweeps: sweeps, rises: rises, feather: active),
-            dimAlpha: sweeps ? LyricRowStyle.tailAlpha(sung: sung) : 1,
-            glowAlpha: glow,
-            clock: clock,
-            particleTrigger: particles
-        )
-        .opacity(sweeps ? 1 : brightness)
+        if picking {
+            PickingLyricVoice(text: voice.text, typeface: typeface, alignEnd: alignEnd, room: room)
+        } else {
+            let sweeps = voice.isWordSynced
+            let brightness = LyricRowStyle.litAlpha(synced: synced, sung: sung, active: active || arrival != nil)
+            ScaledLyricVoice(
+                line: voice,
+                style: LyricVoiceStyle(typeface: typeface, alignEnd: alignEnd, room: room, sweeps: sweeps, rises: rises, feather: active),
+                dimAlpha: sweeps ? LyricRowStyle.tailAlpha(sung: sung) : 1,
+                glowAlpha: glow,
+                clock: clock,
+                particleTrigger: particles
+            )
+            .opacity(sweeps ? 1 : brightness)
+        }
+    }
+}
+
+/// Clean static lyric text rendered in Share pick mode so Arabic ligatures, wrapped English lines,
+/// and syllable-synced songs never distort or show partial mid-word sweeps while choosing verses.
+private struct PickingLyricVoice: View {
+    let text: String
+    let typeface: LyricTypeface
+    let alignEnd: Bool
+    let room: CGFloat
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isRightToLeft: Bool {
+        text.unicodeScalars.contains {
+            (0x0590...0x08FF).contains($0.value) || (0xFB1D...0xFDFF).contains($0.value)
+        }
+    }
+
+    var body: some View {
+        var resolved = typeface.scaled(for: UIContentSizeCategory(dynamicTypeSize))
+        if UIDevice.current.userInterfaceIdiom == .pad, resolved.size >= 30 {
+            resolved = LyricTypeface(size: 34, lineHeight: 44, weight: .bold)
+        }
+        let cleaned = text
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let rtl = isRightToLeft
+        return Text(verbatim: cleaned)
+            .font(Font(resolved.font as CTFont))
+            .foregroundStyle(.white)
+            .lineSpacing(max(resolved.lineHeight - resolved.font.lineHeight, 2))
+            .multilineTextAlignment(alignEnd ? .trailing : .leading)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            .padding(.horizontal, room)
+            .padding(.vertical, room > 0 ? 4 : 0)
+            .frame(maxWidth: .infinity, alignment: rtl
+                ? (alignEnd ? .leading : .trailing)
+                : (alignEnd ? .trailing : .leading))
     }
 }
 

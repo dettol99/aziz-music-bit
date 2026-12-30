@@ -147,10 +147,11 @@ public final class LyricsRepository: Sendable {
 
         // Every source but SimpMusic is asked for a name, and YouTube's is not the name
         // anyone catalogued. Cleaned once, here, rather than by whichever source thought to.
+        let cleanedArtist = track.artist.artistForLyricsSearch
         var request = LyricsProviderRequest(
             videoId: track.videoId,
-            title: track.title.forLyricsSearch,
-            artist: track.artist.artistForLyricsSearch,
+            title: track.title.forLyricsSearch(removingArtist: cleanedArtist),
+            artist: cleanedArtist,
             durationMs: track.durationMs,
             album: track.album
         )
@@ -233,6 +234,11 @@ public final class LyricsRepository: Sendable {
                 await onEvent?(.cancelled(source))
                 return nil
             }
+            if let answer, Self.isBogusOrMismatchedAnswer(answer.lines, for: request) {
+                lyricsLog.debug("\(source.rawValue, privacy: .public): rejected instrumental placeholder or CJK script mismatch")
+                await onEvent?(.finished(source, nil))
+                return nil
+            }
             if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
             let found = answer.map { Self.result(source, $0.lines, credit: $0.spicyCredit) }
             lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
@@ -247,6 +253,52 @@ public final class LyricsRepository: Sendable {
             }
             return nil
         }
+    }
+
+    /// Filters out Chinese catalogue instrumental placeholders (`纯音乐，请欣赏`, `没有填词`, etc.)
+    /// and duration-only CJK false matches when the requested track's title/artist contains
+    /// Arabic script and zero CJK characters.
+    private static func isBogusOrMismatchedAnswer(_ lines: [LyricLine], for request: LyricsProviderRequest) -> Bool {
+        let nonBlank = lines.map { $0.text.kTrimmed }.filter { !$0.isEmpty }
+        guard !nonBlank.isEmpty else { return true }
+
+        let placeholderPhrases = [
+            "纯音乐", "純音樂", "请欣赏", "請欣賞", "没有填词", "沒有填詞",
+            "暂无歌词", "暫無歌詞", "无歌词", "無歌詞"
+        ]
+        if nonBlank.count <= 3 {
+            let joined = nonBlank.joined(separator: " ")
+            if placeholderPhrases.contains(where: { joined.contains($0) }) {
+                return true
+            }
+        }
+
+        let meta = request.title + " " + request.artist + " " + (request.album ?? "")
+        let metaHasArabic = meta.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) }
+        let metaHasCJK = meta.unicodeScalars.contains { Self.isCJKScalar($0) }
+        if metaHasArabic && !metaHasCJK {
+            var cjkLetters = 0
+            var arabicLetters = 0
+            var totalLetters = 0
+            for line in nonBlank {
+                for s in line.unicodeScalars where CharacterSet.letters.contains(s) {
+                    totalLetters += 1
+                    if Self.isCJKScalar(s) { cjkLetters += 1 }
+                    if (0x0600...0x06FF).contains(s.value) || (0x0750...0x077F).contains(s.value) { arabicLetters += 1 }
+                }
+            }
+            if totalLetters > 0 && arabicLetters == 0 && cjkLetters * 2 >= totalLetters {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func isCJKScalar(_ s: UnicodeScalar) -> Bool {
+        (0x4E00...0x9FFF).contains(s.value)
+            || (0x3400...0x4DBF).contains(s.value)
+            || (0x3040...0x30FF).contains(s.value)
+            || (0xAC00...0xD7AF).contains(s.value)
     }
 
     /// Whichever source won, its lines get the same last pass: the answering vocal split

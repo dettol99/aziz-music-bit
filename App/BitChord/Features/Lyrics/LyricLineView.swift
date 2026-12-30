@@ -64,7 +64,7 @@ enum LyricLayoutEngine {
         let rtl = line.text.unicodeScalars.contains {
             (0x0590...0x08FF).contains($0.value) || (0xFB1D...0xFDFF).contains($0.value)
         }
-        let tokens = line.text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        let tokens = line.text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !tokens.isEmpty else {
             return LineLayout(words: [], height: style.typeface.lineHeight + room * 2,
                               inkedWidth: 0, rightToLeft: rtl)
@@ -188,7 +188,7 @@ struct LyricVoice: View {
     }
 
     private var isLive: Bool {
-        guard style.sweeps, let clock else { return false }
+        guard style.sweeps, let clock, clock.isPlaying else { return false }
         let pos = clock.positionMs
         return pos >= line.timeMs - 500 && pos <= line.endMs + 700
     }

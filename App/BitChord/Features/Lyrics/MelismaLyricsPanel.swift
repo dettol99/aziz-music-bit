@@ -19,18 +19,33 @@ struct MelismaLyricsPanel: View {
     var body: some View {
         MelismaKitViewRepresentable(view: host.view)
             .accessibilityIdentifier("lyrics.panel.melisma")
+            .onChange(of: isPlaying, initial: true) { _, playing in
+                host.isPlaying = playing
+                host.sync(positionMs: clock.positionMs, playing: playing && host.chromeActive && clock.isPlaying)
+            }
+            .onChange(of: chrome.active, initial: true) { _, active in
+                host.chromeActive = active
+                host.sync(positionMs: clock.positionMs, playing: host.isPlaying && active && clock.isPlaying)
+            }
             .task(id: trackKey + "|" + String(lines.count) + "|" + String(lines.first?.timeMs ?? 0)) {
-                host.install(lines: lines, positionMs: clock.positionMs, playing: isPlaying && chrome.active)
+                host.isPlaying = isPlaying
+                host.chromeActive = chrome.active
+                host.install(
+                    lines: lines,
+                    positionMs: clock.positionMs,
+                    playing: host.isPlaying && host.chromeActive && clock.isPlaying
+                )
                 host.onSeek = onSeek
                 // Event-rate sampling is the library's clock contract; 10 Hz
                 // keeps prediction honest without a per-frame SwiftUI render.
+                // Read live flags from `host` and `clock` (reference types) rather than
+                // capturing struct `isPlaying` by value on task creation.
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(100))
-                    host.sync(positionMs: clock.positionMs, playing: isPlaying && chrome.active)
+                    guard !Task.isCancelled else { break }
+                    let livePlaying = host.isPlaying && host.chromeActive && clock.isPlaying
+                    host.sync(positionMs: clock.positionMs, playing: livePlaying)
                 }
-            }
-            .onChange(of: isPlaying) { _, playing in
-                host.sync(positionMs: clock.positionMs, playing: playing && chrome.active)
             }
     }
 }
@@ -39,6 +54,8 @@ struct MelismaLyricsPanel: View {
 private final class MelismaHost {
     let view = LyricsView(frame: .zero)
     var onSeek: ((Int) -> Void)?
+    var isPlaying = false
+    var chromeActive = true
 
     init() {
         var config = LyricsConfiguration()

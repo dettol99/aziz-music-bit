@@ -21,8 +21,9 @@ struct RootTabView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var activeSidebarTab: SidebarTab = .home
     @State private var ipadSidebarOpen = false
-    @State private var librarySectionExpanded = false
-    @State private var playlistsSectionExpanded = true
+    @State private var pinsSectionExpanded = true
+    @State private var librarySectionExpanded = true
+    @State private var showingBackdropThemeSheet = false
     @Namespace private var ipadTopPillNS
     @Namespace private var ipadSidebarNS
     @State private var backdrop = TabBackdropState()
@@ -109,6 +110,9 @@ struct RootTabView: View {
         }
         .sheet(item: modalSheetBinding) { sheet in
             presented(SheetDestination(sheet: sheet))
+        }
+        .sheet(isPresented: $showingBackdropThemeSheet) {
+            presented(BackdropThemeSheet())
         }
         .fullScreenCover(isPresented: Self.demoLandscape ? .constant(false) : router.nowPlaying.presentation) {
             // Not themed: the player is always dark, and a forced Light theme from here would
@@ -368,10 +372,13 @@ struct RootTabView: View {
     /// Compact iPhone keeps the native iOS 26.1+ `TabView` with scroll-down minimization.
     @ViewBuilder
     private var tabShell: some View {
+        let palette = BackdropPalette.resolve(from: settings)
+        let shellDark = router.selectedTab == .search || palette.prefersDarkChrome
+
         if #available(iOS 26.0, *), horizontalSizeClass != .compact {
-            iPadLiquidGlassShell
-                .tint(AppTheme.fadedMauve)
-                .environment(\.colorScheme, router.selectedTab == .search ? .dark : .light)
+            iPadLiquidGlassShell(palette: palette, isDark: shellDark)
+                .tint(palette.accentColor)
+                .environment(\.colorScheme, shellDark ? .dark : .light)
                 .environment(backdrop)
                 .onChange(of: activeSidebarTab, initial: true) { _, next in
                     if next.isLibrarySubItem && !librarySectionExpanded {
@@ -409,6 +416,11 @@ struct RootTabView: View {
                     }
                 }
                 TabSection(L10n.library) {
+                    Tab(value: SidebarTab.recentlyAdded) {
+                        SidebarLibraryStack(destination: .recentlyAdded)
+                    } label: {
+                        Label(isArabicLocale ? "المضاف حديثًا" : "Recently Added", systemImage: "clock")
+                    }
                     Tab(value: SidebarTab.albums) {
                         SidebarLibraryStack(destination: .albums)
                     } label: {
@@ -418,6 +430,11 @@ struct RootTabView: View {
                         SidebarLibraryStack(destination: .artists)
                     } label: {
                         Label(L10n.artists, systemImage: AppSymbol.artist)
+                    }
+                    Tab(value: SidebarTab.podcasts) {
+                        SidebarLibraryStack(destination: .podcasts)
+                    } label: {
+                        Label(isArabicLocale ? "البودكاست" : "Podcasts", systemImage: "mic")
                     }
                     Tab(value: SidebarTab.songs) {
                         SidebarLibraryStack(destination: .songs)
@@ -466,8 +483,8 @@ struct RootTabView: View {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tint(AppTheme.fadedMauve)
-            .environment(\.colorScheme, router.selectedTab == .search ? .dark : .light)
+            .tint(palette.accentColor)
+            .environment(\.colorScheme, shellDark ? .dark : .light)
             .environment(backdrop)
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
@@ -503,13 +520,34 @@ struct RootTabView: View {
         }
     }
 
+    private var isArabicLocale: Bool {
+        LanguageBundle.locale.language.languageCode?.identifier == "ar"
+    }
+
+    private var pinnedSidebarPlaylists: [(browseId: String, title: String)] {
+        let store = CollectionsStore.shared(for: model)
+        let localMap = Dictionary(
+            store.service.localPlaylists.map { ($0.browseId, $0.title) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let downloadedMap = Dictionary(
+            store.service.downloadedPlaylists.map { ($0.browseId, $0.title) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return settings.pinnedPlaylists.compactMap { id in
+            if let title = localMap[id] ?? downloadedMap[id] {
+                return (id, title)
+            }
+            return nil
+        }
+    }
+
     /// Full-bleed iPad Liquid Glass navigation shell: one shared `HomeBackdropView` beneath the
     /// active full-width `NavigationStack`, a centered floating top pill, a compact rounded
     /// floating sidebar card (shorter top & bottom, zero white edge column), and an unclipped
     /// full-width floating `MiniPlayer`.
     @available(iOS 26.0, *)
-    private var iPadLiquidGlassShell: some View {
-        let isDark = router.selectedTab == .search
+    private func iPadLiquidGlassShell(palette: BackdropPalette, isDark: Bool) -> some View {
         let reduceMotion = settings.reduceAnimation || systemReduceMotion
         let sidebarAnimation: Animation = reduceMotion
             ? .linear(duration: 0.14)
@@ -542,15 +580,21 @@ struct RootTabView: View {
         }
         .overlay(alignment: .top) {
             if !ipadSidebarOpen {
-                iPadFloatingTopPill(isDark: isDark, reduceMotion: reduceMotion, onToggleSidebar: toggleSidebar)
-                    .padding(.top, 4)
-                    .padding(.horizontal, 108)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                iPadFloatingTopPill(
+                    palette: palette,
+                    isDark: isDark,
+                    reduceMotion: reduceMotion,
+                    onToggleSidebar: toggleSidebar
+                )
+                .padding(.top, 4)
+                .padding(.horizontal, 108)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
         .overlay(alignment: .leading) {
             if ipadSidebarOpen {
                 iPadFloatingSidebarCard(
+                    palette: palette,
                     isDark: isDark,
                     reduceMotion: reduceMotion,
                     onCollapse: toggleSidebar
@@ -604,12 +648,18 @@ struct RootTabView: View {
         case .search:
             TabStack(tab: .search, hostsLegacyAccessory: false, drawsBackdrop: false)
                 .id(SidebarTab.search)
+        case .recentlyAdded:
+            SidebarLibraryStack(destination: .recentlyAdded, drawsBackdrop: false)
+                .id(SidebarTab.recentlyAdded)
         case .albums:
             SidebarLibraryStack(destination: .albums, drawsBackdrop: false)
                 .id(SidebarTab.albums)
         case .artists:
             SidebarLibraryStack(destination: .artists, drawsBackdrop: false)
                 .id(SidebarTab.artists)
+        case .podcasts:
+            SidebarLibraryStack(destination: .podcasts, drawsBackdrop: false)
+                .id(SidebarTab.podcasts)
         case .songs:
             SidebarLibraryStack(destination: .songs, drawsBackdrop: false)
                 .id(SidebarTab.songs)
@@ -625,6 +675,9 @@ struct RootTabView: View {
         case .history:
             SidebarLibraryStack(destination: .history, drawsBackdrop: false)
                 .id(SidebarTab.history)
+        case .pinnedPlaylist(let browseId, let title):
+            SidebarLibraryStack(destination: .pinnedPlaylist(browseId: browseId, title: title), drawsBackdrop: false)
+                .id(activeSidebarTab)
         case .playlists, .library, .newPlaylist:
             SidebarLibraryStack(destination: .playlists, drawsBackdrop: false)
                 .id(SidebarTab.playlists)
@@ -632,16 +685,18 @@ struct RootTabView: View {
     }
 
     @available(iOS 26.0, *)
-    private func iPadFloatingTopPill(isDark: Bool, reduceMotion: Bool, onToggleSidebar: @escaping () -> Void) -> some View {
-        let activeInk = isDark ? AppTheme.porcelainRose : AppTheme.fadedMauve
+    private func iPadFloatingTopPill(palette: BackdropPalette, isDark: Bool, reduceMotion: Bool,
+                                     onToggleSidebar: @escaping () -> Void) -> some View {
+        let activeInk = isDark ? palette.lightColor : palette.accentColor
         let inactiveInk = isDark ? Color.white.opacity(0.82) : Color.primary.opacity(0.82)
-        let activeFill = AppTheme.fadedMauve.opacity(isDark ? 0.34 : 0.19)
-        let pillTint = isDark ? Color.black.opacity(0.24) : AppTheme.porcelainRose.opacity(0.08)
+        let activeFill = palette.accentColor.opacity(isDark ? 0.34 : 0.20)
+        let pillTint = isDark ? Color.black.opacity(0.24) : palette.lightColor.opacity(0.10)
         let items: [(id: String, title: String, target: SidebarTab, isActive: Bool)] = [
             ("home", AppTab.home.title, .home, activeSidebarTab == .home),
             ("radio", AppTab.radio.title, .radio, activeSidebarTab == .radio),
             ("explore", AppTab.explore.title, .explore, activeSidebarTab == .explore),
-            ("library", AppTab.library.title, .albums, activeSidebarTab.isLibrarySubItem),
+            ("podcasts", isArabicLocale ? "البودكاست" : "Podcasts", .podcasts, activeSidebarTab == .podcasts),
+            ("library", AppTab.library.title, .albums, activeSidebarTab.isLibrarySubItem && activeSidebarTab != .podcasts),
             ("playlists", L10n.playlists, .playlists, activeSidebarTab == .playlists || activeSidebarTab == .library)
         ]
 
@@ -671,7 +726,7 @@ struct RootTabView: View {
                             .font(AppTheme.Typeface.styled(.system(size: 14), item.isActive ? .semibold : .medium))
                             .foregroundStyle(item.isActive ? activeInk : inactiveInk)
                             .lineLimit(1)
-                            .padding(.horizontal, 13)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background {
                                 if item.isActive {
@@ -713,12 +768,15 @@ struct RootTabView: View {
     }
 
     @available(iOS 26.0, *)
-    private func iPadFloatingSidebarCard(isDark: Bool, reduceMotion: Bool, onCollapse: @escaping () -> Void) -> some View {
+    private func iPadFloatingSidebarCard(palette: BackdropPalette, isDark: Bool, reduceMotion: Bool,
+                                         onCollapse: @escaping () -> Void) -> some View {
         let cardShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        let cardTint = isDark ? Color.black.opacity(0.28) : AppTheme.porcelainRose.opacity(0.10)
+        let cardTint = isDark ? Color.black.opacity(0.28) : palette.lightColor.opacity(0.10)
         let toggleAnimation: Animation = reduceMotion
             ? .linear(duration: 0.14)
             : .spring(response: 0.30, dampingFraction: 0.86)
+        let arabic = isArabicLocale
+        let pinnedItems = pinnedSidebarPlaylists
 
         let rowsContent = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
@@ -739,17 +797,40 @@ struct RootTabView: View {
             }
             .padding(.bottom, 6)
 
-            sidebarRow(tab: .home, title: AppTab.home.title, systemImage: AppSymbol.home, isDark: isDark, reduceMotion: reduceMotion)
-            sidebarRow(tab: .radio, title: AppTab.radio.title, systemImage: AppSymbol.radio, isDark: isDark, reduceMotion: reduceMotion)
-            sidebarRow(tab: .explore, title: AppTab.explore.title, systemImage: AppSymbol.explore, isDark: isDark, reduceMotion: reduceMotion)
-            sidebarRow(tab: .search, title: AppTab.search.title, systemImage: AppSymbol.search, isDark: isDark, reduceMotion: reduceMotion)
+            // Top primary destinations (matching octave hierarchy)
+            sidebarRow(tab: .search, title: AppTab.search.title, systemImage: AppSymbol.search, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .home, title: AppTab.home.title, systemImage: AppSymbol.home, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .explore, title: AppTab.explore.title, systemImage: AppSymbol.explore, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .radio, title: AppTab.radio.title, systemImage: AppSymbol.radio, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
 
-            Rectangle()
-                .fill(Color.primary.opacity(isDark ? 0.12 : 0.08))
-                .frame(height: 0.5)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 8)
+            sidebarDivider(isDark: isDark)
 
+            // Pins section (المثبّتة)
+            sidebarSectionHeader(title: arabic ? "المثبّتة" : "Pins", isExpanded: pinsSectionExpanded, isDark: isDark) {
+                withAnimation(toggleAnimation) {
+                    pinsSectionExpanded.toggle()
+                }
+            }
+            if pinsSectionExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    sidebarRow(tab: .liked, title: L10n.likedMusic, systemImage: AppSymbol.heart, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    ForEach(pinnedItems, id: \.browseId) { pinned in
+                        sidebarRow(
+                            tab: .pinnedPlaylist(browseId: pinned.browseId, title: pinned.title),
+                            title: pinned.title,
+                            systemImage: "pin.fill",
+                            palette: palette,
+                            isDark: isDark,
+                            reduceMotion: reduceMotion
+                        )
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            sidebarDivider(isDark: isDark)
+
+            // Full Library section (المكتبة — matching octave items + Podcasts)
             sidebarSectionHeader(title: L10n.library, isExpanded: librarySectionExpanded, isDark: isDark) {
                 withAnimation(toggleAnimation) {
                     librarySectionExpanded.toggle()
@@ -757,34 +838,45 @@ struct RootTabView: View {
             }
             if librarySectionExpanded {
                 VStack(alignment: .leading, spacing: 2) {
-                    sidebarRow(tab: .albums, title: L10n.albums, systemImage: AppSymbol.album, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .artists, title: L10n.artists, systemImage: AppSymbol.artist, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .songs, title: L10n.songs, systemImage: AppSymbol.musicNote, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .liked, title: L10n.likedMusic, systemImage: AppSymbol.heart, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .downloads, title: L10n.downloads, systemImage: "arrow.down", isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .localMusic, title: L10n.localMusic, systemImage: "folder", isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .history, title: L10n.history, systemImage: AppSymbol.history, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .recentlyAdded, title: arabic ? "المضاف حديثًا" : "Recently Added", systemImage: "clock", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .playlists, title: L10n.playlists, systemImage: AppSymbol.empty, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .artists, title: L10n.artists, systemImage: AppSymbol.artist, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .albums, title: L10n.albums, systemImage: AppSymbol.album, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .podcasts, title: arabic ? "البودكاست" : "Podcasts", systemImage: "mic", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .songs, title: L10n.songs, systemImage: AppSymbol.musicNote, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .downloads, title: L10n.downloads, systemImage: "arrow.down", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .localMusic, title: L10n.localMusic, systemImage: "folder", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .history, title: L10n.history, systemImage: AppSymbol.history, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            Rectangle()
-                .fill(Color.primary.opacity(isDark ? 0.12 : 0.08))
-                .frame(height: 0.5)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 8)
+            sidebarDivider(isDark: isDark)
 
-            sidebarSectionHeader(title: L10n.playlists, isExpanded: playlistsSectionExpanded, isDark: isDark) {
+            // Bottom creation + Backdrop Theme Studio + Settings
+            sidebarRow(tab: .newPlaylist, title: L10n.newPlaylist, systemImage: AppSymbol.plus, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
+
+            sidebarActionRow(
+                title: arabic ? "ثيم وألوان الخلفية" : "Backdrop Theme",
+                systemImage: "paintpalette.fill",
+                palette: palette,
+                isDark: isDark
+            ) {
+                Haptics.shared.play(.tap)
+                showingBackdropThemeSheet = true
+            }
+
+            sidebarActionRow(
+                title: L10n.settings,
+                systemImage: "gearshape",
+                palette: palette,
+                isDark: isDark
+            ) {
+                Haptics.shared.play(.tap)
                 withAnimation(toggleAnimation) {
-                    playlistsSectionExpanded.toggle()
+                    ipadSidebarOpen = false
                 }
-            }
-            if playlistsSectionExpanded {
-                VStack(alignment: .leading, spacing: 2) {
-                    sidebarRow(tab: .playlists, title: L10n.playlists, systemImage: AppSymbol.empty, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .newPlaylist, title: L10n.newPlaylist, systemImage: AppSymbol.plus, isDark: isDark, reduceMotion: reduceMotion)
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                router.open(.settings)
             }
         }
         .padding(.horizontal, 12)
@@ -801,6 +893,14 @@ struct RootTabView: View {
         .contentShape(cardShape)
     }
 
+    private func sidebarDivider(isDark: Bool) -> some View {
+        Rectangle()
+            .fill(Color.primary.opacity(isDark ? 0.12 : 0.08))
+            .frame(height: 0.5)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+    }
+
     private func sidebarSectionHeader(title: String, isExpanded: Bool, isDark: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -814,17 +914,18 @@ struct RootTabView: View {
                     .rotationEffect(.degrees(isExpanded ? 0 : -90))
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func sidebarRow(tab: SidebarTab, title: String, systemImage: String, isDark: Bool, reduceMotion: Bool) -> some View {
+    private func sidebarRow(tab: SidebarTab, title: String, systemImage: String,
+                            palette: BackdropPalette, isDark: Bool, reduceMotion: Bool) -> some View {
         let isSelected = tab != .newPlaylist && activeSidebarTab == tab
-        let activeInk = isDark ? AppTheme.porcelainRose : AppTheme.fadedMauve
+        let activeInk = isDark ? palette.lightColor : palette.accentColor
         let rowInk = isDark ? Color.white.opacity(0.88) : Color.primary.opacity(0.86)
-        let activeFill = AppTheme.fadedMauve.opacity(isDark ? 0.34 : 0.21)
+        let activeFill = palette.accentColor.opacity(isDark ? 0.34 : 0.21)
 
         return Button {
             selectSidebarDestination(tab)
@@ -841,7 +942,7 @@ struct RootTabView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -853,6 +954,29 @@ struct RootTabView: View {
         }
         .buttonStyle(.plain)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: activeSidebarTab)
+    }
+
+    private func sidebarActionRow(title: String, systemImage: String,
+                                  palette: BackdropPalette, isDark: Bool,
+                                  action: @escaping () -> Void) -> some View {
+        let rowInk = isDark ? Color.white.opacity(0.88) : Color.primary.opacity(0.86)
+        return Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(isDark ? palette.lightColor.opacity(0.9) : palette.accentColor)
+                    .frame(width: 22, alignment: .center)
+                Text(title)
+                    .font(AppTheme.Typeface.styled(.system(size: 15), .regular))
+                    .foregroundStyle(rowInk)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func selectSidebarDestination(_ next: SidebarTab) {
@@ -975,13 +1099,16 @@ private enum SidebarTab: Hashable {
     case radio
     case explore
     case library
+    case recentlyAdded
     case albums
     case artists
+    case podcasts
     case songs
     case liked
     case downloads
     case localMusic
     case history
+    case pinnedPlaylist(browseId: String, title: String)
     case playlists
     case newPlaylist
     case search
@@ -993,14 +1120,15 @@ private enum SidebarTab: Hashable {
         case .radio: .radio
         case .explore: .explore
         case .search: .search
-        case .library, .albums, .artists, .songs, .liked, .downloads, .localMusic, .history, .playlists, .newPlaylist:
+        case .library, .recentlyAdded, .albums, .artists, .podcasts, .songs, .liked,
+             .downloads, .localMusic, .history, .pinnedPlaylist, .playlists, .newPlaylist:
             .library
         }
     }
 
     var isLibrarySubItem: Bool {
         switch self {
-        case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: true
+        case .recentlyAdded, .albums, .artists, .podcasts, .songs, .liked, .downloads, .localMusic, .history: true
         default: false
         }
     }
@@ -1010,8 +1138,8 @@ private enum SidebarTab: Hashable {
         case .home: .home
         case .radio: .radio
         case .explore: .explore
-        case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
-        case .playlists, .library, .newPlaylist: .playlistsFull
+        case .recentlyAdded, .albums, .artists, .podcasts, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
+        case .pinnedPlaylist, .playlists, .library, .newPlaylist: .playlistsFull
         case .search: .search
         }
     }
@@ -1031,27 +1159,31 @@ private enum SidebarTab: Hashable {
 /// playlists, artists, and Settings routes behave identically to the main tabs.
 private struct SidebarLibraryStack: View {
     enum Destination {
+        case recentlyAdded
         case albums
         case artists
+        case podcasts
         case songs
         case liked
         case downloads
         case localMusic
         case history
+        case pinnedPlaylist(browseId: String, title: String)
         case playlists
 
         var topBarRoute: AppRoute {
             switch self {
             case .history: .history
-            case .liked, .localMusic, .playlists: .localMusic
-            case .albums, .artists, .songs, .downloads: .downloads
+            case .liked, .localMusic, .playlists, .podcasts: .localMusic
+            case .pinnedPlaylist(let browseId, _): .playlist(browseId: browseId, seed: nil)
+            case .recentlyAdded, .albums, .artists, .songs, .downloads: .downloads
             }
         }
 
         var backdropStage: BackdropStage {
             switch self {
-            case .playlists: .playlistsFull
-            case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
+            case .playlists, .pinnedPlaylist: .playlistsFull
+            case .recentlyAdded, .albums, .artists, .podcasts, .songs, .liked, .downloads, .localMusic, .history: .libraryLight
             }
         }
     }
@@ -1060,6 +1192,7 @@ private struct SidebarLibraryStack: View {
     var drawsBackdrop: Bool = true
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let path = router.path(for: .library)
@@ -1067,6 +1200,7 @@ private struct SidebarLibraryStack: View {
         case .album, .playlist, .artist: true
         default: false
         }
+        let palette = BackdropPalette.resolve(from: settings)
 
         NavigationStack(path: pathBinding) {
             root
@@ -1081,7 +1215,7 @@ private struct SidebarLibraryStack: View {
             if !usesArtworkWash && (drawsBackdrop || !path.isEmpty) {
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
-                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: destination.backdropStage).opacity(0.05) : Color(.systemBackground)
+                    pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: destination.backdropStage, palette: palette).opacity(0.05) : Color(.systemBackground)
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -1095,13 +1229,23 @@ private struct SidebarLibraryStack: View {
     @ViewBuilder
     private var root: some View {
         switch destination {
+        case .recentlyAdded:
+            DownloadsScreen(
+                folder: .downloads,
+                initialTab: .songs,
+                showsBackdrop: false,
+                customTitle: LanguageBundle.locale.language.languageCode?.identifier == "ar" ? "المضاف حديثًا" : "Recently Added"
+            )
         case .albums: DownloadsScreen(folder: .downloads, initialTab: .albums, showsBackdrop: false)
         case .artists: DownloadsScreen(folder: .downloads, initialTab: .artists, showsBackdrop: false)
+        case .podcasts: PodcastsScreen()
         case .songs: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
         case .liked: DownloadsScreen(folder: .localMusic, initialTab: .playlists, initialLiked: true, showsBackdrop: false)
         case .downloads: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
         case .localMusic: DownloadsScreen(folder: .localMusic, initialTab: .songs, showsBackdrop: false)
         case .history: HistoryScreen()
+        case .pinnedPlaylist(let browseId, _):
+            AlbumPlaylistScreen(browseId: browseId, seed: nil)
         case .playlists: DownloadsScreen(folder: .localMusic, initialTab: .playlists, showsBackdrop: false)
         }
     }
@@ -1144,7 +1288,7 @@ final class TabBackdropState {
             }
 
             if previous.side != .neutral && next.side != .neutral && previous.side != next.side {
-                // Phase 1: outgoing corner exhales & dissolves into Porcelain Rose mist while silkWave billows.
+                // Phase 1: outgoing corner exhales & dissolves into light mist while silkWave billows.
                 var exhale = self.pose
                 if previous.side == .right {
                     exhale.rightDepth = 0.0
@@ -1191,17 +1335,19 @@ final class TabBackdropState {
     }
 }
 
-/// Applies the animated Porcelain Rose dual-aura Oklab silk backdrop (or pure black on Search)
+/// Applies the animated dual-aura Oklab silk backdrop (or pure black on Search)
 /// edge-to-edge under the floating Liquid Glass sidebar, top pill, and MiniPlayer.
 private struct TabBackdropModifier: ViewModifier {
     let stage: BackdropStage
     var drawsBackdrop: Bool = true
     @Environment(TabBackdropState.self) private var backdrop: TabBackdropState?
+    @Environment(AppSettings.self) private var settings
 
     @ViewBuilder
     func body(content: Content) -> some View {
         let currentPose = backdrop?.pose ?? .forStage(stage)
-        let isDark = stage == .search
+        let palette = BackdropPalette.resolve(from: settings)
+        let isDark = stage == .search || palette.prefersDarkChrome
         if drawsBackdrop {
             content
                 .background {
@@ -1236,6 +1382,7 @@ struct TabStack: View {
     var drawsBackdrop: Bool = true
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
 
     private var backdropStage: BackdropStage {
         switch tab {
@@ -1253,6 +1400,7 @@ struct TabStack: View {
         case .album, .playlist, .artist: true
         default: false
         }
+        let palette = BackdropPalette.resolve(from: settings)
 
         NavigationStack(path: pathBinding) {
             root
@@ -1267,7 +1415,7 @@ struct TabStack: View {
             if !usesArtworkWash && (drawsBackdrop || !path.isEmpty) {
                 let rootScrim = tab == .search
                     ? Color.black.opacity(0.65)
-                    : HomeBackdropView.scrimColor(for: backdropStage).opacity(0.05)
+                    : HomeBackdropView.scrimColor(for: backdropStage, palette: palette).opacity(0.05)
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
                     pageColor: path.isEmpty ? rootScrim : Color(.systemBackground)

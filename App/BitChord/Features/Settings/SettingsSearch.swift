@@ -52,7 +52,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case preferMusicOnly, loudnessNormalization, loudnessOffOnSpeaker, crossfade, automix,
          automixPerformance, skipSilence, hapticFeedback, sleepTimerFadeOut, bluetoothAutoPlay, spatialAudio, equalizer
     // Appearance
-    case theme, appFont, reduceAnimation, reduceDynamicBlur, disableBlendEffects,
+    case theme, backdropTheme, appFont, reduceAnimation, reduceDynamicBlur, disableBlendEffects,
          fullScreenCoverArt, fullScreenDetailCover, showTotalDuration, playerTheme,
          animatedCoverArt, animatedCoverCellular, lyricsCanvasBlur, disableArtistVideo,
          artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsSources, translationLanguage
@@ -224,6 +224,9 @@ enum SettingsCatalog {
 
         var appearance = [
             row(.theme, L10n.theme, "dark mode", "light mode"),
+            row(.backdropTheme, "ثيم وألوان الخلفية", "Backdrop Theme & Colors",
+                "Porcelain Rose", "Coffee", "Ocean Slate", "Emerald Mist", "Holst",
+                "backdrop", "theme", "colors", "palette", "gradient", "ثيم", "ألوان", "خلفية", "تدرج"),
             row(.appFont, L10n.appFont, L10n.fontDefault, L10n.fontLegacy, "font", "typography", "weight", "text"),
             row(.playerTheme, L10n.playerTheme, L10n.legacyMeshGradient, L10n.playerThemeSimple, L10n.playerThemeDefault, L10n.playerThemeLegacy,
                 "player", "background", "mesh", "gradient", "legacy", "simple", "blur"),

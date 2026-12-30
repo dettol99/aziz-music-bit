@@ -286,7 +286,8 @@ final class PlaybackSourceFactory {
     /// After the track's start, not during it (Android's `LOUDNESS_RETRY_MS`): by then the race's
     /// YouTube leg has usually resolved it, and the resolver memoises.
     func learnLoudness(of videoId: String) {
-        guard facts.trackLoudness(videoId) == nil, SourceRegistry.parseTrackKey(videoId) == nil, let youTube else { return }
+        guard !videoId.hasPrefix("podcast:"), facts.trackLoudness(videoId) == nil,
+              SourceRegistry.parseTrackKey(videoId) == nil, let youTube else { return }
         let request = self.request()
         Task { [weak self] in
             try? await Task.sleep(for: Self.loudnessLookupDelay)
@@ -300,12 +301,16 @@ final class PlaybackSourceFactory {
     static let loudnessLookupDelay: Duration = .seconds(6)
 
     /// Where the row's audio comes from:
+    /// 0. a direct podcast enclosure URL (`videoId` prefixed with `podcast:`);
     /// 1. a file on this device (an import, or a download — YouTube downloads through the cache's
     ///    file source so their duration is patched);
     /// 2. otherwise a stream, resolved when the engine asks and served through the audio cache
     ///    (range-chunked with the stream's headers, written to disk as it plays), except HLS, which
     ///    AVFoundation fetches itself (a converted DASH manifest through SourcePlaylistLoader).
     func source(for song: Song) -> PlayableItem.Source {
+        if let podcastURL = Self.podcastStreamURL(of: song) {
+            return .asset { AVURLAsset(url: podcastURL) }
+        }
         if let local = Self.localFileURL(of: song) {
             return .file(local)
         }
@@ -364,7 +369,8 @@ final class PlaybackSourceFactory {
     /// row is that source's or nothing, as on Android, and a row already on YouTube's walk (pinned,
     /// or refused after an earlier fallback) has nothing better to fall back to.
     func diedAboveYouTube(_ item: PlayableItem) -> Bool {
-        guard let song = item.song, SourceRegistry.parseTrackKey(song.videoId) == nil, !isPinnedToYouTube(song),
+        guard let song = item.song, !song.videoId.hasPrefix("podcast:"),
+              SourceRegistry.parseTrackKey(song.videoId) == nil, !isPinnedToYouTube(song),
               youTube != nil else { return false }
         if let stream = facts.stream(for: item.id) { return stream.origin != .youtube }
         // Played whole off the disk, so nothing resolved: the copy it was read from says.
@@ -530,6 +536,14 @@ final class PlaybackSourceFactory {
             if raw == song.videoId || FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { return url }
         }
         return nil
+    }
+
+    /// A direct HTTP(S) podcast enclosure URL carried inside `videoId` (`podcast:https://...`).
+    static func podcastStreamURL(of song: Song) -> URL? {
+        guard song.videoId.hasPrefix("podcast:") else { return nil }
+        let raw = String(song.videoId.dropFirst("podcast:".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.hasPrefix("https://") || raw.hasPrefix("http://") else { return nil }
+        return URL(string: raw) ?? raw.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:))
     }
 
     /// An Apple Music / Media Library asset URL (`ipod-library://`) when the track came from `MPMediaLibrary`.

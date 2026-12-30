@@ -90,9 +90,8 @@ public final class LyricsSession {
         lines = nil
         source = nil
         lookup?.cancel()
-        if sources.isEmpty {
-            // Switched off, or every source unticked. Nothing to look up and nothing to say
-            // about it — the player drops the lyric strip rather than reporting no lyrics.
+        if sources.isEmpty || track.videoId.hasPrefix("podcast:") {
+            // Switched off, every source unticked, or a podcast episode.
             isChecked = true
             return
         }

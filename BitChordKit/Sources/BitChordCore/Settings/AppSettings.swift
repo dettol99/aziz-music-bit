@@ -326,6 +326,21 @@ public final class AppSettings {
         didSet { write(.themeMode, themeMode.rawValue) }
     }
 
+    /// Active Liquid Silk Oklab backdrop theme across Home, Radio, Explore, Library, Playlists & Podcasts.
+    public var backdropThemePreset: BackdropThemePreset = .porcelainRose {
+        didSet { write(.backdropThemePreset, backdropThemePreset.rawValue) }
+    }
+
+    /// Custom light-end hex color (`#RRGGBB`) for the custom Liquid Silk Oklab gradient designer.
+    public var customBackdropLightHex: String = "#F9DCEC" {
+        didSet { write(.customBackdropLightHex, customBackdropLightHex) }
+    }
+
+    /// Custom dark-end hex color (`#RRGGBB`) for the custom Liquid Silk Oklab gradient designer.
+    public var customBackdropDarkHex: String = "#4A4147" {
+        didSet { write(.customBackdropDarkHex, customBackdropDarkHex) }
+    }
+
     /// Put the playing track's codec, bitrate and sample rate on the player.
     public var showNerdStats: Bool = false {
         didSet { write(.showNerdStats, showNerdStats) }
@@ -1101,6 +1116,9 @@ public final class AppSettings {
         )
 
         themeMode = readEnum(.themeMode, default: .dark)
+        backdropThemePreset = readEnum(.backdropThemePreset, default: .porcelainRose)
+        customBackdropLightHex = readString(.customBackdropLightHex) ?? "#F9DCEC"
+        customBackdropDarkHex = readString(.customBackdropDarkHex) ?? "#4A4147"
         showNerdStats = readBool(.showNerdStats, default: false)
         appAnalyticsChoice = readEnum(.appAnalyticsChoice, default: .undecided)
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)

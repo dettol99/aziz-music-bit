@@ -34,6 +34,7 @@ struct SettingsScreen: View {
     @State private var pickingSyncedPlaylists = false
     @State private var pickingAutomixPerformance = false
     @State private var pickingFont = false
+    @State private var pickingBackdropTheme = false
     @State private var pickingYouTubeAudioCodec = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
@@ -77,6 +78,10 @@ struct SettingsScreen: View {
                 }
 
                 if isHub {
+                    SettingsGroup(header: nil, topSpacing: 26) {
+                        rowView(.backdropTheme)
+                    }
+
                     SettingsGroup(header: nil, topSpacing: 26) {
                         ForEach(SettingsCategory.allCases) { item in
                             SettingsRow(symbol: item.symbol, title: item.title) {
@@ -161,6 +166,7 @@ struct SettingsScreen: View {
         .sheet(isPresented: $customizingHome) { HomeLayoutSheet() }
         .sheet(isPresented: $editingSignatureAPI) { SignatureAPIEditor(address: settings.signatureAPIURL) }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
+        .sheet(isPresented: $pickingBackdropTheme) { BackdropThemeSheet() }
         .sheet(isPresented: $pickingFont) {
             SettingsChoiceSheet(
                 symbol: "textformat", title: L10n.appFont,
@@ -436,6 +442,16 @@ struct SettingsScreen: View {
                 .padding(.leading, SettingsMetrics.textInset)
             }
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
+        case .backdropTheme:
+            let isArabic = LanguageBundle.locale.language.languageCode?.identifier == "ar"
+            SettingsRow(
+                symbol: "paintpalette.fill",
+                title: isArabic ? "ثيم وألوان الخلفية" : "Backdrop Theme & Colors",
+                subtitle: isArabic ? "ثيمات حريرية جاهزة أو تصميم لونك الفاتح والغامق" : "Curated silk palettes or custom light & dark gradient",
+                value: BackdropPalette.title(for: settings.backdropThemePreset, arabic: isArabic)
+            ) {
+                pickingBackdropTheme = true
+            }
         case .appFont:
             SettingsRow(symbol: "textformat", title: L10n.appFont, subtitle: settings.appFont.settingsDetail,
                         value: settings.appFont.settingsLabel) { pickingFont = true }

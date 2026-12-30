@@ -305,3 +305,15 @@ public struct TransitionWindow: Codable, Hashable, Sendable {
         self.end = end
     }
 }
+
+/// Curated 5-stop Liquid Silk Oklab backdrop themes plus a user-crafted custom light/dark gradient.
+public enum BackdropThemePreset: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
+    case porcelainRose = "PORCELAIN_ROSE"
+    case coffee = "COFFEE"
+    case oceanSlate = "OCEAN_SLATE"
+    case emeraldMist = "EMERALD_MIST"
+    case holst = "HOLST"
+    case custom = "CUSTOM"
+
+    public var id: String { rawValue }
+}

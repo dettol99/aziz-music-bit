@@ -85,6 +85,9 @@ extension AppSettings {
         case legacyMeshGradient = "legacy_mesh_gradient"
         case lastPlayerScreen = "last_player_screen"
         case liveActivityEnabled = "custom_playback_live_activity"
+        case backdropThemePreset = "backdrop_theme_preset"
+        case customBackdropLightHex = "custom_backdrop_light_hex"
+        case customBackdropDarkHex = "custom_backdrop_dark_hex"
 
         // Canvas
         case animatedCanvas = "animated_canvas"
@@ -165,6 +168,7 @@ extension AppSettings {
                  .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                  .youtubeAudioCodec, .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
                  .appFont, .playerTheme,
+                 .backdropThemePreset, .customBackdropLightHex, .customBackdropDarkHex,
                  .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .localMusicOrder,
                  .downloadedMusicOrder, .cachedMusicSort, .cachedMusicOrder, .cachedMusicViewType, .librarySort,

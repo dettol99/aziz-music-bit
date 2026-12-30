@@ -540,28 +540,33 @@ struct SilkPose: Equatable, Sendable {
     }
 }
 
-/// Smoothly animated 2D Liquid Silk dual-aura backdrop using the Porcelain Rose palette
-/// (`#F9DCEC` → `#4A4147`) interpolated via a degree-4 Bernstein Bézier curve in Oklab space.
+/// Smoothly animated 2D Liquid Silk dual-aura backdrop interpolated via a degree-4 Bernstein
+/// Bézier curve in Oklab space across whichever `BackdropPalette` the user selected or designed.
 struct HomeBackdropView: View {
     var pose: SilkPose = .forStage(.home)
+    var overridePalette: BackdropPalette? = nil
 
-    static func scrimColor(for stage: BackdropStage) -> Color {
+    @Environment(AppSettings.self) private var settings: AppSettings?
+
+    static func scrimColor(for stage: BackdropStage, palette: BackdropPalette = .resolve(preset: .porcelainRose)) -> Color {
         switch stage {
         case .search: .black
-        case .radio, .explore, .libraryLight: AppTheme.porcelainRose
-        case .home, .playlistsFull: AppTheme.fadedMauve
+        case .radio, .explore, .libraryLight: palette.lightColor
+        case .home, .playlistsFull: palette.accentColor
         }
     }
 
     var body: some View {
+        let activePalette = overridePalette ?? settings.map { BackdropPalette.resolve(from: $0) } ?? .resolve(preset: .porcelainRose)
         Color.clear
-            .modifier(SilkAuraModifier(pose: pose))
+            .modifier(SilkAuraModifier(pose: pose, palette: activePalette))
             .ignoresSafeArea()
     }
 }
 
 private struct SilkAuraModifier: ViewModifier, Animatable {
     var pose: SilkPose
+    var palette: BackdropPalette
 
     typealias AnimatableData = AnimatablePair<
         AnimatablePair<Double, Double>,
@@ -593,45 +598,7 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
         }
     }
 
-    /// Precomputed Oklab stops for `#F9DCEC`, `#C7B3BE`, `#9C8A95`, `#70626B`, `#4A4147`.
-    private static let oklabStops: [(Double, Double, Double)] = [
-        (0.92288, 0.03651, -0.01081),
-        (0.78697, 0.02621, -0.00779),
-        (0.65301, 0.02509, -0.00877),
-        (0.51254, 0.02100, -0.00802),
-        (0.38659, 0.01453, -0.00592)
-    ]
-
     private static let invSqrt2 = 0.7071067811865476
-
-    private static func linearToSRGB(_ c: Double) -> Double {
-        let clamped = max(0.0, min(1.0, c))
-        return clamped <= 0.0031308
-            ? 12.92 * clamped
-            : 1.055 * pow(clamped, 1.0 / 2.4) - 0.055
-    }
-
-    private static func oklabToColor(l: Double, a: Double, b: Double) -> Color {
-        let lRoot = l + 0.3963377774 * a + 0.2158037573 * b
-        let mRoot = l - 0.1055613458 * a - 0.0638541728 * b
-        let sRoot = l - 0.0894841775 * a - 1.2914855480 * b
-
-        let lLin = lRoot * lRoot * lRoot
-        let mLin = mRoot * mRoot * mRoot
-        let sLin = sRoot * sRoot * sRoot
-
-        let rLin =  4.0767416621 * lLin - 3.3077115913 * mLin + 0.2309699292 * sLin
-        let gLin = -1.2684380046 * lLin + 2.6097574011 * mLin - 0.3413193965 * sLin
-        let bLin = -0.0041960863 * lLin - 0.7034186147 * mLin + 1.7076147010 * sLin
-
-        return Color(
-            .sRGB,
-            red: linearToSRGB(rLin),
-            green: linearToSRGB(gLin),
-            blue: linearToSRGB(bLin),
-            opacity: 1.0
-        )
-    }
 
     private static func cornerWeight(xr: Double, yr: Double, reach: Double, depth: Double) -> Double {
         guard depth > 1e-4 else { return 0.0 }
@@ -643,7 +610,8 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
         return max(0.0, depth) * exp(-(dIn * dIn) / (sigIn * sigIn) - (dWing * dWing) / (sigWing * sigWing))
     }
 
-    static func colorAt(x: Double, y: Double, pose: SilkPose) -> Color {
+    static func colorAt(x: Double, y: Double, pose: SilkPose, stops: [BackdropPalette.OklabStop]) -> Color {
+        guard stops.count >= 5 else { return AppTheme.porcelainRose }
         let wr = cornerWeight(xr: 1.03 - x, yr: 1.03 - y, reach: pose.rightReach, depth: pose.rightDepth)
         let wl = cornerWeight(xr: x + 0.03, yr: 1.03 - y, reach: pose.leftReach, depth: pose.leftDepth)
 
@@ -669,12 +637,11 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
         let b3 = 4.0 * inv * w * w * w
         let b4 = w * w * w * w
 
-        let s = oklabStops
         let noirScale = 1.0 - max(0.0, min(1.0, pose.noirVeil))
-        let l = (b0 * s[0].0 + b1 * s[1].0 + b2 * s[2].0 + b3 * s[3].0 + b4 * s[4].0) * noirScale
-        let a = (b0 * s[0].1 + b1 * s[1].1 + b2 * s[2].1 + b3 * s[3].1 + b4 * s[4].1) * noirScale
-        let b = (b0 * s[0].2 + b1 * s[1].2 + b2 * s[2].2 + b3 * s[3].2 + b4 * s[4].2) * noirScale
-        return oklabToColor(l: l, a: a, b: b)
+        let l = (b0 * stops[0].l + b1 * stops[1].l + b2 * stops[2].l + b3 * stops[3].l + b4 * stops[4].l) * noirScale
+        let a = (b0 * stops[0].a + b1 * stops[1].a + b2 * stops[2].a + b3 * stops[3].a + b4 * stops[4].a) * noirScale
+        let b = (b0 * stops[0].b + b1 * stops[1].b + b2 * stops[2].b + b3 * stops[3].b + b4 * stops[4].b) * noirScale
+        return BackdropPalette.oklabToColor(l: l, a: a, b: b)
     }
 
     private func meshPayload() -> (points: [SIMD2<Float>], colors: [Color]) {
@@ -684,6 +651,7 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
         points.reserveCapacity(count * count)
         colors.reserveCapacity(count * count)
 
+        let stops = palette.stops
         let wClamped = max(-1.2, min(1.2, pose.silkWave))
         for row in 0..<count {
             let v = Double(row) / 5.0
@@ -700,13 +668,15 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
                     py = v - 0.026 * abs(wClamped) * env * cos(.pi * u)
                 }
                 points.append(SIMD2<Float>(Float(px), Float(py)))
-                colors.append(Self.colorAt(x: px, y: py, pose: pose))
+                colors.append(Self.colorAt(x: px, y: py, pose: pose, stops: stops))
             }
         }
         return (points, colors)
     }
 
     private func fallbackColor(weight: Double) -> Color {
+        let stops = palette.stops
+        guard stops.count >= 5 else { return palette.lightColor }
         let w = max(0.0, min(1.0, weight))
         let inv = 1.0 - w
         let b0 = inv * inv * inv * inv
@@ -714,15 +684,15 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
         let b2 = 6.0 * inv * inv * w * w
         let b3 = 4.0 * inv * w * w * w
         let b4 = w * w * w * w
-        let s = Self.oklabStops
-        return Self.oklabToColor(
-            l: b0 * s[0].0 + b1 * s[1].0 + b2 * s[2].0 + b3 * s[3].0 + b4 * s[4].0,
-            a: b0 * s[0].1 + b1 * s[1].1 + b2 * s[2].1 + b3 * s[3].1 + b4 * s[4].1,
-            b: b0 * s[0].2 + b1 * s[1].2 + b2 * s[2].2 + b3 * s[3].2 + b4 * s[4].2
+        return BackdropPalette.oklabToColor(
+            l: b0 * stops[0].l + b1 * stops[1].l + b2 * stops[2].l + b3 * stops[3].l + b4 * stops[4].l,
+            a: b0 * stops[0].a + b1 * stops[1].a + b2 * stops[2].a + b3 * stops[3].a + b4 * stops[4].a,
+            b: b0 * stops[0].b + b1 * stops[1].b + b2 * stops[2].b + b3 * stops[3].b + b4 * stops[4].b
         )
     }
 
     func body(content: Content) -> some View {
+        let baseLight = palette.lightColor
         if #available(iOS 18.0, *) {
             let mesh = meshPayload()
             MeshGradient(
@@ -730,7 +700,7 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
                 height: 6,
                 points: mesh.points,
                 colors: mesh.colors,
-                background: pose.noirVeil > 0.5 ? .black : AppTheme.porcelainRose,
+                background: pose.noirVeil > 0.5 ? .black : baseLight,
                 smoothsColors: true,
                 colorSpace: .perceptual
             )
@@ -741,7 +711,7 @@ private struct SilkAuraModifier: ViewModifier, Animatable {
                 let leftDepth = max(0.0, min(1.0, pose.leftDepth))
                 let noir = max(0.0, min(1.0, pose.noirVeil))
                 ZStack {
-                    AppTheme.porcelainRose
+                    baseLight
                     if rightDepth > 1e-4 {
                         RadialGradient(
                             colors: [

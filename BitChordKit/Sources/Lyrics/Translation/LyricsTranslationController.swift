@@ -53,6 +53,9 @@ public final class LyricsTranslationController {
     private let translator: LyricsTranslator
     private var trackId = ""
     private var lines: [LyricLine]?
+    private var preferredLanguage = ""
+    private var appLanguageTag = "en"
+    private var baseTargetLanguage = "en"
     private var noticeCounter = 0
     private var translationTask: Task<Void, Never>?
     private var romanizationTask: Task<Void, Never>?
@@ -76,13 +79,18 @@ public final class LyricsTranslationController {
     ) {
         let target = LyricsTranslationTarget.resolve(preferred: preferredLanguage, appLanguageTag: appLanguageTag)
         let name = TranslationLanguage.displayName(for: target, in: Locale(identifier: appLanguageTag))
-        if trackId == self.trackId && lines == self.lines && target == targetLanguage {
-            targetLanguageName = name
+        if trackId == self.trackId && lines == self.lines && target == baseTargetLanguage
+            && preferredLanguage == self.preferredLanguage {
+            self.appLanguageTag = appLanguageTag
+            targetLanguageName = TranslationLanguage.displayName(for: targetLanguage, in: Locale(identifier: appLanguageTag))
             return
         }
         let trackChanged = trackId != self.trackId
         self.trackId = trackId
         self.lines = lines
+        self.preferredLanguage = preferredLanguage
+        self.appLanguageTag = appLanguageTag
+        self.baseTargetLanguage = target
         targetLanguage = target
         targetLanguageName = name
         configuration += 1
@@ -118,6 +126,24 @@ public final class LyricsTranslationController {
         return nil
     }
 
+    /// Complementary target when the song is already in the default/Arabic target language:
+    /// Arabic songs translate to English (`en`); under App Default, English songs translate to Arabic (`ar`) if the device knows Arabic, else nil.
+    private static func automaticFallbackTarget(
+        forSameLanguage source: String,
+        requestedTarget: String,
+        preferredLanguage: String,
+        appLanguageTag: String
+    ) -> String? {
+        let isAuto = preferredLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if LyricsTranslator.sameLanguage(source, "ar") && (isAuto || LyricsTranslator.sameLanguage(requestedTarget, "ar")) {
+            return "en"
+        }
+        if isAuto && LyricsTranslator.sameLanguage(source, "en") && LyricsTranslator.sameLanguage(appLanguageTag, "ar") {
+            return "ar"
+        }
+        return nil
+    }
+
     /// The translate button.
     public func toggleTranslation() {
         switch translationState {
@@ -135,12 +161,27 @@ public final class LyricsTranslationController {
             if romanizationState == .loading { romanizationState = .idle }
             translationTask?.cancel()
             let configuration = configuration
-            let (trackId, target, translator) = (trackId, targetLanguage, translator)
+            let (trackId, target, translator, preferred, appTag) = (trackId, targetLanguage, translator, preferredLanguage, appLanguageTag)
             translationTask = Task { [weak self] in
-                let result = await translator.translate(trackId: trackId, lines: source, targetLanguage: target)
+                var activeTarget = target
+                var result = await translator.translate(trackId: trackId, lines: source, targetLanguage: activeTarget)
+                if case .sameLanguage(let detected) = result,
+                   let fallback = Self.automaticFallbackTarget(
+                       forSameLanguage: detected,
+                       requestedTarget: activeTarget,
+                       preferredLanguage: preferred,
+                       appLanguageTag: appTag
+                   ) {
+                    activeTarget = fallback
+                    result = await translator.translate(trackId: trackId, lines: source, targetLanguage: fallback)
+                }
                 guard let self, self.configuration == configuration, !Task.isCancelled else { return }
                 switch result {
                 case .translated(let lines, _, _):
+                    if activeTarget != self.targetLanguage {
+                        self.targetLanguage = activeTarget
+                        self.targetLanguageName = TranslationLanguage.displayName(for: activeTarget, in: Locale(identifier: self.appLanguageTag))
+                    }
                     self.translationState = .ready(lines)
                     self.displayMode = .translated
                     self.transition += 1

@@ -36,10 +36,59 @@ extension String {
         let trimmed = kRemovingSuffix(" - Topic").kTrimmed
         return trimmed.kIsBlank ? kTrimmed : trimmed
     }
+
+    /// Cleans a YouTube title knowing the track's artist: strips duplicated leading/trailing
+    /// `"<artist> - "` prefixes common on Arabic YouTube uploads (`"ماجد المهندس - حمامات الأشواق"`),
+    /// trailing `" | ..."` channel suffixes, and Arabic upload packaging (`(حصرياً)`, `(فيديو كليب)`).
+    func forLyricsSearch(removingArtist artist: String) -> String {
+        var name = self
+        for pattern in LyricsQueryPatterns.arabicPackaging {
+            name = pattern.replacing(in: name, with: " ")
+        }
+        if let pipe = name.range(of: " | ") {
+            let head = String(name[..<pipe.lowerBound]).kTrimmed
+            if !head.isEmpty { name = head }
+        }
+        var cleaned = name.forLyricsSearch
+        let cleanArtist = artist.artistForLyricsSearch
+        if !cleanArtist.isEmpty {
+            let separators = [" - ", " – ", " — ", " : ", ": ", "- ", " -"]
+            for sep in separators {
+                let prefix = cleanArtist + sep
+                if cleaned.count > prefix.count,
+                   cleaned.lowercased().hasPrefix(prefix.lowercased()) {
+                    let candidate = String(cleaned.dropFirst(prefix.count)).kTrimmed
+                    if !candidate.isEmpty {
+                        cleaned = candidate
+                        break
+                    }
+                }
+                let suffix = sep + cleanArtist
+                if cleaned.count > suffix.count,
+                   cleaned.lowercased().hasSuffix(suffix.lowercased()) {
+                    let candidate = String(cleaned.dropLast(suffix.count)).kTrimmed
+                    if !candidate.isEmpty {
+                        cleaned = candidate
+                        break
+                    }
+                }
+            }
+        }
+        return cleaned.kIsBlank ? forLyricsSearch : cleaned
+    }
 }
 
 private enum LyricsQueryPatterns {
     static let whitespace = LyricsRegex(javaSpace + "+")
+
+    static let arabicPackaging = [
+        LyricsRegex(
+            javaSpace + #"*[(\[（【]"# + javaSpace
+                + #"*(حصريا[ً]?|النسخة الأصلية|النسخه الاصليه|فيديو كليب|كليب|كلمات|أوديو|اوديو|نسخة أصلية)"#
+                + javaSpace + #"*[)\]）】]"#,
+            caseInsensitive: true
+        ),
+    ]
 
     static let credits = [
         // Bracketed credits: (feat. X), [ft. X], (with X).
