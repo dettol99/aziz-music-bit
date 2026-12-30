@@ -25,6 +25,7 @@ struct SettingsScreen: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
+    @Environment(\.colorScheme) private var systemColorScheme
 
     @State private var query = ""
     @State private var playerFillsWindow = true
@@ -143,6 +144,9 @@ struct SettingsScreen: View {
         }
         .navigationTitle(category?.title ?? L10n.settings)
         .navigationBarTitleDisplayMode(.large)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .environment(\.colorScheme, settings.themeMode.colorScheme ?? systemColorScheme)
+        .toolbarColorScheme(settings.themeMode.colorScheme ?? systemColorScheme, for: .navigationBar)
         .navigationDestination(isPresented: $openingWidgets) { WidgetsScreen() }
         .navigationDestination(isPresented: $openingUpdater) { UpdaterScreen() }
         .navigationDestination(isPresented: $openingCachedSongs) { OfflineBackupScreen() }

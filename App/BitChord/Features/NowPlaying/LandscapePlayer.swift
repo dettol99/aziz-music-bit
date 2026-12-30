@@ -30,9 +30,13 @@ struct LandscapePlayer: View {
     @GestureState private var dragging = false
     @GestureState private var swiping = false
     @State private var sleeveDragAxis: Axis?
-    @State private var artistDrawerOpen = false
+    /// Continuous 0.0 (player controls visible) → 1.0 (artist bio cards open), tracked 1:1 with finger.
+    @State private var drawerProgress: CGFloat = 0
+    @State private var drawerDragStart: CGFloat?
     @State private var showingArtistBioDetail = false
     @State private var artistLoader = ArtistAboutLoader()
+
+    private var artistDrawerOpen: Bool { drawerProgress > 0.5 }
 
     private var isArabicUI: Bool {
         LanguageBundle.locale.language.languageCode?.identifier == "ar"
@@ -43,6 +47,44 @@ struct LandscapePlayer: View {
             .components(separatedBy: CharacterSet(charactersIn: "·,&،"))
             .first?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? song.artist
+    }
+
+    private func settleDrawer(open: Bool, reduceMotion: Bool) {
+        let target: CGFloat = open ? 1 : 0
+        let anim: Animation = reduceMotion
+            ? .linear(duration: 0.16)
+            : .interactiveSpring(response: 0.36, dampingFraction: 0.86, blendDuration: 0.12)
+        drawerDragStart = nil
+        withAnimation(anim) {
+            drawerProgress = target
+            if !open { showingArtistBioDetail = false }
+        }
+    }
+
+    private func handleDrawerDragChanged(_ translationY: CGFloat, travel: CGFloat) {
+        guard !song.isPodcast else { return }
+        if drawerDragStart == nil {
+            drawerDragStart = drawerProgress
+        }
+        let base = drawerDragStart ?? drawerProgress
+        // Moving finger UP (negative translationY) increases progress 1:1 with zero animation lag!
+        let next = min(max(base - (translationY / travel), 0), 1)
+        var tx = Transaction(animation: nil)
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            drawerProgress = next
+        }
+    }
+
+    private func handleDrawerDragEnded(_ translationY: CGFloat, predictedY: CGFloat, travel: CGFloat, reduceMotion: Bool) {
+        guard !song.isPodcast else { return }
+        let base = drawerDragStart ?? drawerProgress
+        let projected = min(max(base - (predictedY / travel), 0), 1)
+        let shouldOpen = projected >= 0.42 || (base < 0.5 && translationY < -55)
+        if shouldOpen && base < 0.5 {
+            Haptics.shared.play(.select)
+        }
+        settleDrawer(open: shouldOpen, reduceMotion: reduceMotion)
     }
 
     /// The widest the two columns get between them; lyrics are read down, not across.
@@ -63,16 +105,21 @@ struct LandscapePlayer: View {
     var body: some View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
         let gutter: CGFloat = compact ? 20 : NowPlayingLayout.gutter
-        let drawerAnim: Animation = (systemReduceMotion || settings.reduceAnimation)
+        let reduceMotion = systemReduceMotion || settings.reduceAnimation
+        let drawerAnim: Animation = reduceMotion
             ? .linear(duration: 0.16)
-            : .spring(response: 0.44, dampingFraction: 0.86)
+            : .spring(response: 0.40, dampingFraction: 0.86)
+        let drawerTravel = max(size.height * 0.58, 360)
+        let controlsFade = Double(max(0, 1 - drawerProgress * 1.65))
+        let sleeveFade = Double(max(0, 1 - drawerProgress * 1.50))
+        let drawerOpacity = Double(min(1, drawerProgress * 1.45))
 
         ZStack(alignment: .top) {
-            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song), isPlaying: player.isPlaying, reduceMotion: systemReduceMotion || settings.reduceAnimation)
+            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song), isPlaying: player.isPlaying, reduceMotion: reduceMotion)
                 .dockFade()
             // OctaveBackdrop alone: canvas overlay washed the sky purple/pink (build54 proof).
             HStack(spacing: 0) {
-                // Left column: artwork + controls fade smoothly away when swiping up to the Spotify-style Artist About cards.
+                // Left column: artwork + controls fade smoothly 1:1 with finger drag as Artist About cards rise.
                 ZStack(alignment: .bottom) {
                     VStack(spacing: 0) {
                         GeometryReader { geo in
@@ -81,14 +128,14 @@ struct LandscapePlayer: View {
                                 .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                         }
                         Spacer().frame(height: compact ? 8 : 16)
-                        leftControls(compact: compact, drawerAnim: drawerAnim)
+                        leftControls(compact: compact, drawerTravel: drawerTravel, reduceMotion: reduceMotion, controlsFade: controlsFade)
                     }
-                    .opacity(artistDrawerOpen ? 0 : 1)
-                    .scaleEffect(artistDrawerOpen ? 0.94 : 1, anchor: .top)
-                    .offset(y: artistDrawerOpen ? -28 : 0)
-                    .allowsHitTesting(!artistDrawerOpen)
+                    .opacity(sleeveFade)
+                    .scaleEffect(1 - 0.065 * drawerProgress, anchor: .top)
+                    .offset(y: -34 * drawerProgress)
+                    .allowsHitTesting(drawerProgress < 0.25)
 
-                    if artistDrawerOpen {
+                    if !song.isPodcast {
                         ArtistAboutDrawerView(
                             song: song,
                             loader: artistLoader,
@@ -101,19 +148,25 @@ struct LandscapePlayer: View {
                             },
                             onClose: {
                                 Haptics.shared.play(.tap)
-                                withAnimation(drawerAnim) {
-                                    artistDrawerOpen = false
-                                    showingArtistBioDetail = false
-                                }
+                                settleDrawer(open: false, reduceMotion: reduceMotion)
+                            },
+                            onHeaderDragChanged: { dy in
+                                handleDrawerDragChanged(dy, travel: drawerTravel)
+                            },
+                            onHeaderDragEnded: { dy, predY in
+                                handleDrawerDragEnded(dy, predictedY: predY, travel: drawerTravel, reduceMotion: reduceMotion)
                             }
                         )
                         .padding(.top, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .opacity(drawerOpacity)
+                        .offset(y: (1 - drawerProgress) * drawerTravel)
+                        .scaleEffect(0.96 + 0.04 * drawerProgress, anchor: .bottom)
+                        .allowsHitTesting(drawerProgress > 0.35)
                     }
                 }
+                .clipped()
                 .padding(.horizontal, gutter)
                 .frame(width: min(max(size.width * 0.44, 360), 620))
-                .animation(drawerAnim, value: artistDrawerOpen)
 
                 // Right column: big lyrics, queue, or full Artist Bio ("عرض المزيد") matching Spotify photo-5.
                 ZStack {
@@ -179,20 +232,20 @@ struct LandscapePlayer: View {
             artworkOverlay(slots)
         }
         .task(id: song.videoId) {
-            if artistDrawerOpen {
-                await artistLoader.loadIfNeeded(for: song, repository: app.repository)
-            }
+            await artistLoader.loadIfNeeded(for: song, repository: app.repository)
         }
         .gesture(
             DragGesture(minimumDistance: 20, coordinateSpace: .global)
                 .updating($dragging) { _, state, _ in state = true }
                 .onChanged { value in
+                    guard drawerProgress < 0.05 else { return }
                     let down = value.translation.height > 0 && abs(value.translation.width) < value.translation.height
                     let dock = router.nowPlaying
                     let reach = PlayerDockMotion.reach(value.translation.height, from: value.startLocation.y, toward: dock.travel, travel: dock.travel)
                     dock.hold(offset: down ? reach : 0)
                 }
                 .onEnded { value in
+                    guard drawerProgress < 0.05 else { return }
                     if value.translation.height > 120, abs(value.translation.width) < value.translation.height {
                         router.nowPlaying.close(velocity: value.velocity.height)
                     } else {
@@ -304,16 +357,16 @@ struct LandscapePlayer: View {
                     .docked(open: rect, shape: ArtworkShape(corner: 14, castsShadow: image != nil), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
-                    .opacity(artistDrawerOpen ? 0 : 1)
-                    .scaleEffect(artistDrawerOpen ? 0.94 : 1, anchor: .top)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.86), value: artistDrawerOpen)
+                    .opacity(Double(max(0, 1 - drawerProgress * 1.50)))
+                    .scaleEffect(1 - 0.065 * drawerProgress, anchor: .top)
+                    .offset(y: -34 * drawerProgress)
                     .allowsHitTesting(false)
                     ArtworkFootOverlay(
                         song: song,
                         model: model,
                         rect: rect,
                         pose: pose,
-                        visible: !model.panes.panelOpen && !artistDrawerOpen
+                        visible: !model.panes.panelOpen && drawerProgress < 0.20
                     )
                 }
             }
@@ -322,42 +375,40 @@ struct LandscapePlayer: View {
     }
 
     /// Credits, hairline scrubber, transport, volume and the lyrics/output/queue row,
-    /// plus a subtle peek strip at the bottom that opens the Spotify-style Artist About cards.
-    private func leftControls(compact: Bool, drawerAnim: Animation) -> some View {
+    /// fading smoothly 1:1 with finger drag as the Artist About cards rise underneath.
+    private func leftControls(compact: Bool, drawerTravel: CGFloat, reduceMotion: Bool, controlsFade: Double) -> some View {
         let roomy = UIDevice.current.userInterfaceIdiom == .pad && size.width >= 880 && size.height >= 560
         let scale: CGFloat = roomy ? 1.12 : 1
         return VStack(alignment: .leading, spacing: compact ? 2 : 6) {
-            PlayerCredits(song: song, model: model)
-            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion,
-                               badge: PlayerQuality.badge(player: player, app: app))
-            PlayerTransport(compact: compact)
-            if settings.hideVolumeBar {
-                Color.clear.frame(height: 32)
-            } else {
-                PlayerVolumeRow { model.volumeDragging = $0 }
+            Group {
+                PlayerCredits(song: song, model: model)
+                PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion,
+                                   badge: PlayerQuality.badge(player: player, app: app))
+                PlayerTransport(compact: compact)
+                if settings.hideVolumeBar {
+                    Color.clear.frame(height: 32)
+                } else {
+                    PlayerVolumeRow { model.volumeDragging = $0 }
+                }
+                Spacer().frame(height: compact ? 2 : 6)
+                PlayerActions(song: song, model: model)
             }
-            Spacer().frame(height: compact ? 2 : 6)
-            PlayerActions(song: song, model: model)
+            .opacity(controlsFade)
+            .offset(y: -18 * drawerProgress)
 
             if !song.isPodcast {
                 ArtistAboutPeekStrip(artistName: artistShortName, isArabic: isArabicUI) {
                     Haptics.shared.play(.select)
-                    withAnimation(drawerAnim) {
-                        artistDrawerOpen = true
-                    }
-                    Task { await artistLoader.loadIfNeeded(for: song, repository: app.repository) }
+                    settleDrawer(open: true, reduceMotion: reduceMotion)
                 }
                 .padding(.top, 6)
-                .gesture(
-                    DragGesture(minimumDistance: 12)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                        .onChanged { value in
+                            handleDrawerDragChanged(value.translation.height, travel: drawerTravel)
+                        }
                         .onEnded { value in
-                            if value.translation.height < -24 {
-                                Haptics.shared.play(.select)
-                                withAnimation(drawerAnim) {
-                                    artistDrawerOpen = true
-                                }
-                                Task { await artistLoader.loadIfNeeded(for: song, repository: app.repository) }
-                            }
+                            handleDrawerDragEnded(value.translation.height, predictedY: value.predictedEndTranslation.height, travel: drawerTravel, reduceMotion: reduceMotion)
                         }
                 )
             }

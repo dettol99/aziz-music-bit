@@ -891,15 +891,17 @@ private struct LyricRow: View {
         Button {
             if picking { onToggle() } else { onTap() }
         } label: {
-            VStack(alignment: alignEnd ? .trailing : .leading, spacing: 0) {
+            VStack(alignment: alignEnd ? .trailing : .leading, spacing: sub != nil ? 4 : 0) {
                 voice(line, typeface: lead, room: room, glow: active && glowing && !browsing ? LyricRowStyle.glowAlpha : 0)
                 if let sub, sub.text.lyricDiffers(from: line.text) {
-                    voice(sub, typeface: .sub, room: 0, glow: 0, particles: particleTrigger)
-                        .padding(.horizontal, room)
-                        .padding(.bottom, room)
-                        .offset(y: -LyricsPanelMetrics.subTuck)
-                        .opacity(LyricRowStyle.subAlpha)
-                        .transition(subTransition)
+                    TranslationLyricVoice(
+                        text: sub.text,
+                        alignEnd: alignEnd,
+                        room: room,
+                        active: active
+                    )
+                    .offset(y: -2)
+                    .transition(subTransition)
                 }
                 if let backing = line.background {
                     voice(backing.withoutBracketPunctuation(), typeface: .backing, room: 0, glow: 0)
@@ -907,12 +909,14 @@ private struct LyricRow: View {
                         .padding(.bottom, room)
                         .opacity(LyricRowStyle.backingAlpha)
                     if let subBacking = sub?.background, subBacking.text.lyricDiffers(from: backing.text) {
-                        voice(subBacking.withoutBracketPunctuation(), typeface: .subBacking, room: 0, glow: 0)
-                            .padding(.horizontal, room)
-                            .padding(.bottom, room)
-                            .offset(y: -LyricsPanelMetrics.subTuck)
-                            .opacity(LyricRowStyle.backingAlpha * LyricRowStyle.subAlpha)
-                            .transition(subTransition)
+                        TranslationLyricVoice(
+                            text: subBacking.withoutBracketPunctuation().text,
+                            alignEnd: alignEnd,
+                            room: room,
+                            active: active,
+                            isBacking: true
+                        )
+                        .transition(subTransition)
                     }
                 }
             }
@@ -942,7 +946,7 @@ private struct LyricRow: View {
         .padding(.leading, duet && alignEnd ? LyricsPanelMetrics.duetLane : 0)
         .padding(.trailing, duet && !alignEnd ? LyricsPanelMetrics.duetLane : 0)
         .opacity(alpha)
-        .blur(radius: blur)
+        .blur(radius: sub != nil ? min(blur, 2.2) : blur)
         .animation(arrival ?? LyricMotion.easing(milliseconds: 400, reduceMotion: systemReduceMotion), value: alpha)
         .animation(arrival ?? LyricMotion.easing(milliseconds: 400, reduceMotion: systemReduceMotion), value: blur)
         .accessibilityElement(children: .ignore)
@@ -1035,6 +1039,45 @@ private struct PickingLyricVoice: View {
             .frame(maxWidth: .infinity, alignment: rtl
                 ? (alignEnd ? .leading : .trailing)
                 : (alignEnd ? .trailing : .leading))
+    }
+}
+
+/// Crisp native SwiftUI translation / romanization line with proper Arabic ligature shaping,
+/// consistent column alignment with the lead line, and zero Canvas/particle distortion.
+private struct TranslationLyricVoice: View {
+    let text: String
+    let alignEnd: Bool
+    let room: CGFloat
+    let active: Bool
+    var isBacking: Bool = false
+
+    private var isRightToLeft: Bool {
+        text.unicodeScalars.contains {
+            (0x0590...0x08FF).contains($0.value) || (0xFB1D...0xFDFF).contains($0.value)
+        }
+    }
+
+    var body: some View {
+        let cleaned = text
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let rtl = isRightToLeft
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let size: CGFloat = isBacking ? (isPad ? 17 : 14) : (isPad ? 22 : 17)
+        let alpha: Double = (isBacking ? 0.56 : 0.78) * (active ? 1.0 : 0.85)
+        let align: Alignment = alignEnd ? .trailing : .leading
+        let textAlign: TextAlignment = alignEnd ? .trailing : .leading
+
+        Text(verbatim: cleaned)
+            .font(.system(size: size, weight: isBacking ? .regular : .medium))
+            .foregroundStyle(.white.opacity(alpha))
+            .lineSpacing(4)
+            .multilineTextAlignment(textAlign)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            .padding(.horizontal, room)
+            .padding(.bottom, isBacking ? 2 : 4)
+            .frame(maxWidth: .infinity, alignment: align)
     }
 }
 

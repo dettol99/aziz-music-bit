@@ -32,8 +32,32 @@ struct LibraryAlbumGroup: Identifiable, Hashable, Sendable {
 
 @MainActor
 enum LocalLibraryCatalog {
-    /// Returns every track recorded locally inside `replayStats`, newest play first.
+    private static let hiddenHistoryKey = "aziz_hidden_history_ids_v1"
+    private static let hiddenAddedKey = "aziz_hidden_recent_added_ids_v1"
+
+    static func hiddenHistoryIDs() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: hiddenHistoryKey) ?? [])
+    }
+
+    static func hideFromHistory(videoId: String) {
+        var set = hiddenHistoryIDs()
+        set.insert(videoId)
+        UserDefaults.standard.set(Array(set), forKey: hiddenHistoryKey)
+    }
+
+    static func hiddenRecentlyAddedIDs() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: hiddenAddedKey) ?? [])
+    }
+
+    static func hideFromRecentlyAdded(videoId: String) {
+        var set = hiddenRecentlyAddedIDs()
+        set.insert(videoId)
+        UserDefaults.standard.set(Array(set), forKey: hiddenAddedKey)
+    }
+
+    /// Returns every track recorded locally inside `replayStats`, newest play first (excluding deleted rows).
     static func recentHistory(model: AppModel) -> [LocalHistoryEntry] {
+        let hidden = hiddenHistoryIDs()
         let buckets = model.replayStats.exportAll()
         var merged: [String: ReplayTrackEntry] = [:]
         for bucket in buckets {
@@ -47,7 +71,7 @@ enum LocalLibraryCatalog {
             }
         }
         return merged.values
-            .filter { !$0.id.isEmpty && (!$0.title.isEmpty || !$0.artist.isEmpty) }
+            .filter { !$0.id.isEmpty && !hidden.contains($0.id) && (!$0.title.isEmpty || !$0.artist.isEmpty) }
             .sorted { $0.last > $1.last }
             .map { entry in
                 let isPod = entry.id.hasPrefix("podcast:")
@@ -67,6 +91,7 @@ enum LocalLibraryCatalog {
 
     /// Combines songs from Downloads, Local Playlists, and local History without requiring offline downloads.
     static func allLibrarySongs(model: AppModel) async -> (songs: [Song], likedSongs: [Song], addedOrder: [Song]) {
+        let hiddenAdded = hiddenRecentlyAddedIDs()
         let downloads = await DownloadsContext.shared(for: model).service.songs(in: .downloads)
         let localFiles = await DownloadsContext.shared(for: model).service.songs(in: .localMusic)
         let playlistSongs = model.localPlaylists.playlists.flatMap { $0.songs }
@@ -89,7 +114,7 @@ enum LocalLibraryCatalog {
         var added: [Song] = []
         let sortedDownloads = downloads.sorted { ($0.localDateAddedSeconds ?? 0) > ($1.localDateAddedSeconds ?? 0) }
         for song in liked + sortedDownloads + playlistSongs + localFiles + historySongs {
-            guard !song.videoId.isEmpty, addedSeen.insert(song.videoId).inserted else { continue }
+            guard !song.videoId.isEmpty, !hiddenAdded.contains(song.videoId), addedSeen.insert(song.videoId).inserted else { continue }
             added.append(song)
         }
 
@@ -171,64 +196,83 @@ struct LocalHistoryScreen: View {
         let primaryInk: Color = isDark ? .white : .primary
         let secondaryInk: Color = isDark ? Color.white.opacity(0.68) : .secondary
 
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if loaded && entries.isEmpty {
-                    localEmptyState(
-                        symbol: "clock.arrow.circlepath",
-                        title: arabic ? "السجل فارغ حاليًا" : "No listening history yet",
-                        subtitle: arabic
-                            ? "أي أغنية أو حلقة بودكاست تشغّلها داخل التطبيق ستظهر هنا تلقائيًا بدون أي تسجيل دخول."
-                            : "Any song or podcast episode you play appears here automatically — no sign-in required.",
-                        isDark: isDark
-                    )
-                } else {
-                    HStack {
-                        Text(arabic ? "\(entries.count) مقطع تم تشغيله" : "\(entries.count) played items")
-                            .font(AppTheme.Typeface.styled(.subheadline, .medium))
-                            .foregroundStyle(secondaryInk)
-                        Spacer()
-                        if !entries.isEmpty {
-                            Button {
-                                Haptics.shared.play(.tap)
-                                _ = player.play(entries.map(\.song), startAt: 0, source: QueueSource(title: L10n.history, type: .history))
-                            } label: {
-                                Label(arabic ? "تشغيل الكل" : "Play All", systemImage: "play.fill")
-                                    .font(AppTheme.Typeface.styled(.caption, .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 7)
-                                    .background(Capsule(style: .continuous).fill(palette.accentColor))
-                            }
-                            .buttonStyle(.plain)
+        List {
+            if loaded && entries.isEmpty {
+                localEmptyState(
+                    symbol: "clock.arrow.circlepath",
+                    title: arabic ? "السجل فارغ حاليًا" : "No listening history yet",
+                    subtitle: arabic
+                        ? "أي أغنية أو حلقة بودكاست تشغّلها داخل التطبيق ستظهر هنا تلقائيًا بدون أي تسجيل دخول."
+                        : "Any song or podcast episode you play appears here automatically — no sign-in required.",
+                    isDark: isDark
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else {
+                HStack {
+                    Text(arabic ? "\(entries.count) مقطع تم تشغيله" : "\(entries.count) played items")
+                        .font(AppTheme.Typeface.styled(.subheadline, .medium))
+                        .foregroundStyle(secondaryInk)
+                    Spacer()
+                    if !entries.isEmpty {
+                        Button {
+                            Haptics.shared.play(.tap)
+                            _ = player.play(entries.map(\.song), startAt: 0, source: QueueSource(title: L10n.history, type: .history))
+                        } label: {
+                            Label(arabic ? "تشغيل الكل" : "Play All", systemImage: "play.fill")
+                                .font(AppTheme.Typeface.styled(.caption, .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Capsule(style: .continuous).fill(palette.accentColor))
                         }
-                    }
-                    .padding(.bottom, 4)
-
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        LocalTrackGlassRow(
-                            song: entry.song,
-                            trailingText: LocalLibraryCatalog.relativePlayedText(ms: entry.lastPlayedMs),
-                            isCurrent: player.currentSong?.videoId == entry.song.videoId,
-                            accent: palette.accentColor,
-                            isDark: isDark,
-                            primaryInk: primaryInk,
-                            secondaryInk: secondaryInk,
-                            onTap: {
-                                Haptics.shared.play(.tap)
-                                _ = player.play(entries.map(\.song), startAt: index, source: QueueSource(title: L10n.history, type: .history))
-                            },
-                            onMore: {
-                                model.router.present(.songActions(entry.song))
-                            }
-                        )
+                        .buttonStyle(.plain)
                     }
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 6, trailing: 20))
+
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    LocalTrackGlassRow(
+                        song: entry.song,
+                        trailingText: LocalLibraryCatalog.relativePlayedText(ms: entry.lastPlayedMs),
+                        isCurrent: player.currentSong?.videoId == entry.song.videoId,
+                        accent: palette.accentColor,
+                        isDark: isDark,
+                        primaryInk: primaryInk,
+                        secondaryInk: secondaryInk,
+                        deleteTitle: arabic ? "حذف من السجل" : "Remove from History",
+                        onDelete: {
+                            removeEntry(entry.song.videoId)
+                        },
+                        onTap: {
+                            Haptics.shared.play(.tap)
+                            _ = player.play(entries.map(\.song), startAt: index, source: QueueSource(title: L10n.history, type: .history))
+                        },
+                        onMore: {
+                            model.router.present(.songActions(entry.song))
+                        }
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            removeEntry(entry.song.videoId)
+                        } label: {
+                            Label(arabic ? "حذف" : "Delete", systemImage: "trash")
+                        }
+                    }
+                }
+
+                Color.clear
+                    .frame(height: 110)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 120)
         }
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.clear)
         .navigationTitle(arabic ? "السجل" : L10n.history)
@@ -242,6 +286,14 @@ struct LocalHistoryScreen: View {
             }
         }
         .accessibilityIdentifier("screen.localHistory")
+    }
+
+    private func removeEntry(_ videoId: String) {
+        Haptics.shared.play(.tap)
+        LocalLibraryCatalog.hideFromHistory(videoId: videoId)
+        withAnimation(.easeOut(duration: 0.22)) {
+            entries.removeAll { $0.song.videoId == videoId }
+        }
     }
 
     private func reload() {
@@ -270,78 +322,99 @@ struct LocalRecentlyAddedScreen: View {
         let secondaryInk: Color = isDark ? Color.white.opacity(0.68) : .secondary
         let followedPodcasts = PodcastService.shared.followedShows
 
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                if !followedPodcasts.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(arabic ? "بودكاستات أضفتها مؤخرًا" : "Recently Followed Podcasts")
-                            .font(AppTheme.Typeface.styled(.headline, .bold))
-                            .foregroundStyle(primaryInk)
+        List {
+            if !followedPodcasts.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(arabic ? "بودكاستات أضفتها مؤخرًا" : "Recently Followed Podcasts")
+                        .font(AppTheme.Typeface.styled(.headline, .bold))
+                        .foregroundStyle(primaryInk)
 
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(followedPodcasts) { show in
-                                    Button {
-                                        Haptics.shared.play(.tap)
-                                        selectedPodcast = show
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            ArtworkImage(show.artworkURL, pixels: 260, cornerRadius: 16, placeholderSymbol: "mic.fill")
-                                                .frame(width: 118, height: 118)
-                                            Text(show.title)
-                                                .font(AppTheme.Typeface.styled(.caption, .semibold))
-                                                .foregroundStyle(primaryInk)
-                                                .lineLimit(1)
-                                                .frame(width: 118, alignment: .leading)
-                                        }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(followedPodcasts) { show in
+                                Button {
+                                    Haptics.shared.play(.tap)
+                                    selectedPodcast = show
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        ArtworkImage(show.artworkURL, pixels: 260, cornerRadius: 16, placeholderSymbol: "mic.fill")
+                                            .frame(width: 118, height: 118)
+                                        Text(show.title)
+                                            .font(AppTheme.Typeface.styled(.caption, .semibold))
+                                            .foregroundStyle(primaryInk)
+                                            .lineLimit(1)
+                                            .frame(width: 118, alignment: .leading)
                                     }
-                                    .buttonStyle(.plain)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 14, trailing: 20))
+            }
 
-                if loaded && songs.isEmpty && followedPodcasts.isEmpty {
-                    localEmptyState(
-                        symbol: "clock.badge.plus",
-                        title: arabic ? "لا توجد إضافات حديثة بعد" : "Nothing recently added yet",
-                        subtitle: arabic
-                            ? "أضف أغاني للمفضلة أو لقوائمك أو تابع بودكاست وستظهر هنا فورًا بدون الحاجة لتنزيلها."
-                            : "Like songs, save tracks to playlists, or follow podcasts and they will appear here.",
-                        isDark: isDark
+            if loaded && songs.isEmpty && followedPodcasts.isEmpty {
+                localEmptyState(
+                    symbol: "clock.badge.plus",
+                    title: arabic ? "لا توجد إضافات حديثة بعد" : "Nothing recently added yet",
+                    subtitle: arabic
+                        ? "أضف أغاني للمفضلة أو لقوائمك أو تابع بودكاست وستظهر هنا فورًا بدون الحاجة لتنزيلها."
+                        : "Like songs, save tracks to playlists, or follow podcasts and they will appear here.",
+                    isDark: isDark
+                )
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else if !songs.isEmpty {
+                Text(arabic ? "أحدث الأغاني والمقاطع" : "Latest Tracks")
+                    .font(AppTheme.Typeface.styled(.headline, .bold))
+                    .foregroundStyle(primaryInk)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 6, trailing: 20))
+
+                ForEach(Array(songs.enumerated()), id: \.element.videoId) { index, song in
+                    LocalTrackGlassRow(
+                        song: song,
+                        trailingText: song.durationText ?? "",
+                        isCurrent: player.currentSong?.videoId == song.videoId,
+                        accent: palette.accentColor,
+                        isDark: isDark,
+                        primaryInk: primaryInk,
+                        secondaryInk: secondaryInk,
+                        deleteTitle: arabic ? "حذف من المضاف حديثًا" : "Remove from Recently Added",
+                        onDelete: {
+                            removeSong(song.videoId)
+                        },
+                        onTap: {
+                            Haptics.shared.play(.tap)
+                            _ = player.play(songs, startAt: index)
+                        },
+                        onMore: {
+                            model.router.present(.songActions(song))
+                        }
                     )
-                } else if !songs.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(arabic ? "أحدث الأغاني والمقاطع" : "Latest Tracks")
-                            .font(AppTheme.Typeface.styled(.headline, .bold))
-                            .foregroundStyle(primaryInk)
-
-                        ForEach(Array(songs.enumerated()), id: \.element.videoId) { index, song in
-                            LocalTrackGlassRow(
-                                song: song,
-                                trailingText: song.durationText ?? "",
-                                isCurrent: player.currentSong?.videoId == song.videoId,
-                                accent: palette.accentColor,
-                                isDark: isDark,
-                                primaryInk: primaryInk,
-                                secondaryInk: secondaryInk,
-                                onTap: {
-                                    Haptics.shared.play(.tap)
-                                    _ = player.play(songs, startAt: index)
-                                },
-                                onMore: {
-                                    model.router.present(.songActions(song))
-                                }
-                            )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            removeSong(song.videoId)
+                        } label: {
+                            Label(arabic ? "حذف" : "Delete", systemImage: "trash")
                         }
                     }
                 }
+
+                Color.clear
+                    .frame(height: 110)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 120)
         }
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.clear)
         .navigationTitle(arabic ? "المضاف حديثًا" : "Recently Added")
@@ -351,6 +424,14 @@ struct LocalRecentlyAddedScreen: View {
         }
         .refreshable { await reload() }
         .task { await reload() }
+    }
+
+    private func removeSong(_ videoId: String) {
+        Haptics.shared.play(.tap)
+        LocalLibraryCatalog.hideFromRecentlyAdded(videoId: videoId)
+        withAnimation(.easeOut(duration: 0.22)) {
+            songs.removeAll { $0.videoId == videoId }
+        }
     }
 
     private func reload() async {
@@ -741,62 +822,78 @@ private struct LocalTrackGlassRow: View {
     let isDark: Bool
     let primaryInk: Color
     let secondaryInk: Color
+    var deleteTitle: String? = nil
+    var onDelete: (() -> Void)? = nil
     let onTap: () -> Void
     let onMore: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
+        let arabic = LocalLibraryCatalog.isArabic()
+        VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ArtworkImage(song.thumbnailUrl, pixels: 140, cornerRadius: 12, placeholderSymbol: song.isPodcast ? "mic.fill" : "music.note")
-                    .frame(width: 52, height: 52)
+                Button(action: onTap) {
+                    HStack(spacing: 12) {
+                        ArtworkImage(song.thumbnailUrl, pixels: 140, cornerRadius: 12, placeholderSymbol: song.isPodcast ? "mic.fill" : "music.note")
+                            .frame(width: 52, height: 52)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(song.title)
-                        .font(AppTheme.Typeface.styled(.subheadline, .semibold))
-                        .foregroundStyle(isCurrent ? accent : primaryInk)
-                        .lineLimit(1)
-                    Text(song.artist)
-                        .font(AppTheme.Typeface.styled(.caption, .regular))
-                        .foregroundStyle(secondaryInk)
-                        .lineLimit(1)
-                }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(song.title)
+                                .font(AppTheme.Typeface.styled(.subheadline, .semibold))
+                                .foregroundStyle(isCurrent ? accent : primaryInk)
+                                .lineLimit(1)
+                            Text(song.artist)
+                                .font(AppTheme.Typeface.styled(.caption, .regular))
+                                .foregroundStyle(secondaryInk)
+                                .lineLimit(1)
+                        }
 
-                Spacer(minLength: 8)
+                        Spacer(minLength: 8)
 
-                if !trailingText.isEmpty {
-                    Text(trailingText)
-                        .font(AppTheme.Typeface.styled(.caption2, .medium))
-                        .foregroundStyle(secondaryInk)
-                        .lineLimit(1)
-                }
-
-                Button(action: onMore) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(secondaryInk)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Circle())
+                        if !trailingText.isEmpty {
+                            Text(trailingText)
+                                .font(AppTheme.Typeface.styled(.caption2, .medium))
+                                .foregroundStyle(secondaryInk)
+                                .lineLimit(1)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                if let onDelete {
+                    Menu {
+                        Button(role: .destructive, action: onDelete) {
+                            Label(deleteTitle ?? (arabic ? "حذف" : "Delete"), systemImage: "trash")
+                        }
+                        Button(action: onMore) {
+                            Label(arabic ? "خيارات الأغنية" : "Song Options", systemImage: "ellipsis.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(secondaryInk)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button(action: onMore) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(secondaryInk)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(
-                        isCurrent
-                            ? accent.opacity(isDark ? 0.22 : 0.14)
-                            : (isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.46))
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(
-                        isCurrent ? accent.opacity(0.42) : (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.05)),
-                        lineWidth: 0.6
-                    )
-            )
+            .padding(.vertical, 10)
+
+            // Crisp single thin hairline divider directly beneath each row (no white box!)
+            Rectangle()
+                .fill(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.42))
+                .frame(height: 0.6)
         }
-        .buttonStyle(.plain)
     }
 }
 

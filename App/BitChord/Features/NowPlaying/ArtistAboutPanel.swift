@@ -129,6 +129,8 @@ struct ArtistAboutDrawerView: View {
     let isArabic: Bool
     let onShowFullBio: () -> Void
     let onClose: () -> Void
+    var onHeaderDragChanged: ((CGFloat) -> Void)? = nil
+    var onHeaderDragEnded: ((CGFloat, CGFloat) -> Void)? = nil
 
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
@@ -138,34 +140,47 @@ struct ArtistAboutDrawerView: View {
         let artistName = page?.name ?? (loader.resolvedArtistName.isEmpty ? song.artist : loader.resolvedArtistName)
         let listenerText = page?.monthlyListenerCount ?? page?.subscriberCountText
 
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                // Header handle + return to player button
-                HStack {
-                    Button(action: onClose) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(isArabic ? "العودة للمشغّل" : "Back to Player")
-                                .font(AppTheme.Typeface.styled(.system(size: 13), .semibold))
-                        }
-                        .foregroundStyle(.white.opacity(0.90))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Capsule(style: .continuous).fill(Color.white.opacity(0.14)))
+        VStack(spacing: 0) {
+            // Sticky interactive grab bar (1:1 finger tracking downward back to player!)
+            HStack {
+                Button(action: onClose) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(isArabic ? "العودة للمشغّل" : "Back to Player")
+                            .font(AppTheme.Typeface.styled(.system(size: 13), .semibold))
                     }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    Capsule()
-                        .fill(Color.white.opacity(0.32))
-                        .frame(width: 42, height: 4)
-
-                    Spacer()
-                    Color.clear.frame(width: 36, height: 1)
+                    .foregroundStyle(.white.opacity(0.90))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule(style: .continuous).fill(Color.white.opacity(0.14)))
                 }
-                .padding(.top, 2)
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Capsule()
+                    .fill(Color.white.opacity(0.42))
+                    .frame(width: 44, height: 5)
+
+                Spacer()
+                Color.clear.frame(width: 36, height: 1)
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 10)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { value in
+                        onHeaderDragChanged?(value.translation.height)
+                    }
+                    .onEnded { value in
+                        onHeaderDragEnded?(value.translation.height, value.predictedEndTranslation.height)
+                    }
+            )
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
 
                 // About the Artist card (Spotify style)
                 VStack(alignment: .leading, spacing: 0) {
@@ -318,7 +333,8 @@ struct ArtistAboutDrawerView: View {
                         .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.7)
                 )
             }
-            .padding(.bottom, 18)
+                .padding(.bottom, 18)
+            }
         }
         .task(id: song.videoId) {
             await loader.loadIfNeeded(for: song, repository: app.repository)

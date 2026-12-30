@@ -24,6 +24,7 @@ struct RootTabView: View {
     @State private var pinsSectionExpanded = true
     @State private var librarySectionExpanded = true
     @State private var showingBackdropThemeSheet = false
+    @State private var pillLensSwelled = false
     @Namespace private var ipadTopPillNS
     @Namespace private var ipadSidebarNS
     @State private var backdrop = TabBackdropState()
@@ -373,7 +374,15 @@ struct RootTabView: View {
     @ViewBuilder
     private var tabShell: some View {
         let palette = BackdropPalette.resolve(from: settings)
-        let shellDark = router.selectedTab == .search || palette.prefersDarkChrome
+        let userDark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
+        let currentPath = router.path(for: router.selectedTab)
+        let onSettingsRoute = currentPath.contains { route in
+            switch route {
+            case .settings, .settingsCategory: return true
+            default: return false
+            }
+        }
+        let shellDark = (router.selectedTab == .search || onSettingsRoute) ? userDark : palette.prefersDarkChrome
 
         if #available(iOS 26.0, *), horizontalSizeClass != .compact {
             iPadLiquidGlassShell(palette: palette, isDark: shellDark)
@@ -560,8 +569,13 @@ struct RootTabView: View {
         }
 
         return ZStack {
-            HomeBackdropView(pose: backdrop.pose)
-                .ignoresSafeArea()
+            if router.selectedTab == .search {
+                (isDark ? Color.black : Color.white)
+                    .ignoresSafeArea()
+            } else {
+                HomeBackdropView(pose: backdrop.pose)
+                    .ignoresSafeArea()
+            }
 
             activeIPadStack
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -688,9 +702,27 @@ struct RootTabView: View {
     private func iPadFloatingTopPill(palette: BackdropPalette, isDark: Bool, reduceMotion: Bool,
                                      onToggleSidebar: @escaping () -> Void) -> some View {
         let activeInk = isDark ? palette.lightColor : palette.accentColor
-        let inactiveInk = isDark ? Color.white.opacity(0.82) : Color.primary.opacity(0.82)
-        let activeFill = palette.accentColor.opacity(isDark ? 0.34 : 0.20)
+        let inactiveInk = isDark ? Color.white.opacity(0.84) : Color.primary.opacity(0.84)
+        let lensTint = palette.accentColor.opacity(isDark ? 0.28 : 0.16)
         let pillTint = isDark ? Color.black.opacity(0.24) : palette.lightColor.opacity(0.10)
+        let lensScaleX: CGFloat = (!reduceMotion && pillLensSwelled) ? 1.18 : 1.0
+        let lensScaleY: CGFloat = (!reduceMotion && pillLensSwelled) ? 1.24 : 1.0
+        let triggerLens = { (target: SidebarTab) in
+            if target != activeSidebarTab && !reduceMotion {
+                withAnimation(.spring(response: 0.20, dampingFraction: 0.68)) {
+                    pillLensSwelled = true
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(190))
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+                        pillLensSwelled = false
+                    }
+                }
+            }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.78)) {
+                selectSidebarDestination(target)
+            }
+        }
         let items: [(id: String, title: String, target: SidebarTab, isActive: Bool)] = [
             ("home", AppTab.home.title, .home, activeSidebarTab == .home),
             ("radio", AppTab.radio.title, .radio, activeSidebarTab == .radio),
@@ -700,7 +732,7 @@ struct RootTabView: View {
             ("playlists", L10n.playlists, .playlists, activeSidebarTab == .playlists || activeSidebarTab == .library)
         ]
 
-        return GlassEffectContainer(spacing: 10) {
+        return GlassEffectContainer(spacing: 4) {
             HStack(spacing: 2) {
                 Button(action: onToggleSidebar) {
                     Image(systemName: "sidebar.leading")
@@ -720,7 +752,7 @@ struct RootTabView: View {
 
                 ForEach(items, id: \.id) { item in
                     Button {
-                        selectSidebarDestination(item.target)
+                        triggerLens(item.target)
                     } label: {
                         Text(item.title)
                             .font(AppTheme.Typeface.styled(.system(size: 14), item.isActive ? .semibold : .medium))
@@ -731,18 +763,19 @@ struct RootTabView: View {
                             .background {
                                 if item.isActive {
                                     Capsule(style: .continuous)
-                                        .fill(activeFill)
-                                        .matchedGeometryEffect(id: "ipadTopPillActive", in: ipadTopPillNS)
+                                        .fill(Color.clear)
+                                        .glassEffect(.regular.tint(lensTint).interactive(), in: Capsule(style: .continuous))
+                                        .glassEffectID("ipadTopPillLens", in: ipadTopPillNS)
+                                        .scaleEffect(x: lensScaleX, y: lensScaleY)
                                 }
                             }
                             .contentShape(Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .animation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.84), value: activeSidebarTab)
                 }
 
                 Button {
-                    selectSidebarDestination(.search)
+                    triggerLens(.search)
                 } label: {
                     Image(systemName: AppSymbol.search)
                         .font(.system(size: 15, weight: activeSidebarTab == .search ? .semibold : .medium))
@@ -751,8 +784,10 @@ struct RootTabView: View {
                         .background {
                             if activeSidebarTab == .search {
                                 Capsule(style: .continuous)
-                                    .fill(activeFill)
-                                    .matchedGeometryEffect(id: "ipadTopPillActive", in: ipadTopPillNS)
+                                    .fill(Color.clear)
+                                    .glassEffect(.regular.tint(lensTint).interactive(), in: Capsule(style: .continuous))
+                                    .glassEffectID("ipadTopPillLens", in: ipadTopPillNS)
+                                    .scaleEffect(x: lensScaleX, y: lensScaleY)
                             }
                         }
                         .contentShape(Capsule(style: .continuous))
@@ -763,7 +798,7 @@ struct RootTabView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .glassEffect(.regular.tint(pillTint).interactive(), in: Capsule(style: .continuous))
+            .glassEffect(.regular.tint(pillTint), in: Capsule(style: .continuous))
         }
     }
 
@@ -1346,22 +1381,32 @@ private struct TabBackdropModifier: ViewModifier {
     var drawsBackdrop: Bool = true
     @Environment(TabBackdropState.self) private var backdrop: TabBackdropState?
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var systemColorScheme
 
     @ViewBuilder
     func body(content: Content) -> some View {
         let currentPose = backdrop?.pose ?? .forStage(stage)
         let palette = BackdropPalette.resolve(from: settings)
-        let isDark = stage == .search || palette.prefersDarkChrome
+        let userDark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
+        let isDark = stage == .search ? userDark : palette.prefersDarkChrome
         if drawsBackdrop {
             content
                 .background {
-                    if #available(iOS 26.0, *) {
+                    if stage == .search {
+                        (isDark ? Color.black : Color.white)
+                            .ignoresSafeArea()
+                    } else if #available(iOS 26.0, *) {
                         HomeBackdropView(pose: currentPose)
                             .backgroundExtensionEffect()
                     } else {
                         HomeBackdropView(pose: currentPose)
                     }
                 }
+                .environment(\.colorScheme, isDark ? .dark : .light)
+                .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
+        } else if stage == .search {
+            content
+                .background((isDark ? Color.black : Color.white).ignoresSafeArea())
                 .environment(\.colorScheme, isDark ? .dark : .light)
                 .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
         } else if #available(iOS 18.0, *) {
