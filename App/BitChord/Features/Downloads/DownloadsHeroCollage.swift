@@ -2,22 +2,21 @@ import BitChordCore
 import Downloads
 import SwiftUI
 
-// MARK: - Always-Random Per-Launch Poster Sampler
+// MARK: - Distinct Per-Tab & Per-Visit Random Poster Sampler
 
-/// Picks 15 random unique artwork URLs from across the entire app (library, history,
-/// favorites, playlists, home shelves, and downloads). Re-shuffles on every app launch.
+/// Picks 15 random artwork URLs from across the app.
+/// Each tab (`التنزيلات` / `الفنانون` / `الألبومات`) gets its own distinct random selection
+/// via a unique tab `salt`, and `sessionSeed` refreshes every time the view is entered or the app relaunches.
 enum DownloadsCollageSampler {
     static let slotCount = 15
-    private static let launchSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
 
-    static func sampleRandom(from rawPool: [String], salt: UInt64 = 0) -> [String?] {
+    static func sampleRandom(from rawPool: [String], salt: UInt64, sessionSeed: UInt64) -> [String?] {
         let unique = uniqueNonEmpty(rawPool)
         guard !unique.isEmpty else {
             return Array(repeating: nil, count: slotCount)
         }
-        let shuffled = seededShuffle(unique, seed: launchSeed ^ salt)
+        let shuffled = seededShuffle(unique, seed: sessionSeed ^ salt)
         var out: [String?] = Array(shuffled.prefix(slotCount)).map { Optional($0) }
-        // If the entire app currently has fewer than 15 cached posters, softly cycle them so all 15 slots stay rich.
         var cycle = 0
         while out.count < slotCount {
             out.append(shuffled[cycle % shuffled.count])
@@ -77,7 +76,7 @@ struct DownloadsHeroCollage: View {
             collageColumn(indices: [4, 9, 14], urls: filled, yOffset: -10)
         }
         .rotationEffect(.degrees(-16))
-        .offset(x: -22, y: -12)
+        .offset(x: -22, y: -14)
         .frame(width: 495, height: 320, alignment: .leading)
         .clipped()
         .mask(horizontalFadeMask)
@@ -149,7 +148,8 @@ struct DownloadsHeroCollage: View {
     }
 }
 
-// MARK: - Luxury Right-Side Vertical Tab Cards (Bottom-to-Top: 1=التنزيلات, 2=الفنانون, 3=الألبومات)
+// MARK: - Unified Translucent Glass Tab Dock (Completely New Look, Same Spacious Footprint)
+// Bottom-to-Top: 1=التنزيلات (bottom), 2=الفنانون (middle), 3=الألبومات (top)
 
 struct DownloadsVerticalTabRail: View {
     let tabs: [LocalMusicState.Tab]
@@ -158,6 +158,7 @@ struct DownloadsVerticalTabRail: View {
     let onSelect: (LocalMusicState.Tab) -> Void
 
     @Environment(AppSettings.self) private var settings
+    @Namespace private var activePillNS
 
     /// Ordered top-to-bottom so visually: bottom = 1 (التنزيلات), middle = 2 (الفنانون), top = 3 (الألبومات).
     private var orderedTopToBottom: [LocalMusicState.Tab] {
@@ -175,88 +176,112 @@ struct DownloadsVerticalTabRail: View {
         }
     }
 
-    private func countSubtitle(for tab: LocalMusicState.Tab) -> String? {
-        guard let count = counts[tab], count > 0 else { return nil }
-        let arabic = LanguageBundle.locale.language.languageCode?.identifier == "ar"
-        switch tab {
-        case .songs: return arabic ? "\(count) أغنية" : "\(count) songs"
-        case .artists: return arabic ? "\(count) فنان" : "\(count) artists"
-        case .albums: return arabic ? "\(count) ألبوم" : "\(count) albums"
-        default: return nil
-        }
-    }
-
     var body: some View {
-        VStack(alignment: .trailing, spacing: 11) {
-            ForEach(orderedTopToBottom) { tab in
-                tabCard(tab)
+        let palette = BackdropPalette.resolve(from: settings)
+        let dark = palette.prefersDarkChrome
+        let dockShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+
+        VStack(spacing: 0) {
+            ForEach(Array(orderedTopToBottom.enumerated()), id: \.element.id) { idx, tab in
+                dockRow(tab, palette: palette, dark: dark)
+                if idx < orderedTopToBottom.count - 1 {
+                    Rectangle()
+                        .fill(Color.primary.opacity(dark ? 0.10 : 0.08))
+                        .frame(height: 0.6)
+                        .padding(.horizontal, 18)
+                        .opacity(selection == tab || selection == orderedTopToBottom[idx + 1] ? 0 : 1)
+                }
             }
         }
+        .padding(7)
+        .frame(width: 222)
+        .background {
+            dockShape
+                .fill(dark ? Color.black.opacity(0.30) : Color.black.opacity(0.055))
+        }
+        .liquidGlassSurface(
+            in: dockShape,
+            interactive: false,
+            tint: dark ? Color.white.opacity(0.06) : Color.white.opacity(0.14),
+            reduceBlur: settings.reduceDynamicBlur
+        )
+        .overlay(
+            dockShape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(dark ? 0.28 : 0.56),
+                        Color.white.opacity(dark ? 0.06 : 0.14),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.9
+            )
+        )
+        .shadow(color: .black.opacity(dark ? 0.30 : 0.08), radius: 20, y: 10)
         .accessibilityElement(children: .contain)
     }
 
-    private func tabCard(_ tab: LocalMusicState.Tab) -> some View {
+    private func dockRow(_ tab: LocalMusicState.Tab, palette: BackdropPalette, dark: Bool) -> some View {
         let active = tab == selection
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let palette = BackdropPalette.resolve(from: settings)
+        let pillShape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        let count = counts[tab] ?? 0
 
         return Button {
             if tab != selection { Haptics.shared.play(.select) }
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
                 onSelect(tab)
             }
         } label: {
-            HStack(spacing: 12) {
+            ZStack {
                 if active {
-                    Capsule()
-                        .fill(palette.accentColor)
-                        .frame(width: 4, height: 24)
+                    pillShape
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    palette.accentColor.opacity(dark ? 0.52 : 0.88),
+                                    palette.accentColor.opacity(dark ? 0.30 : 0.68),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(
+                            pillShape.strokeBorder(Color.white.opacity(0.34), lineWidth: 0.7)
+                        )
+                        .shadow(color: palette.accentColor.opacity(0.28), radius: 10, y: 4)
+                        .matchedGeometryEffect(id: "downloadsActiveDockPill", in: activePillNS)
                 }
 
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(label(for: tab))
-                        .font(.system(size: 16.5, weight: active ? .bold : .semibold))
-                        .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.76))
-                        .lineLimit(1)
-                    if let sub = countSubtitle(for: tab) {
-                        Text(sub)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(active ? Color.primary.opacity(0.68) : Color.primary.opacity(0.48))
-                            .lineLimit(1)
+                HStack(spacing: 12) {
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(active ? Color.white.opacity(0.95) : Color.primary.opacity(0.55))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule()
+                                    .fill(active ? Color.white.opacity(0.22) : Color.primary.opacity(0.08))
+                            )
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
 
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(active ? palette.accentColor.opacity(0.24) : Color.primary.opacity(0.08))
-                        .frame(width: 38, height: 38)
+                    Spacer(minLength: 4)
+
+                    Text(label(for: tab))
+                        .font(.system(size: 16.5, weight: active ? .bold : .medium))
+                        .foregroundStyle(active ? Color.white : Color.primary.opacity(0.78))
+                        .lineLimit(1)
+
                     Image(systemName: tab.symbol)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(active ? palette.accentColor : Color.primary.opacity(0.70))
+                        .font(.system(size: 16, weight: active ? .bold : .medium))
+                        .foregroundStyle(active ? Color.white : Color.primary.opacity(0.62))
+                        .frame(width: 24)
                 }
+                .padding(.horizontal, 14)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(width: 210, height: 60, alignment: .trailing)
-            .background {
-                if active {
-                    shape.fill(Color.white.opacity(palette.prefersDarkChrome ? 0.14 : 0.44))
-                }
-            }
-            .liquidGlassSurface(
-                in: shape,
-                interactive: true,
-                tint: active ? palette.accentColor.opacity(0.14) : Color.white.opacity(palette.prefersDarkChrome ? 0.04 : 0.14),
-                reduceBlur: settings.reduceDynamicBlur
-            )
-            .overlay(
-                shape.strokeBorder(
-                    active ? Color.white.opacity(palette.prefersDarkChrome ? 0.42 : 0.78) : Color.white.opacity(palette.prefersDarkChrome ? 0.14 : 0.34),
-                    lineWidth: active ? 1.15 : 0.7
-                )
-            )
-            .shadow(color: .black.opacity(active ? 0.14 : 0.06), radius: active ? 14 : 6, y: active ? 6 : 3)
+            .frame(height: 58)
+            .contentShape(pillShape)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? [.isSelected] : [])

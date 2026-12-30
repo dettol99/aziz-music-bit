@@ -256,6 +256,7 @@ struct LocalMusicView: View {
     @State private var searching = false
     @State private var showNavTitle = false
     @State private var fallbackArtworkPool: [String] = []
+    @State private var collageSessionSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
     @State private var expandedAlbumSongs: [Song]?
     @State private var loadingExpandedAlbum = false
     @State private var qualityOverrides: [String: LocalLibraryListing.QualityRank] = [:]
@@ -410,7 +411,12 @@ struct LocalMusicView: View {
                 FolderBackdrop()
             }
         }
-        .navigationTitle(showsBackdrop && (showNavTitle || state.isSelecting || state.inDrillDown) ? title : "")
+        .navigationTitle(showNavTitle || state.isSelecting || state.inDrillDown ? title : "")
+        .onAppear {
+            if state.isDownloads {
+                collageSessionSeed = UInt64.random(in: 1...UInt64.max)
+            }
+        }
         .task(id: state.isDownloads) {
             guard state.isDownloads else { return }
             let catalog = await LocalLibraryCatalog.allLibrarySongs(model: model)
@@ -806,7 +812,13 @@ struct LocalMusicView: View {
         pool.append(contentsOf: listing.songs.compactMap(\.thumbnailUrl))
         pool.append(contentsOf: listing.albums.compactMap { $0.thumbnailUrl ?? $0.songs.lazy.compactMap(\.thumbnailUrl).first })
         pool.append(contentsOf: listing.artists.compactMap { $0.songs.lazy.compactMap(\.thumbnailUrl).first })
-        return DownloadsCollageSampler.sampleRandom(from: pool)
+        let salt: UInt64
+        switch state.tab {
+        case .artists: salt = 0x2222_BBBB_8888_2222
+        case .albums: salt = 0x3333_CCCC_9999_3333
+        default: salt = 0x1111_AAAA_7777_1111
+        }
+        return DownloadsCollageSampler.sampleRandom(from: pool, salt: salt, sessionSeed: collageSessionSeed)
     }
 
     private func downloadsHeroHeader(listing: LocalMusicListing, containerSize: CGSize) -> some View {
@@ -823,21 +835,24 @@ struct LocalMusicView: View {
         ]
 
         return ZStack(alignment: .bottomLeading) {
-            // Left-side HBO Max–style 15-card tilted fading collage (always random app posters!)
+            // Left-side HBO Max–style 15-card tilted fading collage (unique random set per tab + refreshes on re-entry!)
             HStack(spacing: 0) {
                 DownloadsHeroCollage(urls: downloadsCollageURLs(for: listing), tab: state.tab)
+                    .id("\(state.tab.rawValue)-\(collageSessionSeed)")
+                    .transition(.opacity)
                     .mask(
                         LinearGradient(
                             stops: [
                                 .init(color: .white, location: 0.0),
-                                .init(color: .white, location: 0.58),
-                                .init(color: .white.opacity(0.28), location: 0.80),
-                                .init(color: .clear, location: 0.98),
+                                .init(color: .white, location: 0.42),
+                                .init(color: .white.opacity(0.24), location: 0.68),
+                                .init(color: .clear, location: 0.88),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
+                    .animation(.easeInOut(duration: 0.35), value: state.tab)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

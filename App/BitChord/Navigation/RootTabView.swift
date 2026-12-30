@@ -21,7 +21,6 @@ struct RootTabView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var activeSidebarTab: SidebarTab = .home
     @State private var ipadSidebarOpen = false
-    @State private var floatingSubpageTitle: String = ""
     @State private var pinsSectionExpanded = true
     @State private var librarySectionExpanded = true
     @State private var showingBackdropThemeSheet = false
@@ -579,15 +578,7 @@ struct RootTabView: View {
 
             activeIPadStack
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(
-                    IPadNavBarTitleInterceptor { title in
-                        if floatingSubpageTitle != title {
-                            floatingSubpageTitle = title
-                        }
-                    }
-                    .frame(width: 0, height: 0)
-                    .allowsHitTesting(false)
-                )
+                .safeAreaPadding(.top, 46)
 
             if ipadSidebarOpen {
                 Color.clear
@@ -603,38 +594,14 @@ struct RootTabView: View {
         }
         .overlay(alignment: .top) {
             if !ipadSidebarOpen {
-                VStack(spacing: 6) {
-                    iPadFloatingTopPill(
-                        palette: palette,
-                        isDark: isDark,
-                        reduceMotion: reduceMotion,
-                        onToggleSidebar: toggleSidebar
-                    )
-                    .padding(.top, 4)
-                    .padding(.horizontal, 108)
-
-                    if !floatingSubpageTitle.isEmpty {
-                        Text(floatingSubpageTitle)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.92) : Color.black.opacity(0.84))
-                            .lineLimit(1)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 5)
-                            .liquidGlassSurface(
-                                in: Capsule(style: .continuous),
-                                interactive: false,
-                                tint: isDark ? Color.white.opacity(0.10) : Color.white.opacity(0.42),
-                                reduceBlur: settings.reduceDynamicBlur
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Color.white.opacity(isDark ? 0.16 : 0.48), lineWidth: 0.6)
-                            )
-                            .allowsHitTesting(false)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                }
-                .animation(.easeInOut(duration: 0.18), value: floatingSubpageTitle)
+                iPadFloatingTopPill(
+                    palette: palette,
+                    isDark: isDark,
+                    reduceMotion: reduceMotion,
+                    onToggleSidebar: toggleSidebar
+                )
+                .padding(.top, 4)
+                .padding(.horizontal, 108)
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
@@ -1710,134 +1677,6 @@ private struct NativeAppleGlassSegmentedBar: UIViewRepresentable {
         @objc func valueChanged(_ sender: UISegmentedControl) {
             guard sender.selectedSegmentIndex != UISegmentedControl.noSegment else { return }
             onSelect(sender.selectedSegmentIndex)
-        }
-    }
-}
-
-/// Prevents UIKit's inline UINavigationBar title from colliding behind `iPadFloatingTopPill`
-/// across all pushed screens (`استكشاف`, `الفنانون`, `الألبومات`, `السجل`, etc.) while reporting
-/// the live top-screen title so the shell draws it neatly underneath the floating tabs pill.
-private struct IPadNavBarTitleInterceptor: UIViewRepresentable {
-    let onTitleChange: (String) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onTitleChange: onTitleChange)
-    }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.isHidden = true
-        view.isUserInteractionEnabled = false
-        context.coordinator.attach(to: view)
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.onTitleChange = onTitleChange
-        context.coordinator.sync()
-    }
-
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
-        coordinator.stop()
-    }
-
-    @MainActor
-    final class Coordinator: NSObject {
-        var onTitleChange: (String) -> Void
-        private weak var hostView: UIView?
-        nonisolated(unsafe) private var timer: Timer?
-        private var lastTitle: String = ""
-
-        init(onTitleChange: @escaping (String) -> Void) {
-            self.onTitleChange = onTitleChange
-        }
-
-        func attach(to view: UIView) {
-            hostView = view
-            timer?.invalidate()
-            timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.sync()
-                }
-            }
-            DispatchQueue.main.async { [weak self] in
-                self?.sync()
-            }
-        }
-
-        func stop() {
-            timer?.invalidate()
-            timer = nil
-        }
-
-        deinit {
-            timer?.invalidate()
-        }
-
-        func sync() {
-            guard let window = hostView?.window ?? UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .flatMap(\.windows)
-                .first(where: \.isKeyWindow),
-                  let root = window.rootViewController else {
-                return
-            }
-            var navs: [UINavigationController] = []
-            collectNavControllers(from: root, into: &navs)
-
-            // Hide only the colliding inline center title text while leaving bar buttons & large titles intact.
-            for nav in navs {
-                let bar = nav.navigationBar
-                hideInlineTitle(on: bar)
-            }
-
-            let activeTitle = navs.last?.topViewController.flatMap { vc -> String? in
-                let raw = (vc.navigationItem.title ?? vc.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                return raw.isEmpty ? nil : raw
-            } ?? ""
-
-            if activeTitle != lastTitle {
-                lastTitle = activeTitle
-                let callback = onTitleChange
-                DispatchQueue.main.async {
-                    callback(activeTitle)
-                }
-            }
-        }
-
-        private func hideInlineTitle(on bar: UINavigationBar) {
-            func clearInline(_ source: UINavigationBarAppearance?) -> UINavigationBarAppearance {
-                let copy = source.map { $0.copy() as! UINavigationBarAppearance } ?? UINavigationBarAppearance()
-                copy.configureWithTransparentBackground()
-                copy.titleTextAttributes = [.foregroundColor: UIColor.clear]
-                return copy
-            }
-            let currentStandard = bar.standardAppearance
-            let isAlreadyClear = (currentStandard.titleTextAttributes[.foregroundColor] as? UIColor) == UIColor.clear
-            if !isAlreadyClear {
-                let clean = clearInline(currentStandard)
-                bar.standardAppearance = clean
-                bar.compactAppearance = clean
-                bar.scrollEdgeAppearance = clean
-                if #available(iOS 15.0, *) {
-                    bar.compactScrollEdgeAppearance = clean
-                }
-            }
-        }
-
-        private func collectNavControllers(from vc: UIViewController, into out: inout [UINavigationController]) {
-            if let presented = vc.presentedViewController {
-                // Skip modal sheets so they keep their own native navigation title.
-                _ = presented
-            }
-            if let nav = vc as? UINavigationController {
-                if !nav.view.isHidden && nav.view.alpha > 0.01 {
-                    out.append(nav)
-                }
-            }
-            for child in vc.children {
-                collectNavControllers(from: child, into: &out)
-            }
         }
     }
 }
