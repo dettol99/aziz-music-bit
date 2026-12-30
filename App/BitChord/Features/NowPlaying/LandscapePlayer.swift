@@ -109,62 +109,66 @@ struct LandscapePlayer: View {
         let drawerAnim: Animation = reduceMotion
             ? .linear(duration: 0.16)
             : .spring(response: 0.40, dampingFraction: 0.86)
-        let drawerTravel = max(size.height * 0.58, 360)
-        let controlsFade = Double(max(0, 1 - drawerProgress * 1.65))
-        let sleeveFade = Double(max(0, 1 - drawerProgress * 1.50))
-        let drawerOpacity = Double(min(1, drawerProgress * 1.45))
+        // Lower deck sits BELOW the fixed sleeve: controls finish fading BEFORE drawer text enters (zero overlap!).
+        let drawerTravel = max(size.height * 0.46, 280)
+        let controlsFade = Double(max(0, 1 - drawerProgress * 2.25))
+        let drawerOpacity = Double(min(1, max(0, (drawerProgress - 0.18) * 1.55)))
 
         ZStack(alignment: .top) {
             PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song), isPlaying: player.isPlaying, reduceMotion: reduceMotion)
                 .dockFade()
             // OctaveBackdrop alone: canvas overlay washed the sky purple/pink (build54 proof).
             HStack(spacing: 0) {
-                // Left column: artwork + controls fade smoothly 1:1 with finger drag as Artist About cards rise.
-                ZStack(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        GeometryReader { geo in
-                            let side = min(geo.size.width, geo.size.height)
-                            sleeve(side: side)
-                                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-                        }
-                        Spacer().frame(height: compact ? 8 : 16)
-                        leftControls(compact: compact, drawerTravel: drawerTravel, reduceMotion: reduceMotion, controlsFade: controlsFade)
+                // Left column: FIXED sleeve ALWAYS stays visible at top; ONLY the lower deck switches 1:1 with finger drag.
+                VStack(spacing: 0) {
+                    GeometryReader { geo in
+                        let maxSleeve = drawerProgress > 0.01
+                            ? min(geo.size.width, geo.size.height)
+                            : min(geo.size.width, geo.size.height)
+                        sleeve(side: maxSleeve)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
-                    .opacity(sleeveFade)
-                    .scaleEffect(1 - 0.065 * drawerProgress, anchor: .top)
-                    .offset(y: -34 * drawerProgress)
-                    .allowsHitTesting(drawerProgress < 0.25)
+                    .frame(height: min(max(size.height * (compact ? 0.34 : 0.40), 190), 340))
 
-                    if !song.isPodcast {
-                        ArtistAboutDrawerView(
-                            song: song,
-                            loader: artistLoader,
-                            isArabic: isArabicUI,
-                            onShowFullBio: {
-                                Haptics.shared.play(.select)
-                                withAnimation(drawerAnim) {
-                                    showingArtistBioDetail = true
+                    Spacer().frame(height: compact ? 8 : 14)
+
+                    // Isolated clipped lower deck (ZERO text/button overlap at ANY drag position!)
+                    ZStack(alignment: .top) {
+                        leftControls(compact: compact, drawerTravel: drawerTravel, reduceMotion: reduceMotion, controlsFade: controlsFade)
+                            .opacity(controlsFade)
+                            .offset(y: -14 * drawerProgress)
+                            .allowsHitTesting(drawerProgress < 0.25)
+
+                        if !song.isPodcast {
+                            ArtistAboutDrawerView(
+                                song: song,
+                                loader: artistLoader,
+                                isArabic: isArabicUI,
+                                onShowFullBio: {
+                                    Haptics.shared.play(.select)
+                                    withAnimation(drawerAnim) {
+                                        showingArtistBioDetail = true
+                                    }
+                                },
+                                onClose: {
+                                    Haptics.shared.play(.tap)
+                                    settleDrawer(open: false, reduceMotion: reduceMotion)
+                                },
+                                onHeaderDragChanged: { dy in
+                                    handleDrawerDragChanged(dy, travel: drawerTravel)
+                                },
+                                onHeaderDragEnded: { dy, predY in
+                                    handleDrawerDragEnded(dy, predictedY: predY, travel: drawerTravel, reduceMotion: reduceMotion)
                                 }
-                            },
-                            onClose: {
-                                Haptics.shared.play(.tap)
-                                settleDrawer(open: false, reduceMotion: reduceMotion)
-                            },
-                            onHeaderDragChanged: { dy in
-                                handleDrawerDragChanged(dy, travel: drawerTravel)
-                            },
-                            onHeaderDragEnded: { dy, predY in
-                                handleDrawerDragEnded(dy, predictedY: predY, travel: drawerTravel, reduceMotion: reduceMotion)
-                            }
-                        )
-                        .padding(.top, 10)
-                        .opacity(drawerOpacity)
-                        .offset(y: (1 - drawerProgress) * drawerTravel)
-                        .scaleEffect(0.96 + 0.04 * drawerProgress, anchor: .bottom)
-                        .allowsHitTesting(drawerProgress > 0.35)
+                            )
+                            .opacity(drawerOpacity)
+                            .offset(y: (1 - drawerProgress) * drawerTravel)
+                            .allowsHitTesting(drawerProgress > 0.35)
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipped()
                 }
-                .clipped()
                 .padding(.horizontal, gutter)
                 .frame(width: min(max(size.width * 0.44, 360), 620))
 
@@ -357,16 +361,13 @@ struct LandscapePlayer: View {
                     .docked(open: rect, shape: ArtworkShape(corner: 14, castsShadow: image != nil), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
-                    .opacity(Double(max(0, 1 - drawerProgress * 1.50)))
-                    .scaleEffect(1 - 0.065 * drawerProgress, anchor: .top)
-                    .offset(y: -34 * drawerProgress)
                     .allowsHitTesting(false)
                     ArtworkFootOverlay(
                         song: song,
                         model: model,
                         rect: rect,
                         pose: pose,
-                        visible: !model.panes.panelOpen && drawerProgress < 0.20
+                        visible: !model.panes.panelOpen
                     )
                 }
             }
@@ -393,8 +394,6 @@ struct LandscapePlayer: View {
                 Spacer().frame(height: compact ? 2 : 6)
                 PlayerActions(song: song, model: model)
             }
-            .opacity(controlsFade)
-            .offset(y: -18 * drawerProgress)
 
             if !song.isPodcast {
                 ArtistAboutPeekStrip(artistName: artistShortName, isArabic: isArabicUI) {

@@ -24,7 +24,6 @@ struct RootTabView: View {
     @State private var pinsSectionExpanded = true
     @State private var librarySectionExpanded = true
     @State private var showingBackdropThemeSheet = false
-    @State private var pillLensSwelled = false
     @Namespace private var ipadTopPillNS
     @Namespace private var ipadSidebarNS
     @State private var backdrop = TabBackdropState()
@@ -701,104 +700,70 @@ struct RootTabView: View {
     @available(iOS 26.0, *)
     private func iPadFloatingTopPill(palette: BackdropPalette, isDark: Bool, reduceMotion: Bool,
                                      onToggleSidebar: @escaping () -> Void) -> some View {
+        let inactiveInk = isDark ? Color.white.opacity(0.88) : Color.primary.opacity(0.86)
         let activeInk = isDark ? palette.lightColor : palette.accentColor
-        let inactiveInk = isDark ? Color.white.opacity(0.84) : Color.primary.opacity(0.84)
-        let lensTint = palette.accentColor.opacity(isDark ? 0.28 : 0.16)
-        let pillTint = isDark ? Color.black.opacity(0.24) : palette.lightColor.opacity(0.10)
-        let lensScaleX: CGFloat = (!reduceMotion && pillLensSwelled) ? 1.18 : 1.0
-        let lensScaleY: CGFloat = (!reduceMotion && pillLensSwelled) ? 1.24 : 1.0
-        let triggerLens = { (target: SidebarTab) in
-            if target != activeSidebarTab && !reduceMotion {
-                withAnimation(.spring(response: 0.20, dampingFraction: 0.68)) {
-                    pillLensSwelled = true
-                }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(190))
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
-                        pillLensSwelled = false
-                    }
-                }
-            }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.78)) {
-                selectSidebarDestination(target)
-            }
-        }
-        let items: [(id: String, title: String, target: SidebarTab, isActive: Bool)] = [
-            ("home", AppTab.home.title, .home, activeSidebarTab == .home),
-            ("radio", AppTab.radio.title, .radio, activeSidebarTab == .radio),
-            ("explore", AppTab.explore.title, .explore, activeSidebarTab == .explore),
-            ("podcasts", isArabicLocale ? "البودكاست" : "Podcasts", .podcasts, activeSidebarTab == .podcasts),
-            ("library", AppTab.library.title, .albums, activeSidebarTab.isLibrarySubItem && activeSidebarTab != .podcasts),
-            ("playlists", L10n.playlists, .playlists, activeSidebarTab == .playlists || activeSidebarTab == .library)
+        let items: [(id: String, title: String, target: SidebarTab)] = [
+            ("home", AppTab.home.title, .home),
+            ("radio", AppTab.radio.title, .radio),
+            ("explore", AppTab.explore.title, .explore),
+            ("podcasts", isArabicLocale ? "البودكاست" : "Podcasts", .podcasts),
+            ("library", AppTab.library.title, .albums),
+            ("playlists", L10n.playlists, .playlists)
         ]
+        let selectedIndex: Int = {
+            switch activeSidebarTab {
+            case .home: return 0
+            case .radio: return 1
+            case .explore: return 2
+            case .podcasts: return 3
+            case .playlists, .library: return 5
+            case .search: return UISegmentedControl.noSegment
+            default: return 4
+            }
+        }()
+        let isRTL = layoutDirection == .rightToLeft || isArabicLocale
 
-        return GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 2) {
+        return GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
                 Button(action: onToggleSidebar) {
                     Image(systemName: "sidebar.leading")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(inactiveInk)
-                        .frame(width: 34, height: 32)
-                        .contentShape(Capsule(style: .continuous))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
                 .accessibilityLabel(L10n.library)
                 .accessibilityIdentifier("ipad.sidebar.toggle")
 
-                Capsule()
-                    .fill(Color.primary.opacity(isDark ? 0.18 : 0.12))
-                    .frame(width: 1, height: 18)
-                    .padding(.horizontal, 4)
-
-                ForEach(items, id: \.id) { item in
-                    Button {
-                        triggerLens(item.target)
-                    } label: {
-                        Text(item.title)
-                            .font(AppTheme.Typeface.styled(.system(size: 14), item.isActive ? .semibold : .medium))
-                            .foregroundStyle(item.isActive ? activeInk : inactiveInk)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background {
-                                if item.isActive {
-                                    Capsule(style: .continuous)
-                                        .fill(Color.clear)
-                                        .glassEffect(.regular.tint(lensTint).interactive(), in: Capsule(style: .continuous))
-                                        .glassEffectID("ipadTopPillLens", in: ipadTopPillNS)
-                                        .scaleEffect(x: lensScaleX, y: lensScaleY)
-                                }
-                            }
-                            .contentShape(Capsule(style: .continuous))
+                NativeAppleGlassSegmentedBar(
+                    titles: items.map(\.title),
+                    selectedIndex: selectedIndex,
+                    isDark: isDark,
+                    isRTL: isRTL,
+                    onSelect: { idx in
+                        guard items.indices.contains(idx) else { return }
+                        selectSidebarDestination(items[idx].target)
                     }
-                    .buttonStyle(.plain)
-                }
+                )
+                .frame(height: 40)
+                .fixedSize(horizontal: true, vertical: false)
 
                 Button {
-                    triggerLens(.search)
+                    selectSidebarDestination(.search)
                 } label: {
                     Image(systemName: AppSymbol.search)
-                        .font(.system(size: 15, weight: activeSidebarTab == .search ? .semibold : .medium))
+                        .font(.system(size: 16, weight: activeSidebarTab == .search ? .semibold : .medium))
                         .foregroundStyle(activeSidebarTab == .search ? activeInk : inactiveInk)
-                        .frame(width: 36, height: 32)
-                        .background {
-                            if activeSidebarTab == .search {
-                                Capsule(style: .continuous)
-                                    .fill(Color.clear)
-                                    .glassEffect(.regular.tint(lensTint).interactive(), in: Capsule(style: .continuous))
-                                    .glassEffectID("ipadTopPillLens", in: ipadTopPillNS)
-                                    .scaleEffect(x: lensScaleX, y: lensScaleY)
-                            }
-                        }
-                        .contentShape(Capsule(style: .continuous))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
                 .accessibilityLabel(AppTab.search.title)
                 .accessibilityIdentifier("ipad.topPill.search")
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .glassEffect(.regular.tint(pillTint), in: Capsule(style: .continuous))
         }
     }
 
@@ -1641,6 +1606,76 @@ struct SheetDestination: View {
             )
             .presentationBackground { PlayerSheetGlassBackdrop(tintWash: washTint) }
             .preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Official Apple UIKit `UISegmentedControl` — on iPadOS 26 the system automatically renders its
+/// genuine Liquid Glass capsule and interactive optical magnifying droplet lens on tap and drag.
+private struct NativeAppleGlassSegmentedBar: UIViewRepresentable {
+    let titles: [String]
+    let selectedIndex: Int
+    let isDark: Bool
+    let isRTL: Bool
+    let onSelect: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSelect: onSelect)
+    }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: titles)
+        control.apportionsSegmentWidthsByContent = true
+        control.selectedSegmentIndex = selectedIndex
+        control.semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
+        control.overrideUserInterfaceStyle = isDark ? .dark : .light
+        control.addTarget(context.coordinator, action: #selector(Coordinator.valueChanged(_:)), for: .valueChanged)
+        applyTypography(to: control, isDark: isDark)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.onSelect = onSelect
+        let currentTitles = (0..<control.numberOfSegments).compactMap { control.titleForSegment(at: $0) }
+        if currentTitles != titles {
+            control.removeAllSegments()
+            for (idx, title) in titles.enumerated() {
+                control.insertSegment(withTitle: title, at: idx, animated: false)
+            }
+            control.apportionsSegmentWidthsByContent = true
+        }
+        control.semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
+        control.overrideUserInterfaceStyle = isDark ? .dark : .light
+        applyTypography(to: control, isDark: isDark)
+        if control.selectedSegmentIndex != selectedIndex {
+            control.selectedSegmentIndex = selectedIndex
+        }
+    }
+
+    private func applyTypography(to control: UISegmentedControl, isDark: Bool) {
+        let normalColor: UIColor = isDark ? UIColor.white.withAlphaComponent(0.84) : UIColor.label.withAlphaComponent(0.82)
+        let selectedColor: UIColor = isDark ? .white : .label
+        control.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 14, weight: .medium),
+            .foregroundColor: normalColor
+        ], for: .normal)
+        control.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 14, weight: .semibold),
+            .foregroundColor: selectedColor
+        ], for: .selected)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var onSelect: (Int) -> Void
+
+        init(onSelect: @escaping (Int) -> Void) {
+            self.onSelect = onSelect
+        }
+
+        @objc func valueChanged(_ sender: UISegmentedControl) {
+            guard sender.selectedSegmentIndex != UISegmentedControl.noSegment else { return }
+            onSelect(sender.selectedSegmentIndex)
         }
     }
 }

@@ -889,10 +889,11 @@ private struct LocalTrackGlassRow: View {
             }
             .padding(.vertical, 10)
 
-            // Crisp single thin hairline divider directly beneath each row (no white box!)
+            // Official hairline divider matching DownloadsScreen (LocalMusicView.LocalRowDivider).
             Rectangle()
-                .fill(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.42))
-                .frame(height: 0.6)
+                .fill(Color(.separator).opacity(0.5))
+                .frame(height: 0.5)
+                .padding(.leading, 64)
         }
     }
 }
