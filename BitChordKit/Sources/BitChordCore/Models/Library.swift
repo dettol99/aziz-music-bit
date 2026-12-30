@@ -171,6 +171,8 @@ public struct ArtistPage: Codable, Hashable, Sendable {
     public var sections: [HomeShelf]
     /// The artist's own picture, off the page header.
     public var thumbnailUrl: String?
+    /// Native wide/landscape artist banner from the page header when available (never square-cropped).
+    public var bannerUrl: String?
     /// The single artist this page is for, as the header bills them.
     public var name: String?
     public var description: String?
@@ -187,6 +189,7 @@ public struct ArtistPage: Codable, Hashable, Sendable {
         moreSongsBrowseId: String?,
         sections: [HomeShelf],
         thumbnailUrl: String? = nil,
+        bannerUrl: String? = nil,
         name: String? = nil,
         description: String? = nil,
         subscriberCountText: String? = nil,
@@ -199,6 +202,7 @@ public struct ArtistPage: Codable, Hashable, Sendable {
         self.moreSongsBrowseId = moreSongsBrowseId
         self.sections = sections
         self.thumbnailUrl = thumbnailUrl
+        self.bannerUrl = bannerUrl
         self.name = name
         self.description = description
         self.subscriberCountText = subscriberCountText

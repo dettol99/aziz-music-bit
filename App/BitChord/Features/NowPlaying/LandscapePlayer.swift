@@ -109,26 +109,31 @@ struct LandscapePlayer: View {
         let drawerAnim: Animation = reduceMotion
             ? .linear(duration: 0.16)
             : .spring(response: 0.40, dampingFraction: 0.86)
-        // Lower deck sits BELOW the fixed sleeve: controls finish fading BEFORE drawer text enters (zero overlap!).
+        // Lower deck sits BELOW the fixed sleeve: at rest the sleeve keeps its full original size and
+        // controls sit in their natural spot. Dragging the drawer up shrinks the sleeve smoothly 1:1.
+        let leftColumnWidth = min(max(size.width * 0.44, 360), 620)
+        let restControlsReserve: CGFloat = compact ? 255 : 335
+        let restSleeveMax = max(leftColumnWidth - gutter * 2, 220)
+        let restSleeveHeight = min(max(size.height - insets.top - insets.bottom - restControlsReserve, 220), restSleeveMax)
+        let openSleeveHeight = min(restSleeveHeight, min(max(size.height * (compact ? 0.34 : 0.40), 190), 340))
+        let sleeveHeight = restSleeveHeight + (openSleeveHeight - restSleeveHeight) * drawerProgress
         let drawerTravel = max(size.height * 0.46, 280)
-        let controlsFade = Double(max(0, 1 - drawerProgress * 2.25))
-        let drawerOpacity = Double(min(1, max(0, (drawerProgress - 0.18) * 1.55)))
+        let controlsFade = Double(max(0, 1 - drawerProgress * 2.5))
+        let drawerOpacity = drawerProgress <= 0.22 ? 0 : Double(min(1, (drawerProgress - 0.22) * 1.65))
 
         ZStack(alignment: .top) {
             PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes, fallbackImage: model.artwork.image ?? PlayerArtworkLoader.standIn(for: song), isPlaying: player.isPlaying, reduceMotion: reduceMotion)
                 .dockFade()
             // OctaveBackdrop alone: canvas overlay washed the sky purple/pink (build54 proof).
             HStack(spacing: 0) {
-                // Left column: FIXED sleeve ALWAYS stays visible at top; ONLY the lower deck switches 1:1 with finger drag.
+                // Left column: FIXED sleeve ALWAYS stays visible at top (full size at rest, compact when drawer opens).
                 VStack(spacing: 0) {
                     GeometryReader { geo in
-                        let maxSleeve = drawerProgress > 0.01
-                            ? min(geo.size.width, geo.size.height)
-                            : min(geo.size.width, geo.size.height)
-                        sleeve(side: maxSleeve)
+                        let side = min(geo.size.width, geo.size.height)
+                        sleeve(side: side)
                             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
-                    .frame(height: min(max(size.height * (compact ? 0.34 : 0.40), 190), 340))
+                    .frame(height: sleeveHeight)
 
                     Spacer().frame(height: compact ? 8 : 14)
 
@@ -137,7 +142,7 @@ struct LandscapePlayer: View {
                         leftControls(compact: compact, drawerTravel: drawerTravel, reduceMotion: reduceMotion, controlsFade: controlsFade)
                             .opacity(controlsFade)
                             .offset(y: -14 * drawerProgress)
-                            .allowsHitTesting(drawerProgress < 0.25)
+                            .allowsHitTesting(drawerProgress < 0.22)
 
                         if !song.isPodcast {
                             ArtistAboutDrawerView(
@@ -163,14 +168,14 @@ struct LandscapePlayer: View {
                             )
                             .opacity(drawerOpacity)
                             .offset(y: (1 - drawerProgress) * drawerTravel)
-                            .allowsHitTesting(drawerProgress > 0.35)
+                            .allowsHitTesting(drawerProgress > 0.38)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .clipped()
                 }
                 .padding(.horizontal, gutter)
-                .frame(width: min(max(size.width * 0.44, 360), 620))
+                .frame(width: leftColumnWidth)
 
                 // Right column: big lyrics, queue, or full Artist Bio ("عرض المزيد") matching Spotify photo-5.
                 ZStack {

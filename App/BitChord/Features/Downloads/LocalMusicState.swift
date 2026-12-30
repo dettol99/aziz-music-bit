@@ -84,6 +84,9 @@ final class LocalMusicState {
         var playlistID: String? = nil
         var isLikedMusic: Bool { playlistID == LocalPlaylistStore.DevicePlaylist.likedID }
         var folderParent: String? = nil
+        var isAlbum: Bool = false
+        var artistHint: String? = nil
+        var albumId: String? = nil
     }
 
     /// Whether this is the Downloads folder, where holding a row selects it.
@@ -207,7 +210,16 @@ final class LocalMusicState {
         } else if album.folderParent != nil {
             folderID = album.key
         } else {
-            drillDown = DrillDown(label: album.title, songs: album.songs, artworkUrl: album.thumbnailUrl)
+            let inferredArtist = album.artist.isEmpty ? album.songs.first?.artist : album.artist
+            let inferredAlbumId = album.songs.lazy.compactMap(\.albumId).first
+            drillDown = DrillDown(
+                label: album.title,
+                songs: album.songs,
+                artworkUrl: album.thumbnailUrl,
+                isAlbum: !album.playlist && album.folderParent == nil,
+                artistHint: inferredArtist,
+                albumId: inferredAlbumId
+            )
         }
     }
 

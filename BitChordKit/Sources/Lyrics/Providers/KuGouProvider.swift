@@ -33,7 +33,7 @@ public struct KuGouProvider: LyricsProvider {
                 }
             }
         }
-        if candidate == nil {
+        if candidate == nil && LrcLibProvider.versionTags(in: title).isEmpty {
             candidate = await searchLyrics(keyword: keyword, seconds: seconds)?.first
         }
         guard let candidate, let lrc = await download(id: candidate.id, accessKey: candidate.accessKey) else { return nil }
@@ -112,7 +112,7 @@ public struct KuGouProvider: LyricsProvider {
     }
 
     static func keyword(title: String, artist: String, album: String?) -> String {
-        var out = stripParenthetical(title) + " - " + stripParenthetical(artist)
+        var out = title.forLyricsSearch + " - " + stripParenthetical(artist)
         if let album, !album.kIsBlank { out += " " + album }
         return out
     }

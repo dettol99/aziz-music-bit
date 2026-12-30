@@ -60,12 +60,20 @@ public struct LrcLibProvider: LyricsProvider {
     ) async -> [LyricLine]? {
         let url = LyricsURL.make(Self.base + "/search", [("track_name", title), ("artist_name", artist)])
         guard let body = await get(url) else { return nil }
-        return Self.bestLines(inSearchAnswer: body, seconds: seconds, maxWordUpgradeDistance: maxWordUpgradeDistance)
+        return Self.bestLines(
+            inSearchAnswer: body,
+            seconds: seconds,
+            maxWordUpgradeDistance: maxWordUpgradeDistance,
+            requestedTitle: title
+        )
     }
 
     private func get(_ url: URL?) async -> String? {
         await http.get(url, headers: ["User-Agent": LyricsHTTP.agent], deadline: Self.deadline)
     }
+
+    /// Maximum duration offset (seconds) allowed when matching a search result when duration is known.
+    private static let maxSearchDurationToleranceSec = 10.0
 
     static func syncedLyrics(inExactAnswer body: String) -> String? {
         guard let object = LyricsJSON.parse(body)?.object else { return nil }
@@ -75,8 +83,10 @@ public struct LrcLibProvider: LyricsProvider {
     static func bestSyncedLyrics(inSearchAnswer body: String, seconds: Int) -> String? {
         guard let hits = LyricsJSON.parse(body)?.array else { return nil }
         let synced = hits.compactMap(\.object).filter { hit in
-            guard let lyrics = hit["syncedLyrics"]?.content else { return false }
-            return !lyrics.kIsBlank
+            guard let lyrics = hit["syncedLyrics"]?.content, !lyrics.kIsBlank else { return false }
+            guard seconds > 0 else { return true }
+            let hitDuration = hit["duration"]?.double ?? 0
+            return hitDuration <= 0 || abs(hitDuration - Double(seconds)) <= maxSearchDurationToleranceSec
         }
         return synced.kMinBy { abs(($0["duration"]?.double ?? 0) - Double(seconds)) }?["syncedLyrics"]?.content
     }
@@ -86,13 +96,29 @@ public struct LrcLibProvider: LyricsProvider {
         return parsedLines(in: object)
     }
 
-    static func bestLines(inSearchAnswer body: String, seconds: Int, maxWordUpgradeDistance: Double? = nil) -> [LyricLine]? {
+    static func bestLines(
+        inSearchAnswer body: String,
+        seconds: Int,
+        maxWordUpgradeDistance: Double? = nil,
+        requestedTitle: String = ""
+    ) -> [LyricLine]? {
         guard let hits = LyricsJSON.parse(body)?.array else { return nil }
+        let requestedVariants = versionTags(in: requestedTitle)
         let candidates: [(object: LyricsJSONObject, distance: Double, lines: [LyricLine], wordSynced: Bool)] = hits
             .compactMap(\.object)
             .compactMap { hit in
+                if !requestedTitle.isEmpty, let hitName = hit["trackName"]?.content {
+                    let hitVariants = versionTags(in: hitName)
+                    if hitVariants != requestedVariants {
+                        return nil
+                    }
+                }
+                let hitDuration = hit["duration"]?.double ?? 0
+                let dist = seconds > 0 && hitDuration > 0 ? abs(hitDuration - Double(seconds)) : 0
+                if seconds > 0 && hitDuration > 0 && dist > maxSearchDurationToleranceSec {
+                    return nil
+                }
                 guard let parsed = parsedLines(in: hit) else { return nil }
-                let dist = abs((hit["duration"]?.double ?? Double(seconds)) - Double(seconds))
                 let wordSynced = parsed.contains(where: \.isWordSynced)
                 return (hit, dist, parsed, wordSynced)
             }
@@ -108,6 +134,24 @@ public struct LrcLibProvider: LyricsProvider {
             return closeWord.lines
         }
         return candidates.kMinBy(\.distance)?.lines
+    }
+
+    /// Distinguishes recording variants so a Remix / Slowed / Sped Up / Live / Acoustic / Cover
+    /// track never accepts lyrics belonging to the plain studio cut (or vice versa).
+    static func versionTags(in title: String) -> Set<String> {
+        let lower = title.lowercased()
+        var tags = Set<String>()
+        if lower.contains("remix") || lower.contains("ريمكس") { tags.insert("remix") }
+        if lower.contains("slowed") || lower.contains("مبطئ") || lower.contains("بطيء") { tags.insert("slowed") }
+        if lower.contains("sped up") || lower.contains("speed up") || lower.contains("مسرع") || lower.contains("مسرّع") { tags.insert("spedup") }
+        if lower.contains("nightcore") { tags.insert("nightcore") }
+        if lower.contains("reverb") { tags.insert("reverb") }
+        if lower.contains("instrumental") || lower.contains("موسيقى فقط") { tags.insert("instrumental") }
+        if lower.contains("acoustic") || lower.contains("أكوستيك") { tags.insert("acoustic") }
+        if lower.contains("cover") || lower.contains("كفر") { tags.insert("cover") }
+        if lower.contains("live") || lower.contains("حفلة") { tags.insert("live") }
+        if lower.contains("8d") { tags.insert("8d") }
+        return tags
     }
 
     private static func parsedLines(in object: LyricsJSONObject) -> [LyricLine]? {
@@ -126,8 +170,9 @@ public struct LrcLibProvider: LyricsProvider {
         return nil
     }
 
-    /// YouTube Music titles are noisy — "(From "Raees")", "| Official Video", "(Lyrical)" —
-    /// and LRCLIB matches on the plain song name.
+    /// YouTube Music titles carry upload packaging — "(From "Raees")", "| Official Video", "(Lyrical)" —
+    /// that LRCLIB doesn't index. Variant markers like "(Remix)", "(Slowed)", "(Sped Up)", "(Live)"
+    /// and "(Acoustic)" are intentionally PRESERVED so LRCLIB never returns lyrics for a different edit.
     static func clean(_ value: String) -> String {
         let cleaned = LyricsRegex(#"[ \t\n\x0B\f\r]+"#).replacing(
             in: noise.replacing(in: value, with: " ").kSubstringBefore(" | "),
@@ -137,7 +182,7 @@ public struct LrcLibProvider: LyricsProvider {
     }
 
     private static let noise = LyricsRegex(
-        #"\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^\]]*\]|"#
+        #"[(\[](?:from|feat\.?|ft\.?|official(?:\s+(?:music\s+)?video|\s+audio)?|lyrical|video|audio|visuali[sz]er|lyrics?(?:\s+video)?|m/?v|hd|hq|4k|full\s+song)[^)\]]*[)\]]|"#
             + #"\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b"#,
         caseInsensitive: true
     )

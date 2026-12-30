@@ -240,7 +240,8 @@ public final class LyricsRepository: Sendable {
                 return nil
             }
             if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
-            let found = answer.map { Self.result(source, $0.lines, credit: $0.spicyCredit) }
+            let cleanedLines = answer.map { Self.stripLeadingCreditLines($0.lines, for: request) }
+            let found = cleanedLines.map { Self.result(source, $0, credit: answer?.spicyCredit) }
             lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
             await onEvent?(.finished(source, found))
             return found
@@ -299,6 +300,53 @@ public final class LyricsRepository: Sendable {
             || (0x3400...0x4DBF).contains(s.value)
             || (0x3040...0x30FF).contains(s.value)
             || (0xAC00...0xD7AF).contains(s.value)
+    }
+
+    /// Removes leading metadata/credit dump lines (e.g. `"dofSongbirds&Snakes)-OliviaRodrigo"`,
+    /// `"Daniel Nigro/Olivia Rodrigo"`, `"Written by: ..."`, `"Composer: ..."`, `"作词：..."`)
+    /// from the first few lines of any lyrics provider while keeping all actual song lyrics untouched.
+    private static func stripLeadingCreditLines(_ lines: [LyricLine], for request: LyricsProviderRequest) -> [LyricLine] {
+        guard lines.count > 4 else { return lines }
+        let normalizedArtist = request.artist.lowercased().filter { $0.isLetter || $0.isNumber }
+        let normalizedTitle = request.title.lowercased().filter { $0.isLetter || $0.isNumber }
+        var dropCount = 0
+        let maxDrop = min(4, lines.count - 3)
+        let creditPrefixes = [
+            "written by", "lyrics by", "composed by", "produced by", "arranged by",
+            "composer", "lyricist", "producer", "arranger", "songwriter",
+            "词:", "词：", "曲:", "曲：", "作词", "作曲", "编曲", "제작", "작사", "작곡",
+            "كلمات:", "كلمات :", "ألحان:", "ألحان :", "توزيع:"
+        ]
+
+        for idx in 0..<maxDrop {
+            let raw = lines[idx].text.kTrimmed
+            let lower = raw.lowercased()
+            let squashed = lower.filter { $0.isLetter || $0.isNumber }
+            var looksLikeCredit = false
+
+            if creditPrefixes.contains(where: { lower.hasPrefix($0) }) {
+                looksLikeCredit = true
+            } else if raw.contains(")-") && raw.count <= 80 {
+                looksLikeCredit = true
+            } else if raw.contains("/") && raw.count <= 60 {
+                // e.g. "Daniel Nigro/Olivia Rodrigo" — slash-separated artist/composer names with artist match
+                if !normalizedArtist.isEmpty && squashed.contains(normalizedArtist) {
+                    looksLikeCredit = true
+                }
+            } else if !normalizedArtist.isEmpty && squashed.contains(normalizedArtist) && !normalizedTitle.isEmpty && squashed.contains(normalizedTitle) {
+                // Echoed title + artist header line
+                looksLikeCredit = true
+            } else if idx <= 1 && !normalizedArtist.isEmpty && (raw.contains("-") || raw.contains(")") || raw.contains("/")) && squashed.contains(normalizedArtist) {
+                looksLikeCredit = true
+            }
+
+            if looksLikeCredit {
+                dropCount = idx + 1
+            } else {
+                break
+            }
+        }
+        return dropCount > 0 ? Array(lines.dropFirst(dropCount)) : lines
     }
 
     /// Whichever source won, its lines get the same last pass: the answering vocal split

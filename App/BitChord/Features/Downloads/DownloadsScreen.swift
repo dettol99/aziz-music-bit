@@ -65,7 +65,7 @@ struct DownloadsScreen: View {
                     }
                 }
             },
-            isDownloaded: { _ in false },
+            isDownloaded: { videoId in service.isDownloaded(videoId) },
             showsBackdrop: showsBackdrop
         )
         .navigationBarTitleDisplayMode(.inline)

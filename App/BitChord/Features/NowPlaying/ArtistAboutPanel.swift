@@ -583,6 +583,79 @@ private struct ListeningStatsBentoCard: View {
     }
 }
 
+// MARK: - Face-safe Artist Hero Banner (preserves native wide banners & frames portraits cleanly)
+
+private struct ArtistHeroPhoto: View {
+    let rawURL: String?
+    let height: CGFloat
+    let cornerRadius: CGFloat
+
+    @State private var uiImage: UIImage?
+    @State private var loadedURL: String?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.32)
+                if let img = uiImage {
+                    let ratio = img.size.height > 0 ? img.size.width / img.size.height : 1.0
+                    if ratio >= 1.28 {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: height, alignment: .top)
+                            .clipped()
+                    } else {
+                        // Blurred background fill + un-cropped portrait so heads/eyes are NEVER sliced off!
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: height, alignment: .center)
+                            .blur(radius: 26)
+                            .opacity(0.55)
+                            .clipped()
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: height)
+                            .clipShape(RoundedRectangle(cornerRadius: cornerRadius > 0 ? 14 : 0, style: .continuous))
+                    }
+                } else {
+                    Image(systemName: "music.mic")
+                        .font(.system(size: min(height * 0.28, 38), weight: .medium))
+                        .foregroundStyle(.white.opacity(0.35))
+                }
+            }
+            .frame(width: geo.size.width, height: height)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .clipShape(shape)
+        .task(id: rawURL) {
+            await loadBannerImage()
+        }
+    }
+
+    private func loadBannerImage() async {
+        guard let rawURL, !rawURL.isEmpty else {
+            uiImage = nil
+            loadedURL = nil
+            return
+        }
+        if loadedURL == rawURL, uiImage != nil { return }
+        guard let url = URL(string: rawURL) else { return }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            guard !Task.isCancelled, let decoded = UIImage(data: data) else { return }
+            uiImage = decoded
+            loadedURL = rawURL
+        } catch {
+            // Keep existing artwork or placeholder silently on network failure.
+        }
+    }
+}
+
 // MARK: - Lower-Deck Artist About Drawer (sits cleanly BELOW the fixed album sleeve!)
 
 struct ArtistAboutDrawerView: View {
@@ -653,20 +726,18 @@ struct ArtistAboutDrawerView: View {
                     // About the Artist card (Spotify style)
                     VStack(alignment: .leading, spacing: 0) {
                         ZStack(alignment: .topLeading) {
-                            Color.black.opacity(0.28)
-                                .frame(height: 128)
-                                .overlay {
-                                    ArtworkImage(page?.thumbnailUrl ?? song.thumbnailUrl, pixels: 500, cornerRadius: 0, placeholderSymbol: "music.mic")
-                                        .scaledToFill()
-                                }
-                                .clipped()
+                            ArtistHeroPhoto(
+                                rawURL: page?.bannerUrl ?? page?.thumbnailUrl ?? song.thumbnailUrl,
+                                height: 142,
+                                cornerRadius: 0
+                            )
 
                             LinearGradient(
-                                colors: [.black.opacity(0.45), .clear, .black.opacity(0.68)],
+                                colors: [.black.opacity(0.42), .clear, .black.opacity(0.62)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .frame(height: 128)
+                            .frame(height: 142)
 
                             Text(isArabic ? "نبذة عن الفنان" : "About the artist")
                                 .font(AppTheme.Typeface.styled(.system(size: 13.5), .bold))
@@ -825,12 +896,13 @@ struct ArtistAboutDetailPane: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Large editorial portrait
-                    ArtworkImage(page?.thumbnailUrl ?? song.thumbnailUrl, pixels: 800, cornerRadius: 22, placeholderSymbol: "music.mic")
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 260)
-                        .clipped()
-                        .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+                    // Large editorial artist banner (never square-crops wide banners or slices off heads!)
+                    ArtistHeroPhoto(
+                        rawURL: page?.bannerUrl ?? page?.thumbnailUrl ?? song.thumbnailUrl,
+                        height: 268,
+                        cornerRadius: 22
+                    )
+                    .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
 
                     // Big stats line
                     if let listenerText, !listenerText.isEmpty {

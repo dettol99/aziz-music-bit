@@ -396,6 +396,7 @@ public enum InnerTubeParser {
             moreSongsBrowseId: moreSongs,
             sections: shelves,
             thumbnailUrl: artistThumbnail(header),
+            bannerUrl: artistBanner(header),
             name: credit.artistName,
             description: parseDescription(response),
             subscriberCountText: subscriberCount(header),
@@ -505,6 +506,39 @@ public enum InnerTubeParser {
             // than to the caller's album art.
             ?? collectRenderers(header, "musicThumbnailRenderer").first
         return renderer.o("thumbnail").a("thumbnails").bestThumbnail()
+    }
+
+    /// Prefers the widest landscape banner image from the artist header (e.g. `w1200-h500`)
+    /// so horizontal About/Bio cards show a true banner instead of a heavily cropped square avatar.
+    private static func artistBanner(_ header: InnerTubeJSON?) -> String? {
+        guard let header else { return nil }
+        let immersive = header.o("musicImmersiveHeaderRenderer")
+        let visual = header.o("musicVisualHeaderRenderer")
+        let candidates: [[InnerTubeJSON]] = [
+            immersive.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails") ?? [],
+            visual.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails") ?? [],
+        ]
+        var bestWideURL: String?
+        var bestWideWidth: Double = 0
+        var fallbackURL: String?
+        var fallbackWidth: Double = 0
+
+        for list in candidates {
+            for item in list {
+                guard let url = item.s("url"), !url.isEmpty else { continue }
+                let w = item.s("width").flatMap(Double.init) ?? 0
+                let h = item.s("height").flatMap(Double.init) ?? 0
+                if w > h * 1.15 && w > bestWideWidth {
+                    bestWideWidth = w
+                    bestWideURL = url
+                }
+                if w > fallbackWidth {
+                    fallbackWidth = w
+                    fallbackURL = url
+                }
+            }
+        }
+        return bestWideURL ?? fallbackURL
     }
 
     // MARK: - Generic / robust
