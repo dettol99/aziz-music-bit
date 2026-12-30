@@ -13,7 +13,7 @@ struct LocalHistoryEntry: Identifiable, Hashable, Sendable {
     var id: String { song.videoId }
 }
 
-struct LocalArtistGroup: Identifiable, Hashable, Sendable {
+struct LibraryArtistGroup: Identifiable, Hashable, Sendable {
     let name: String
     let artistId: String?
     let artworkURL: String?
@@ -21,7 +21,7 @@ struct LocalArtistGroup: Identifiable, Hashable, Sendable {
     var id: String { name.lowercased() }
 }
 
-struct LocalAlbumGroup: Identifiable, Hashable, Sendable {
+struct LibraryAlbumGroup: Identifiable, Hashable, Sendable {
     let title: String
     let artist: String
     let albumId: String?
@@ -96,7 +96,7 @@ enum LocalLibraryCatalog {
         return (combined, liked, added)
     }
 
-    static func groupArtists(from songs: [Song]) -> [LocalArtistGroup] {
+    static func groupArtists(from songs: [Song]) -> [LibraryArtistGroup] {
         var map: [String: (name: String, id: String?, art: String?, songs: [Song])] = [:]
         for song in songs where !song.isPodcast {
             let cleanArtist = song.artist
@@ -115,11 +115,11 @@ enum LocalLibraryCatalog {
             }
         }
         return map.values
-            .map { LocalArtistGroup(name: $0.name, artistId: $0.id, artworkURL: $0.art, songs: $0.songs) }
+            .map { LibraryArtistGroup(name: $0.name, artistId: $0.id, artworkURL: $0.art, songs: $0.songs) }
             .sorted { $0.songs.count == $1.songs.count ? $0.name < $1.name : $0.songs.count > $1.songs.count }
     }
 
-    static func groupAlbums(from songs: [Song]) -> [LocalAlbumGroup] {
+    static func groupAlbums(from songs: [Song]) -> [LibraryAlbumGroup] {
         var map: [String: (title: String, artist: String, id: String?, art: String?, songs: [Song])] = [:]
         for song in songs where !song.isPodcast {
             let rawAlbum = song.albumName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -135,7 +135,7 @@ enum LocalLibraryCatalog {
             }
         }
         return map.values
-            .map { LocalAlbumGroup(title: $0.title, artist: $0.artist, albumId: $0.id, artworkURL: $0.art, songs: $0.songs) }
+            .map { LibraryAlbumGroup(title: $0.title, artist: $0.artist, albumId: $0.id, artworkURL: $0.art, songs: $0.songs) }
             .sorted { $0.title < $1.title }
     }
 
@@ -484,8 +484,8 @@ struct LocalLibraryArtistsScreen: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
 
-    @State private var artists: [LocalArtistGroup] = []
-    @State private var selectedArtist: LocalArtistGroup?
+    @State private var artists: [LibraryArtistGroup] = []
+    @State private var selectedArtist: LibraryArtistGroup?
     @State private var loaded = false
 
     private var arabic: Bool { LocalLibraryCatalog.isArabic() }
@@ -569,8 +569,8 @@ struct LocalLibraryAlbumsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
-    @State private var albums: [LocalAlbumGroup] = []
-    @State private var selectedAlbum: LocalAlbumGroup?
+    @State private var albums: [LibraryAlbumGroup] = []
+    @State private var selectedAlbum: LibraryAlbumGroup?
     @State private var loaded = false
 
     private var arabic: Bool { LocalLibraryCatalog.isArabic() }
@@ -800,7 +800,7 @@ private struct LocalTrackGlassRow: View {
     }
 }
 
-private func localEmptyState(symbol: String, title: String, subtitle: String, isDark: Bool) -> some View {
+@MainActor private func localEmptyState(symbol: String, title: String, subtitle: String, isDark: Bool) -> some View {
     VStack(spacing: 12) {
         Image(systemName: symbol)
             .font(.system(size: 40, weight: .light))
