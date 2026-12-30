@@ -159,6 +159,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
     private var groups: [GroupLayers] = []
     private let content = CALayer(), dots = CALayer(), bottom = CATextLayer()
     private var dotLayers: [CALayer] = []
+    private let noteLayer = CALayer()
     private var displayLink: CADisplayLink?
     private let displayTarget = DisplayTarget()
     private var observations: [NSObjectProtocol] = []
@@ -271,7 +272,11 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
         // Keep the interlude indicator's transform centered so its entrance,
         // breathing and exit scaling never pull it toward the leading edge.
         dots.anchorPoint = CGPoint(x:0.5,y:0.5)
-        for _ in 0..<3 { let dot = CALayer(); dot.backgroundColor = PlatformColor.white(); dots.addSublayer(dot); dotLayers.append(dot) }
+        for _ in 0..<3 { let dot = CALayer(); dot.backgroundColor = PlatformColor.white(); dot.opacity = 0; dots.addSublayer(dot); dotLayers.append(dot) }
+        noteLayer.contentsGravity = .resizeAspect
+        noteLayer.contentsScale = UIScreen.main.scale
+        noteLayer.contents = Self.singleMusicNoteImage()
+        dots.addSublayer(noteLayer)
         setDotsHidden(true)
         bottom.alignmentMode = .center; bottom.foregroundColor = PlatformColor.white(alpha:0.3)
         displayTarget.view = self
@@ -1254,11 +1259,19 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
         }
     }
 
+    private static func singleMusicNoteImage() -> CGImage? {
+        let cfg = UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)
+        return UIImage(systemName: "music.note", withConfiguration: cfg)?
+            .withTintColor(.white, renderingMode: .alwaysOriginal)
+            .cgImage
+    }
+
     private func setDotsHidden(_ hidden: Bool) {
         guard dotsHidden != hidden else { return }
         dotsHidden = hidden
         dots.isHidden = hidden
         dotLayers.forEach { $0.isHidden = hidden }
+        noteLayer.isHidden = hidden
     }
     private func updateDots(
         _ snapshot: LyricsTimelineSnapshot,
@@ -1355,6 +1368,18 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
         dots.bounds = CGRect(x:0,y:0,width:dotWidth,height:dotHeight)
         dots.position = CGPoint(x:dotX+dotWidth/2,y:centerY)
         dots.transform = CATransform3DMakeScale(sample.scale,sample.scale,1)
+        let noteSide = max(size * 2.15, 28.0)
+        noteLayer.frame = CGRect(
+            x: 0,
+            y: (dotHeight - noteSide) / 2,
+            width: noteSide,
+            height: noteSide
+        )
+        let avgWalk = sample.walk.isEmpty ? 0.6 : sample.walk.reduce(0, +) / Double(sample.walk.count)
+        let pulse = 0.90 + 0.14 * sin(now * 2.8)
+        let noteAlpha = Curves.clamp(0.45 + 0.55 * avgWalk)
+        noteLayer.opacity = Float(noteAlpha)
+        noteLayer.transform = CATransform3DMakeScale(pulse, pulse, 1)
         for i in 0..<3 {
             dotLayers[i].frame = CGRect(
                 x: Double(i)*step,
@@ -1362,17 +1387,7 @@ func usesVisualWordTiming(_ line: MKLine, document: LyricsDocument) -> Bool {
                 width: size,
                 height: size
             )
-            dotLayers[i].cornerRadius = size/2
-            // AMLL's walk starts at 0.25. Normalize that baseline to the
-            // configured inactive color, then blend toward the exact active
-            // main-lyric color as each dot walks in.
-            let walk = sample.walk.indices.contains(i) ? sample.walk[i] : 0
-            let progress = Curves.clamp((walk-0.25)/0.75)
-            dotLayers[i].backgroundColor = interpolateLyricsColor(
-                configuration.palette.mainInactive,
-                configuration.palette.mainActive,
-                progress
-            ).cgColor
+            dotLayers[i].opacity = 0
         }
         return LyricsInterludeFrame(
             anchor: gap.anchor,

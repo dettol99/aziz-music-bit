@@ -220,7 +220,7 @@ struct LyricVoice: View {
             // white arrives — and because nothing clips it, no band or hard
             // edge can form around the line (build58's masked halo did).
             if glowAlpha > 0 {
-                for (radius, alpha) in [(0.62, 0.30), (0.34, 0.34), (0.16, 0.30)] {
+                for (radius, alpha) in [(0.95, 0.16), (0.58, 0.16), (0.32, 0.10)] {
                     var pass = ctx
                     pass.addFilter(.blur(radius: style.typeface.size * radius))
                     pass.draw(

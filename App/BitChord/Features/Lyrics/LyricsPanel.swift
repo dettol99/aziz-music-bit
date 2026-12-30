@@ -1088,17 +1088,18 @@ private struct LyricGapRow: View {
         let swell: CGFloat = open ? 1 : 0
         let metrics = LyricsPanelMetrics.self
         Button(action: onTap) {
-            TimelineView(.animation(paused: !active || !playing)) { _ in
+            TimelineView(.animation(paused: !active || !playing)) { timeline in
                 let span = max(until - line.timeMs, 1)
                 let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
-                HStack(spacing: metrics.gapDotGap) {
-                    ForEach(0..<3, id: \.self) { dot in
-                        let lit = min(max(through * 3 - Double(dot), 0), 1)
-                        Circle()
-                            .fill(.white.opacity(metrics.gapDotRest + (1 - metrics.gapDotRest) * lit))
-                            .frame(width: metrics.gapDotSize, height: metrics.gapDotSize)
-                    }
-                }
+                let phase = sin(timeline.date.timeIntervalSinceReferenceDate * 2.8)
+                let pulse = (active && playing) ? (0.90 + 0.14 * phase) : 0.94
+                let lit = 0.52 + 0.48 * (0.5 + 0.5 * phase)
+                Image(systemName: "music.note")
+                    .font(.system(size: max(metrics.gapDotSize * 2.4, 24), weight: .semibold))
+                    .foregroundStyle(.white.opacity(active ? lit : (metrics.gapDotRest + (1 - metrics.gapDotRest) * through)))
+                    .scaleEffect(pulse)
+                    .shadow(color: .white.opacity(active ? 0.28 : 0), radius: 12)
+                    .frame(height: max(metrics.gapDotSize * 2.6, 28), alignment: .center)
             }
             .padding(metrics.glowRoom)
             .contentShape(RoundedRectangle(cornerRadius: 10))

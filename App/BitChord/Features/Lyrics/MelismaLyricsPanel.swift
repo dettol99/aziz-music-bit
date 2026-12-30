@@ -69,7 +69,7 @@ private final class MelismaHost {
         // Octave's active line carries a wide, soft dark halo, not a
         // white glow: black shadow from the glyphs themselves.
         config.palette.emphasisGlow = .black
-        config.glowRadiusScale = 2.4
+        config.glowRadiusScale = 1.55
         // Octave's inactive rows melt softer than AMLL's default blur
         // (measured gradient energy far below ours in build89).
         config.motion.blurRadius = 1.6

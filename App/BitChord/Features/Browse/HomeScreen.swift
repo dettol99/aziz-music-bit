@@ -63,6 +63,11 @@ struct HomeScreen: View {
                 if !settings.hideHomeChips, !homeFeed.chips.isEmpty {
                     HomeChipRow(chips: homeFeed.chips, selected: categoryFeed?.category, onSelect: selectCategory)
                 }
+                if categoryFeed == nil {
+                    HomeLocalHistoryShelf()
+                    HomeQuickSongsShelf()
+                    HomeQuickPodcastsShelf()
+                }
                 if dialLoading {
                     SpeedDialShelf(shelf: nil, width: contentWidth,
                                    onOpen: { openItem($0, shelfTitle: L10n.speedDial) }, onMenu: openMenu)

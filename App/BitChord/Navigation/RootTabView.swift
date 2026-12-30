@@ -1230,23 +1230,27 @@ private struct SidebarLibraryStack: View {
     private var root: some View {
         switch destination {
         case .recentlyAdded:
-            DownloadsScreen(
-                folder: .downloads,
-                initialTab: .songs,
-                showsBackdrop: false,
-                customTitle: LanguageBundle.locale.language.languageCode?.identifier == "ar" ? "المضاف حديثًا" : "Recently Added"
-            )
-        case .albums: DownloadsScreen(folder: .downloads, initialTab: .albums, showsBackdrop: false)
-        case .artists: DownloadsScreen(folder: .downloads, initialTab: .artists, showsBackdrop: false)
-        case .podcasts: PodcastsScreen()
-        case .songs: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
-        case .liked: DownloadsScreen(folder: .localMusic, initialTab: .playlists, initialLiked: true, showsBackdrop: false)
-        case .downloads: DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
-        case .localMusic: DownloadsScreen(folder: .localMusic, initialTab: .songs, showsBackdrop: false)
-        case .history: HistoryScreen()
+            LocalRecentlyAddedScreen()
+        case .albums:
+            LocalLibraryAlbumsScreen()
+        case .artists:
+            LocalLibraryArtistsScreen()
+        case .podcasts:
+            PodcastsScreen()
+        case .songs:
+            LocalLibrarySongsScreen()
+        case .liked:
+            LocalLibrarySongsScreen(likedOnly: true)
+        case .downloads:
+            DownloadsScreen(folder: .downloads, initialTab: .songs, showsBackdrop: false)
+        case .localMusic:
+            DownloadsScreen(folder: .localMusic, initialTab: .songs, showsBackdrop: false)
+        case .history:
+            LocalHistoryScreen()
         case .pinnedPlaylist(let browseId, _):
             AlbumPlaylistScreen(browseId: browseId, seed: nil)
-        case .playlists: DownloadsScreen(folder: .localMusic, initialTab: .playlists, showsBackdrop: false)
+        case .playlists:
+            DownloadsScreen(folder: .localMusic, initialTab: .playlists, showsBackdrop: false)
         }
     }
 }
@@ -1508,7 +1512,7 @@ struct RouteDestination: View {
         case .moodGrid:
             MoodGridScreen()
         case .history:
-            HistoryScreen()
+            LocalHistoryScreen()
         case .offlineBackup:
             OfflineBackupScreen()
         case .folder(let folder):

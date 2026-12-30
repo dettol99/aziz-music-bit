@@ -312,9 +312,9 @@ final class GlyphLayers {
             ? (glyphStart + placement.width - cursor) / max(1, placement.width)
             : (cursor - glyphStart) / max(1, placement.width)
         let sung = min(1, max(0, sungRaw))
-        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.50 * lifetime * sung
-        let haloOpacity = max(e.glowOpacity, lineHalo)
-        let haloRadius = max(e.glowRadius, fontSize * 0.16)
+        let lineHalo = min(1, max(0, (brightAlpha - 0.55) / 0.45)) * 0.16 * lifetime * sung
+        let haloOpacity = max(e.glowOpacity * 0.55, lineHalo)
+        let haloRadius = max(e.glowRadius * 1.45, fontSize * 0.42)
         let wantsGlow = config.glow
             && !config.coverBlurSuppressEmphasisGlow
             && glowVisible
@@ -325,9 +325,8 @@ final class GlyphLayers {
             lastGlowOpacity = glowOpacity
         }
         if wantsGlow {
-            // A Gaussian shadow cast by the glyph outlines. Core Animation
-            // blurs it on the GPU, so the radius can follow the emphasis
-            // envelope every frame without re-rasterizing anything.
+            // A wide, feather-soft Gaussian shadow cast by the glyph outlines.
+            // Core Animation blurs it on the GPU with zero clipped box edge.
             if !glowInstalled {
                 glowInstalled = true
                 if glowPath == nil { glowPath = makeGlowPath() }
@@ -342,14 +341,13 @@ final class GlyphLayers {
                 glow.shadowColor = config.palette.emphasisGlow.cgColor
                 glowWide.shadowColor = config.palette.emphasisGlow.cgColor
             }
-            // Wide dissolving wash under the tight core: same glyph path,
-            // much larger radius, under half the opacity, so the shadow is
-            // strongest at the letter edges and melts outward.
+            // Extra-wide dissolving ambient wash so the shadow melts smoothly
+            // into the backdrop with zero visible hard boundary around letters.
             glowWide.shadowPath = glowPath
             glowWide.shadowOffset = .zero
             glowWide.shadowOpacity = 1
-            glowWide.opacity = Float(haloOpacity * 0.45)
-            glowWide.shadowRadius = CGFloat(fontSize * 0.55)
+            glowWide.opacity = Float(haloOpacity * 0.24)
+            glowWide.shadowRadius = CGFloat(fontSize * 0.92)
             if abs(appliedGlowRadius-haloRadius)>0.001 {
                 appliedGlowRadius = haloRadius
                 glow.shadowRadius = CGFloat(max(0, haloRadius))
