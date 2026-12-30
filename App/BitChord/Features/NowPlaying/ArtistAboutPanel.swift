@@ -457,18 +457,7 @@ private struct ListeningStatsBentoCard: View {
                     }
                 }
 
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(0..<24, id: \.self) { hour in
-                        let hVal = snap.hourBars[hour]
-                        let isNow = hour == snap.currentHour
-                        let isPeak = hVal >= 0.72
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(isNow ? accentColor : (isPeak ? accentColor.opacity(0.68) : Color.white.opacity(0.18)))
-                            .frame(height: max(4, CGFloat(hVal) * 34))
-                    }
-                }
-                .frame(height: 36, alignment: .bottom)
-                .environment(\.layoutDirection, .leftToRight)
+                hoursBarChart(snap: snap)
 
                 HStack {
                     Text(isArabic ? "12 ص" : "12A")
@@ -489,26 +478,7 @@ private struct ListeningStatsBentoCard: View {
                     .fill(Color.white.opacity(0.09))
                     .frame(height: 0.6)
 
-                HStack {
-                    Text(isArabic ? "نشاطك آخر 14 يوم" : "Last 14 days activity")
-                        .font(AppTheme.Typeface.styled(.system(size: 10.5), .medium))
-                        .foregroundStyle(.white.opacity(0.62))
-                    Spacer()
-                    HStack(spacing: 4) {
-                        ForEach(0..<14, id: \.self) { idx in
-                            let lvl = snap.last14DayLevels[idx]
-                            Circle()
-                                .fill(
-                                    lvl == 0 ? Color.white.opacity(0.13) :
-                                    lvl == 1 ? accentColor.opacity(0.38) :
-                                    lvl == 2 ? accentColor.opacity(0.68) :
-                                    accentColor
-                                )
-                                .frame(width: 8, height: 8)
-                        }
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                }
+                dotHeatmapRow(snap: snap)
             }
             .padding(11)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -520,6 +490,53 @@ private struct ListeningStatsBentoCard: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
         )
+    }
+
+    private func hoursBarChart(snap: BentoStatsSnapshot) -> some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(0..<24, id: \.self) { hour in
+                let hVal: Double = snap.hourBars[hour]
+                let barHeight: CGFloat = max(4, CGFloat(hVal) * 34)
+                let fill: Color = hourBarColor(hour: hour, value: hVal, currentHour: snap.currentHour)
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(fill)
+                    .frame(height: barHeight)
+            }
+        }
+        .frame(height: 36, alignment: .bottom)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func hourBarColor(hour: Int, value: Double, currentHour: Int) -> Color {
+        if hour == currentHour { return accentColor }
+        if value >= 0.72 { return accentColor.opacity(0.68) }
+        return Color.white.opacity(0.18)
+    }
+
+    private func dotHeatmapRow(snap: BentoStatsSnapshot) -> some View {
+        HStack {
+            Text(isArabic ? "نشاطك آخر 14 يوم" : "Last 14 days activity")
+                .font(AppTheme.Typeface.styled(.system(size: 10.5), .medium))
+                .foregroundStyle(.white.opacity(0.62))
+            Spacer()
+            HStack(spacing: 4) {
+                ForEach(0..<14, id: \.self) { idx in
+                    Circle()
+                        .fill(dotLevelColor(snap.last14DayLevels[idx]))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+
+    private func dotLevelColor(_ level: Int) -> Color {
+        switch level {
+        case 0: return Color.white.opacity(0.13)
+        case 1: return accentColor.opacity(0.38)
+        case 2: return accentColor.opacity(0.68)
+        default: return accentColor
+        }
     }
 }
 
