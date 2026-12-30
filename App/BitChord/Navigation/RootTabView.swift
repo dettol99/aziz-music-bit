@@ -20,6 +20,11 @@ struct RootTabView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var activeSidebarTab: SidebarTab = .home
+    @State private var ipadSidebarOpen = false
+    @State private var librarySectionExpanded = false
+    @State private var playlistsSectionExpanded = true
+    @Namespace private var ipadTopPillNS
+    @Namespace private var ipadSidebarNS
     @State private var backdrop = TabBackdropState()
     @State private var downloadsReady = false
     @State private var activeBrowseItem: BrowseItem?
@@ -59,7 +64,7 @@ struct RootTabView: View {
             #endif
         }
         .overlay(alignment: .bottom) {
-            if #available(iOS 26.1, *), !router.nowPlaying.isPresented {
+            if #available(iOS 26.1, *), horizontalSizeClass == .compact, !router.nowPlaying.isPresented {
                 VStack(spacing: 8) {
                     UpdateToastOverlay(
                         bottomPadding: 0,
@@ -357,13 +362,29 @@ struct RootTabView: View {
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
     }
 
-    /// Native Liquid Glass tab shell on iOS 26.1+: Apple Music-style adaptable iPad sidebar that
-    /// collapses into a floating top pill (`Home`, `Radio`, `Explore`, `Search`) with Library and
-    /// Playlists inside expandable sidebar sections, while keeping all 5 tabs in the bottom bar on
-    /// iPhone. Uses the restrained coral-red accent over pure system black with no poster wash.
+    /// On iPad regular width (iOS 26+), replaces the rigid full-height system sidebar column with
+    /// a floating Liquid Glass top pill and a shorter, rounded floating glass sidebar card over one
+    /// continuous edge-to-edge `HomeBackdropView` (zero white edge slab, unclipped MiniPlayer).
+    /// Compact iPhone keeps the native iOS 26.1+ `TabView` with scroll-down minimization.
     @ViewBuilder
     private var tabShell: some View {
-        if #available(iOS 26.1, *) {
+        if #available(iOS 26.0, *), horizontalSizeClass != .compact {
+            iPadLiquidGlassShell
+                .tint(AppTheme.fadedMauve)
+                .environment(\.colorScheme, router.selectedTab == .search ? .dark : .light)
+                .environment(backdrop)
+                .onChange(of: activeSidebarTab, initial: true) { _, next in
+                    if next.isLibrarySubItem && !librarySectionExpanded {
+                        librarySectionExpanded = true
+                    }
+                    backdrop.transition(to: next.backdropStage, reduceMotion: settings.reduceAnimation || systemReduceMotion)
+                }
+                .onChange(of: router.selectedTab, initial: true) { _, next in
+                    if next != activeSidebarTab.appTab {
+                        activeSidebarTab = next == .library ? .albums : SidebarTab(appTab: next)
+                    }
+                }
+        } else if #available(iOS 26.1, *) {
             TabView(selection: sidebarSelection) {
                 Tab(value: SidebarTab.home) {
                     TabStack(tab: .home, hostsLegacyAccessory: false)
@@ -479,6 +500,377 @@ struct RootTabView: View {
                     reduceMotion: settings.reduceAnimation || systemReduceMotion
                 )
             }
+        }
+    }
+
+    /// Full-bleed iPad Liquid Glass navigation shell: one shared `HomeBackdropView` beneath the
+    /// active full-width `NavigationStack`, a centered floating top pill, a compact rounded
+    /// floating sidebar card (shorter top & bottom, zero white edge column), and an unclipped
+    /// full-width floating `MiniPlayer`.
+    @available(iOS 26.0, *)
+    private var iPadLiquidGlassShell: some View {
+        let isDark = router.selectedTab == .search
+        let reduceMotion = settings.reduceAnimation || systemReduceMotion
+        let sidebarAnimation: Animation = reduceMotion
+            ? .linear(duration: 0.14)
+            : .spring(response: 0.34, dampingFraction: 0.86)
+        let toggleSidebar = {
+            Haptics.shared.play(.tap)
+            withAnimation(sidebarAnimation) {
+                ipadSidebarOpen.toggle()
+            }
+        }
+
+        return ZStack {
+            HomeBackdropView(pose: backdrop.pose)
+                .ignoresSafeArea()
+
+            activeIPadStack
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if ipadSidebarOpen {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(sidebarAnimation) {
+                            ipadSidebarOpen = false
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .top) {
+            if !ipadSidebarOpen {
+                iPadFloatingTopPill(isDark: isDark, reduceMotion: reduceMotion, onToggleSidebar: toggleSidebar)
+                    .padding(.top, 4)
+                    .padding(.horizontal, 108)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
+        }
+        .overlay(alignment: .leading) {
+            if ipadSidebarOpen {
+                iPadFloatingSidebarCard(
+                    isDark: isDark,
+                    reduceMotion: reduceMotion,
+                    onCollapse: toggleSidebar
+                )
+                .padding(.leading, 18)
+                .padding(.top, 56)
+                .padding(.bottom, player.currentSong != nil ? 96 : 48)
+                .frame(maxHeight: .infinity, alignment: .center)
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .move(edge: .leading)
+                            .combined(with: .scale(scale: 0.95, anchor: .leading))
+                            .combined(with: .opacity)
+                )
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !router.nowPlaying.isPresented {
+                VStack(spacing: 8) {
+                    UpdateToastOverlay(
+                        bottomPadding: 0,
+                        onRemindLater: { remindMeLater() },
+                        onInstall: { openUpdaterFromToast() }
+                    )
+                    QueueNoticeOverlay(bottomPadding: 0)
+                    if player.currentSong != nil {
+                        MiniPlayer(tab: router.selectedTab, inSystemAccessory: false)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .padding(.bottom, 12)
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: player.currentSong == nil)
+            }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    @ViewBuilder
+    private var activeIPadStack: some View {
+        switch activeSidebarTab {
+        case .home:
+            TabStack(tab: .home, hostsLegacyAccessory: false, drawsBackdrop: false)
+                .id(SidebarTab.home)
+        case .radio:
+            TabStack(tab: .radio, hostsLegacyAccessory: false, drawsBackdrop: false)
+                .id(SidebarTab.radio)
+        case .explore:
+            TabStack(tab: .explore, hostsLegacyAccessory: false, drawsBackdrop: false)
+                .id(SidebarTab.explore)
+        case .search:
+            TabStack(tab: .search, hostsLegacyAccessory: false, drawsBackdrop: false)
+                .id(SidebarTab.search)
+        case .albums:
+            SidebarLibraryStack(destination: .albums, drawsBackdrop: false)
+                .id(SidebarTab.albums)
+        case .artists:
+            SidebarLibraryStack(destination: .artists, drawsBackdrop: false)
+                .id(SidebarTab.artists)
+        case .songs:
+            SidebarLibraryStack(destination: .songs, drawsBackdrop: false)
+                .id(SidebarTab.songs)
+        case .liked:
+            SidebarLibraryStack(destination: .liked, drawsBackdrop: false)
+                .id(SidebarTab.liked)
+        case .downloads:
+            SidebarLibraryStack(destination: .downloads, drawsBackdrop: false)
+                .id(SidebarTab.downloads)
+        case .localMusic:
+            SidebarLibraryStack(destination: .localMusic, drawsBackdrop: false)
+                .id(SidebarTab.localMusic)
+        case .history:
+            SidebarLibraryStack(destination: .history, drawsBackdrop: false)
+                .id(SidebarTab.history)
+        case .playlists, .library, .newPlaylist:
+            SidebarLibraryStack(destination: .playlists, drawsBackdrop: false)
+                .id(SidebarTab.playlists)
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func iPadFloatingTopPill(isDark: Bool, reduceMotion: Bool, onToggleSidebar: @escaping () -> Void) -> some View {
+        let activeInk = isDark ? AppTheme.porcelainRose : AppTheme.fadedMauve
+        let inactiveInk = isDark ? Color.white.opacity(0.82) : Color.primary.opacity(0.82)
+        let activeFill = AppTheme.fadedMauve.opacity(isDark ? 0.34 : 0.19)
+        let pillTint = isDark ? Color.black.opacity(0.24) : AppTheme.porcelainRose.opacity(0.08)
+        let items: [(id: String, title: String, target: SidebarTab, isActive: Bool)] = [
+            ("home", AppTab.home.title, .home, activeSidebarTab == .home),
+            ("radio", AppTab.radio.title, .radio, activeSidebarTab == .radio),
+            ("explore", AppTab.explore.title, .explore, activeSidebarTab == .explore),
+            ("library", AppTab.library.title, .albums, activeSidebarTab.isLibrarySubItem),
+            ("playlists", L10n.playlists, .playlists, activeSidebarTab == .playlists || activeSidebarTab == .library)
+        ]
+
+        return GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 2) {
+                Button(action: onToggleSidebar) {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(inactiveInk)
+                        .frame(width: 34, height: 32)
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.library)
+                .accessibilityIdentifier("ipad.sidebar.toggle")
+
+                Capsule()
+                    .fill(Color.primary.opacity(isDark ? 0.18 : 0.12))
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 4)
+
+                ForEach(items, id: \.id) { item in
+                    Button {
+                        selectSidebarDestination(item.target)
+                    } label: {
+                        Text(item.title)
+                            .font(AppTheme.Typeface.styled(.system(size: 14), item.isActive ? .semibold : .medium))
+                            .foregroundStyle(item.isActive ? activeInk : inactiveInk)
+                            .lineLimit(1)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background {
+                                if item.isActive {
+                                    Capsule(style: .continuous)
+                                        .fill(activeFill)
+                                        .matchedGeometryEffect(id: "ipadTopPillActive", in: ipadTopPillNS)
+                                }
+                            }
+                            .contentShape(Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .animation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.84), value: activeSidebarTab)
+                }
+
+                Button {
+                    selectSidebarDestination(.search)
+                } label: {
+                    Image(systemName: AppSymbol.search)
+                        .font(.system(size: 15, weight: activeSidebarTab == .search ? .semibold : .medium))
+                        .foregroundStyle(activeSidebarTab == .search ? activeInk : inactiveInk)
+                        .frame(width: 36, height: 32)
+                        .background {
+                            if activeSidebarTab == .search {
+                                Capsule(style: .continuous)
+                                    .fill(activeFill)
+                                    .matchedGeometryEffect(id: "ipadTopPillActive", in: ipadTopPillNS)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppTab.search.title)
+                .accessibilityIdentifier("ipad.topPill.search")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .glassEffect(.regular.tint(pillTint).interactive(), in: Capsule(style: .continuous))
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func iPadFloatingSidebarCard(isDark: Bool, reduceMotion: Bool, onCollapse: @escaping () -> Void) -> some View {
+        let cardShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let cardTint = isDark ? Color.black.opacity(0.28) : AppTheme.porcelainRose.opacity(0.10)
+        let toggleAnimation: Animation = reduceMotion
+            ? .linear(duration: 0.14)
+            : .spring(response: 0.30, dampingFraction: 0.86)
+
+        let rowsContent = VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Button(action: onCollapse) {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.86) : Color.primary.opacity(0.82))
+                        .frame(width: 34, height: 32)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("ipad.sidebar.collapse")
+
+                Spacer(minLength: 0)
+
+                WaveMark(height: 17, tint: isDark ? Color.white.opacity(0.70) : Color.primary.opacity(0.55))
+                    .padding(.trailing, 6)
+            }
+            .padding(.bottom, 6)
+
+            sidebarRow(tab: .home, title: AppTab.home.title, systemImage: AppSymbol.home, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .radio, title: AppTab.radio.title, systemImage: AppSymbol.radio, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .explore, title: AppTab.explore.title, systemImage: AppSymbol.explore, isDark: isDark, reduceMotion: reduceMotion)
+            sidebarRow(tab: .search, title: AppTab.search.title, systemImage: AppSymbol.search, isDark: isDark, reduceMotion: reduceMotion)
+
+            Rectangle()
+                .fill(Color.primary.opacity(isDark ? 0.12 : 0.08))
+                .frame(height: 0.5)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+
+            sidebarSectionHeader(title: L10n.library, isExpanded: librarySectionExpanded, isDark: isDark) {
+                withAnimation(toggleAnimation) {
+                    librarySectionExpanded.toggle()
+                }
+            }
+            if librarySectionExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    sidebarRow(tab: .albums, title: L10n.albums, systemImage: AppSymbol.album, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .artists, title: L10n.artists, systemImage: AppSymbol.artist, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .songs, title: L10n.songs, systemImage: AppSymbol.musicNote, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .liked, title: L10n.likedMusic, systemImage: AppSymbol.heart, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .downloads, title: L10n.downloads, systemImage: "arrow.down", isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .localMusic, title: L10n.localMusic, systemImage: "folder", isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .history, title: L10n.history, systemImage: AppSymbol.history, isDark: isDark, reduceMotion: reduceMotion)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            Rectangle()
+                .fill(Color.primary.opacity(isDark ? 0.12 : 0.08))
+                .frame(height: 0.5)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+
+            sidebarSectionHeader(title: L10n.playlists, isExpanded: playlistsSectionExpanded, isDark: isDark) {
+                withAnimation(toggleAnimation) {
+                    playlistsSectionExpanded.toggle()
+                }
+            }
+            if playlistsSectionExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    sidebarRow(tab: .playlists, title: L10n.playlists, systemImage: AppSymbol.empty, isDark: isDark, reduceMotion: reduceMotion)
+                    sidebarRow(tab: .newPlaylist, title: L10n.newPlaylist, systemImage: AppSymbol.plus, isDark: isDark, reduceMotion: reduceMotion)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
+
+        return ViewThatFits(in: .vertical) {
+            rowsContent
+            ScrollView(.vertical, showsIndicators: false) {
+                rowsContent
+            }
+        }
+        .frame(width: 256)
+        .glassEffect(.regular.tint(cardTint), in: cardShape)
+        .contentShape(cardShape)
+    }
+
+    private func sidebarSectionHeader(title: String, isExpanded: Bool, isDark: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(AppTheme.Typeface.styled(.system(size: 13), .semibold))
+                    .foregroundStyle(isDark ? Color.white.opacity(0.62) : Color.primary.opacity(0.55))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isDark ? Color.white.opacity(0.52) : Color.primary.opacity(0.45))
+                    .rotationEffect(.degrees(isExpanded ? 0 : -90))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sidebarRow(tab: SidebarTab, title: String, systemImage: String, isDark: Bool, reduceMotion: Bool) -> some View {
+        let isSelected = tab != .newPlaylist && activeSidebarTab == tab
+        let activeInk = isDark ? AppTheme.porcelainRose : AppTheme.fadedMauve
+        let rowInk = isDark ? Color.white.opacity(0.88) : Color.primary.opacity(0.86)
+        let activeFill = AppTheme.fadedMauve.opacity(isDark ? 0.34 : 0.21)
+
+        return Button {
+            selectSidebarDestination(tab)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? activeInk : (isDark ? Color.white.opacity(0.74) : Color.primary.opacity(0.68)))
+                    .frame(width: 22, alignment: .center)
+                Text(title)
+                    .font(AppTheme.Typeface.styled(.system(size: 15), isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? (isDark ? Color.white : Color.primary) : rowInk)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(activeFill)
+                        .matchedGeometryEffect(id: "ipadSidebarActiveRow", in: ipadSidebarNS)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: activeSidebarTab)
+    }
+
+    private func selectSidebarDestination(_ next: SidebarTab) {
+        if next == .newPlaylist {
+            Haptics.shared.play(.tap)
+            router.present(.playlistPicker([]))
+            return
+        }
+        if next != activeSidebarTab { Haptics.shared.play(.select) }
+        if next.appTab == .library && next != .library {
+            router.setPath([], for: .library)
+            if router.selectedTab != .library {
+                router.select(.library)
+            }
+            activeSidebarTab = next
+        } else {
+            activeSidebarTab = next
+            router.select(next.appTab)
         }
     }
 
@@ -606,6 +998,13 @@ private enum SidebarTab: Hashable {
         }
     }
 
+    var isLibrarySubItem: Bool {
+        switch self {
+        case .albums, .artists, .songs, .liked, .downloads, .localMusic, .history: true
+        default: false
+        }
+    }
+
     var backdropStage: BackdropStage {
         switch self {
         case .home: .home
@@ -658,6 +1057,7 @@ private struct SidebarLibraryStack: View {
     }
 
     let destination: Destination
+    var drawsBackdrop: Bool = true
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
 
@@ -670,7 +1070,7 @@ private struct SidebarLibraryStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(TabBackdropModifier(stage: destination.backdropStage))
+                .modifier(TabBackdropModifier(stage: destination.backdropStage, drawsBackdrop: drawsBackdrop))
                 .appTopBar(TopBarPlacement(tab: .library, route: destination.topBarRoute, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -678,7 +1078,7 @@ private struct SidebarLibraryStack: View {
                 }
         }
         .overlay(alignment: .bottom) {
-            if !usesArtworkWash {
+            if !usesArtworkWash && (drawsBackdrop || !path.isEmpty) {
                 BottomFadeScrim(
                     withMiniPlayer: player.currentSong != nil,
                     pageColor: path.isEmpty ? HomeBackdropView.scrimColor(for: destination.backdropStage).opacity(0.05) : Color(.systemBackground)
@@ -795,22 +1195,36 @@ final class TabBackdropState {
 /// edge-to-edge under the floating Liquid Glass sidebar, top pill, and MiniPlayer.
 private struct TabBackdropModifier: ViewModifier {
     let stage: BackdropStage
+    var drawsBackdrop: Bool = true
     @Environment(TabBackdropState.self) private var backdrop: TabBackdropState?
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         let currentPose = backdrop?.pose ?? .forStage(stage)
         let isDark = stage == .search
-        content
-            .background {
-                if #available(iOS 26.0, *) {
-                    HomeBackdropView(pose: currentPose)
-                        .backgroundExtensionEffect()
-                } else {
-                    HomeBackdropView(pose: currentPose)
+        if drawsBackdrop {
+            content
+                .background {
+                    if #available(iOS 26.0, *) {
+                        HomeBackdropView(pose: currentPose)
+                            .backgroundExtensionEffect()
+                    } else {
+                        HomeBackdropView(pose: currentPose)
+                    }
                 }
-            }
-            .environment(\.colorScheme, isDark ? .dark : .light)
-            .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+                .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
+        } else if #available(iOS 18.0, *) {
+            content
+                .containerBackground(Color.clear, for: .navigation)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+                .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
+        } else {
+            content
+                .background(Color.clear)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+                .toolbarColorScheme(isDark ? .dark : .light, for: .navigationBar)
+        }
     }
 }
 
@@ -819,6 +1233,7 @@ private struct TabBackdropModifier: ViewModifier {
 struct TabStack: View {
     let tab: AppTab
     var hostsLegacyAccessory: Bool = false
+    var drawsBackdrop: Bool = true
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
 
@@ -841,7 +1256,7 @@ struct TabStack: View {
 
         NavigationStack(path: pathBinding) {
             root
-                .modifier(TabBackdropModifier(stage: backdropStage))
+                .modifier(TabBackdropModifier(stage: backdropStage, drawsBackdrop: drawsBackdrop))
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
@@ -849,7 +1264,7 @@ struct TabStack: View {
                 }
         }
         .overlay(alignment: .bottom) {
-            if !usesArtworkWash {
+            if !usesArtworkWash && (drawsBackdrop || !path.isEmpty) {
                 let rootScrim = tab == .search
                     ? Color.black.opacity(0.65)
                     : HomeBackdropView.scrimColor(for: backdropStage).opacity(0.05)
