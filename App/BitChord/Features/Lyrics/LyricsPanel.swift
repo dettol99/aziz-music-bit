@@ -245,7 +245,7 @@ struct LyricsPanelContent: View {
             }
             LyricsTranslationDiscs(translation: translation, hasLyrics: !lines.isEmpty,
                                    shown: chrome.active && chrome.controlsOpen && !picking && spicyCredit == nil)
-                .padding(.bottom, 18)
+                .padding(.bottom, 34)
             // The bar arrives and leaves without a transition of its own: it is an instruction over
             // the words, and one that has to be legible the instant it is on.
             if let share, share.picking {
@@ -946,7 +946,7 @@ private struct LyricRow: View {
         .padding(.leading, duet && alignEnd ? LyricsPanelMetrics.duetLane : 0)
         .padding(.trailing, duet && !alignEnd ? LyricsPanelMetrics.duetLane : 0)
         .opacity(alpha)
-        .blur(radius: sub != nil ? min(blur, 2.2) : blur)
+        .blur(radius: sub != nil ? 0 : blur)
         .animation(arrival ?? LyricMotion.easing(milliseconds: 400, reduceMotion: systemReduceMotion), value: alpha)
         .animation(arrival ?? LyricMotion.easing(milliseconds: 400, reduceMotion: systemReduceMotion), value: blur)
         .accessibilityElement(children: .ignore)
@@ -1065,12 +1065,12 @@ private struct TranslationLyricVoice: View {
         let rtl = isRightToLeft
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let size: CGFloat = isBacking ? (isPad ? 17 : 14) : (isPad ? 22 : 17)
-        let alpha: Double = (isBacking ? 0.56 : 0.78) * (active ? 1.0 : 0.85)
+        let alpha: Double = (isBacking ? 0.62 : 0.90) * (active ? 1.0 : 0.78)
         let align: Alignment = alignEnd ? .trailing : .leading
         let textAlign: TextAlignment = alignEnd ? .trailing : .leading
 
         Text(verbatim: cleaned)
-            .font(.system(size: size, weight: isBacking ? .regular : .medium))
+            .font(.system(size: size, weight: isBacking ? .medium : .semibold))
             .foregroundStyle(.white.opacity(alpha))
             .lineSpacing(4)
             .multilineTextAlignment(textAlign)

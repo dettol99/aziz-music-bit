@@ -47,20 +47,47 @@ struct PlaylistPickerSheet: View {
                 NewPlaylistForm(
                     onBack: songs.isEmpty ? nil : { creating = false },
                     onClose: close,
-                    deviceOnly: deviceOnly
-                ) { title, privacy in
-                    if deviceOnly {
-                        let playlist = LocalPlaylistStore.DevicePlaylist(title: title, songIDs: songs.map(\.videoId))
-                        guard model.localPlaylists.saveDevicePlaylist(playlist) else { saveFailed = true; return }
+                    deviceOnly: deviceOnly,
+                    seedSongs: songs,
+                    onCreate: { title, privacy in
+                        if deviceOnly {
+                            let playlist = LocalPlaylistStore.DevicePlaylist(title: title, songIDs: songs.map(\.videoId))
+                            guard model.localPlaylists.saveDevicePlaylist(playlist) else { saveFailed = true; return }
+                            close()
+                            model.player.notice = QueueNotice(message: L10n.songAddedToPlaylist, symbol: AppSymbol.playlistAdd)
+                            return
+                        }
+                        let activeStore = store
+                        let seeds = songs
                         close()
-                        model.player.notice = QueueNotice(message: L10n.songAddedToPlaylist, symbol: AppSymbol.playlistAdd)
-                        return
+                        Task { await activeStore.createPlaylist(title: title, privacy: privacy, songs: seeds) }
+                    },
+                    onCreateStudio: { title, _, privacy, isLocalOnly, coverURL, pickedSongs in
+                        let combined = mergedSongs(seeds: songs, added: pickedSongs)
+                        if isLocalOnly || deviceOnly {
+                            if deviceOnly && !deviceSongs.isEmpty {
+                                let playlist = LocalPlaylistStore.DevicePlaylist(title: title, songIDs: combined.map(\.videoId))
+                                guard model.localPlaylists.saveDevicePlaylist(playlist) else { saveFailed = true; return }
+                            } else {
+                                let thumb = coverURL ?? combined.lazy.compactMap(\.thumbnailUrl).first
+                                guard (try? store.service.saveLocalPlaylist(title: title, thumbnailUrl: thumb, songs: combined)) != nil else {
+                                    saveFailed = true
+                                    return
+                                }
+                            }
+                            close()
+                            let isAr = LanguageBundle.locale.language.languageCode?.identifier == "ar"
+                            model.player.notice = QueueNotice(
+                                message: combined.isEmpty ? (isAr ? "تم إنشاء قائمة التشغيل" : "Playlist created") : L10n.songAddedToPlaylist,
+                                symbol: AppSymbol.playlistAdd
+                            )
+                            return
+                        }
+                        let activeStore = store
+                        close()
+                        Task { await activeStore.createPlaylist(title: title, privacy: privacy, songs: combined) }
                     }
-                    let activeStore = store
-                    let seeds = songs
-                    close()
-                    Task { await activeStore.createPlaylist(title: title, privacy: privacy, songs: seeds) }
-                }
+                )
             } else {
                 picker
             }
@@ -224,6 +251,15 @@ struct PlaylistPickerSheet: View {
     private func close() {
         model.router.dismissSheet()
         dismiss()
+    }
+
+    private func mergedSongs(seeds: [Song], added: [Song]) -> [Song] {
+        var seen = Set<String>()
+        var result: [Song] = []
+        for song in seeds + added where seen.insert(song.videoId).inserted {
+            result.append(song)
+        }
+        return result
     }
 }
 
@@ -414,22 +450,77 @@ private struct PlaylistRow: View {
     }
 }
 
-/// Name and visibility, and nothing else (PlaylistPickerSheet.kt's NewPlaylistForm): YouTube also
-/// takes a description, which nobody fills in from a phone at the moment of saving a song.
+/// Create Playlist studio inspired by apple-music-rust's new_playlist.rs:
+/// 200x200 cover preview (auto-mosaic of up to 4 added songs, or pasted cover image),
+/// Name + optional Description, All Devices / Only on This Device, and inline live Add Songs search.
 struct NewPlaylistForm: View {
     /// Nil when the sheet opened straight onto the form: its own close button dismisses it.
     let onBack: (() -> Void)?
     var onClose: (() -> Void)? = nil
     var deviceOnly = false
+    var seedSongs: [Song] = []
     let onCreate: (String, PlaylistPrivacy) -> Void
+    var onCreateStudio: ((String, String, PlaylistPrivacy, Bool, String?, [Song]) -> Void)? = nil
 
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var descriptionText = ""
     @State private var privacy: PlaylistPrivacy = .private
+    @State private var localOnly: Bool
+    @State private var customCover: UIImage?
+    @State private var addedSongs: [Song] = []
+    @State private var songQuery = ""
+    @State private var searchResults: [Song] = []
+    @State private var isSearching = false
+    @State private var searchTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+
+    init(
+        onBack: (() -> Void)?,
+        onClose: (() -> Void)? = nil,
+        deviceOnly: Bool = false,
+        seedSongs: [Song] = [],
+        onCreate: @escaping (String, PlaylistPrivacy) -> Void,
+        onCreateStudio: ((String, String, PlaylistPrivacy, Bool, String?, [Song]) -> Void)? = nil
+    ) {
+        self.onBack = onBack
+        self.onClose = onClose
+        self.deviceOnly = deviceOnly
+        self.seedSongs = seedSongs
+        self.onCreate = onCreate
+        self.onCreateStudio = onCreateStudio
+        _localOnly = State(initialValue: deviceOnly || !modelIsSignedInFallback)
+    }
+
+    private static var modelIsSignedInFallback: Bool { false }
+
+    private var isArabic: Bool {
+        LanguageBundle.locale.language.languageCode?.identifier == "ar"
+    }
 
     private var canCreate: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var previewSongs: [Song] {
+        var seen = Set<String>()
+        var combined: [Song] = []
+        for song in seedSongs + addedSongs where seen.insert(song.videoId).inserted {
+            combined.append(song)
+        }
+        return combined
+    }
+
+    private var mosaicURLs: [String] {
+        var seen = Set<String>()
+        var urls: [String] = []
+        for song in previewSongs {
+            guard let url = song.thumbnailUrl, !url.isEmpty, seen.insert(url).inserted else { continue }
+            urls.append(url)
+            if urls.count == 4 { break }
+        }
+        return urls
     }
 
     var body: some View {
@@ -452,7 +543,7 @@ struct NewPlaylistForm: View {
                         .font(CollectionsType.title)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(deviceOnly ? L10n.savedToDevice : L10n.savedToYoutubeMusicAccount)
+                    Text((localOnly || deviceOnly) ? L10n.savedToDevice : L10n.savedToYoutubeMusicAccount)
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -461,28 +552,307 @@ struct NewPlaylistForm: View {
             SheetDivider(color: Color.primary.opacity(0.12))
 
             ScrollView {
-                VStack(spacing: 0) {
-                    PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, onSubmit: submit)
+                VStack(spacing: 18) {
+                    coverStudioSection
+
+                    VStack(spacing: 10) {
+                        PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, verticalPadding: 4, onSubmit: submit)
+                        TextField(
+                            isArabic ? "الوصف (اختياري)" : "Description (optional)",
+                            text: $descriptionText,
+                            axis: .vertical
+                        )
+                        .font(CollectionsType.body)
+                        .lineLimit(2...4)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.horizontal, 22)
+                        .accessibilityIdentifier("playlist.description")
+                    }
+
                     if !deviceOnly {
-                        SheetHeading(text: L10n.whoCanSeeIt.uppercased(with: LanguageBundle.locale))
-                        PlaylistPrivacyOptions(selection: privacy) { privacy = $0 }
+                        VStack(alignment: .leading, spacing: 8) {
+                            SheetHeading(text: (isArabic ? "مكان الحفظ" : "Save On").uppercased(with: LanguageBundle.locale))
+                            PillSegmentedControl(
+                                options: [
+                                    PillSegmentedOption(value: true, title: isArabic ? "على هذا الجهاز فقط" : "Only on This Device"),
+                                    PillSegmentedOption(value: false, title: isArabic ? "جميع الأجهزة" : "All Devices")
+                                ],
+                                selection: localOnly
+                            ) { next in
+                                localOnly = next
+                            }
+                            .padding(.horizontal, 22)
+                        }
+
+                        if !localOnly {
+                            VStack(alignment: .leading, spacing: 0) {
+                                SheetHeading(text: L10n.whoCanSeeIt.uppercased(with: LanguageBundle.locale))
+                                PlaylistPrivacyOptions(selection: privacy) { privacy = $0 }
+                            }
+                        }
+                    }
+
+                    if !deviceOnly {
+                        addSongsSection
                     }
                 }
-                .padding(.bottom, 28)
+                .padding(.top, 18)
+                .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
         }
-        // Opened to be typed into: the keyboard comes up with it.
-        .onAppear { focused = true }
+        .onAppear {
+            if !CollectionsStore.shared(for: model).service.isSignedIn {
+                localOnly = true
+            }
+            focused = true
+        }
+        .onDisappear { searchTask?.cancel() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.newPlaylist")
+    }
+
+    private var coverStudioSection: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.primary.opacity(0.08))
+                if let customCover {
+                    Image(uiImage: customCover)
+                        .resizable()
+                        .scaledToFill()
+                } else if mosaicURLs.count >= 4 {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            ArtworkImage(mosaicURLs[0], pixels: ArtworkSize.row, cornerRadius: 0)
+                            ArtworkImage(mosaicURLs[1], pixels: ArtworkSize.row, cornerRadius: 0)
+                        }
+                        HStack(spacing: 0) {
+                            ArtworkImage(mosaicURLs[2], pixels: ArtworkSize.row, cornerRadius: 0)
+                            ArtworkImage(mosaicURLs[3], pixels: ArtworkSize.row, cornerRadius: 0)
+                        }
+                    }
+                } else if let first = mosaicURLs.first {
+                    ArtworkImage(first, pixels: ArtworkSize.card, cornerRadius: 0)
+                } else {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 54, weight: .light))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 200, height: 200)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+
+            HStack(spacing: 10) {
+                Button {
+                    if let pasted = UIPasteboard.general.image {
+                        customCover = pasted
+                        Haptics.shared.play(.tap)
+                    }
+                } label: {
+                    Label(isArabic ? "لصق من الحافظة" : "Paste from clipboard", systemImage: "doc.on.clipboard")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.primary.opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                if customCover != nil {
+                    Button {
+                        customCover = nil
+                    } label: {
+                        Label(isArabic ? "إزالة الغلاف" : "Remove cover", systemImage: "trash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var addSongsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SheetHeading(text: (isArabic ? "إضافة أغاني" : "Add Songs").uppercased(with: LanguageBundle.locale))
+                Spacer()
+                if !addedSongs.isEmpty {
+                    Text("\(addedSongs.count)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.12), in: Capsule())
+                        .padding(.trailing, 22)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: AppSymbol.search)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField(isArabic ? "ابحث لإضافة أغنية..." : "Search songs to add…", text: $songQuery)
+                    .font(CollectionsType.body)
+                    .submitLabel(.search)
+                    .onChange(of: songQuery) { _, next in
+                        scheduleSongSearch(next)
+                    }
+                if !songQuery.isEmpty {
+                    Button {
+                        songQuery = ""
+                        searchResults = []
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 22)
+
+            if isSearching {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            } else if !searchResults.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(searchResults.prefix(12), id: \.videoId) { song in
+                        let added = addedSongs.contains { $0.videoId == song.videoId }
+                        Button {
+                            toggleSong(song)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ArtworkImage(song.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: 7)
+                                    .artworkFrame(42, cornerRadius: 7)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(song.title)
+                                        .font(CollectionsType.body)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(song.artist)
+                                        .font(CollectionsType.bodySmall)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(added ? Color.accentColor : Color.secondary)
+                            }
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(SheetRowButtonStyle())
+                    }
+                }
+            } else if !addedSongs.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(addedSongs, id: \.videoId) { song in
+                        HStack(spacing: 12) {
+                            ArtworkImage(song.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: 7)
+                                .artworkFrame(42, cornerRadius: 7)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(CollectionsType.body)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(song.artist)
+                                    .font(CollectionsType.bodySmall)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                toggleSong(song)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 21))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 7)
+                    }
+                }
+            }
+        }
+    }
+
+    private func toggleSong(_ song: Song) {
+        if let idx = addedSongs.firstIndex(where: { $0.videoId == song.videoId }) {
+            addedSongs.remove(at: idx)
+        } else {
+            addedSongs.append(song)
+        }
+        Haptics.shared.play(.tap)
+    }
+
+    private func scheduleSongSearch(_ raw: String) {
+        searchTask?.cancel()
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+        isSearching = true
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled else { return }
+            let rows = (try? await model.repository.search(query: trimmed, filter: .songs)) ?? []
+            guard !Task.isCancelled else { return }
+            searchResults = rows.compactMap(\.song)
+            isSearching = false
+        }
+    }
+
+    private func persistCoverImage(_ image: UIImage) -> String? {
+        guard let data = image.jpegData(compressionQuality: 0.85) else { return nil }
+        let fm = FileManager.default
+        guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else {
+            return nil
+        }
+        let dir = base.appendingPathComponent("PlaylistCovers", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("\(UUID().uuidString).jpg")
+        do {
+            try data.write(to: file, options: .atomic)
+            return file.absoluteString
+        } catch {
+            return nil
+        }
     }
 
     private func submit() {
         guard canCreate else { return }
         focused = false
-        onCreate(name, privacy)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedDesc = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let coverURL = customCover.flatMap(persistCoverImage)
+        if let onCreateStudio {
+            onCreateStudio(trimmedName, trimmedDesc, privacy, localOnly, coverURL, addedSongs)
+        } else {
+            onCreate(trimmedName, privacy)
+        }
     }
 }
 

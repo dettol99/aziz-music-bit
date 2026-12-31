@@ -532,19 +532,19 @@ struct RootTabView: View {
         LanguageBundle.locale.language.languageCode?.identifier == "ar"
     }
 
-    private var pinnedSidebarPlaylists: [(browseId: String, title: String)] {
+    private var pinnedSidebarPlaylists: [(browseId: String, title: String, thumbnailUrl: String?)] {
         let store = CollectionsStore.shared(for: model)
         let localMap = Dictionary(
-            store.service.localPlaylists.map { ($0.browseId, $0.title) },
+            store.service.localPlaylists.map { ($0.browseId, ($0.title, $0.thumbnailUrl ?? $0.songs.first?.thumbnailUrl)) },
             uniquingKeysWith: { first, _ in first }
         )
         let downloadedMap = Dictionary(
-            store.service.downloadedPlaylists.map { (LocalBrowseID.playlistPrefix + $0.id, $0.title) },
+            store.service.downloadedPlaylists.map { (LocalBrowseID.playlistPrefix + $0.id, ($0.title, $0.thumbnailUrl)) },
             uniquingKeysWith: { first, _ in first }
         )
         return settings.pinnedPlaylists.compactMap { id in
-            if let title = localMap[id] ?? downloadedMap[id] {
-                return (id, title)
+            if let entry = localMap[id] ?? downloadedMap[id] {
+                return (id, entry.0, entry.1)
             }
             return nil
         }
@@ -578,7 +578,6 @@ struct RootTabView: View {
 
             activeIPadStack
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, 48)
 
             if ipadSidebarOpen {
                 Color.clear
@@ -820,6 +819,7 @@ struct RootTabView: View {
                             tab: .pinnedPlaylist(browseId: pinned.browseId, title: pinned.title),
                             title: pinned.title,
                             systemImage: "pin.fill",
+                            thumbnailUrl: pinned.thumbnailUrl,
                             palette: palette,
                             isDark: isDark,
                             reduceMotion: reduceMotion
@@ -922,6 +922,7 @@ struct RootTabView: View {
     }
 
     private func sidebarRow(tab: SidebarTab, title: String, systemImage: String,
+                            thumbnailUrl: String? = nil,
                             palette: BackdropPalette, isDark: Bool, reduceMotion: Bool) -> some View {
         let isSelected = tab != .newPlaylist && activeSidebarTab == tab
         let activeInk = isDark ? palette.lightColor : palette.accentColor
@@ -932,10 +933,20 @@ struct RootTabView: View {
             selectSidebarDestination(tab)
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? activeInk : (isDark ? Color.white.opacity(0.74) : Color.primary.opacity(0.68)))
-                    .frame(width: 22, alignment: .center)
+                if let thumbnailUrl, !thumbnailUrl.isEmpty {
+                    ArtworkImage(thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: 6)
+                        .frame(width: 22, height: 22)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(isDark ? 0.16 : 0.10), lineWidth: 0.5)
+                        )
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? activeInk : (isDark ? Color.white.opacity(0.74) : Color.primary.opacity(0.68)))
+                        .frame(width: 22, alignment: .center)
+                }
                 Text(title)
                     .font(AppTheme.Typeface.styled(.system(size: 15), isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? (isDark ? Color.white : Color.primary) : rowInk)

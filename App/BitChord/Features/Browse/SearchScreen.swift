@@ -377,38 +377,164 @@ struct SearchScreen: View {
         let current = PlayingMatch.index(in: displayed, current: model.player.currentSong, song: \.song)
         let offset = promoted == nil ? 0 : 1
         let librarySongs = inLibrary ? rows.compactMap(\.song) : []
+        let isPadWide = UIDevice.current.userInterfaceIdiom == .pad
+
+        // On iPad All filter, promote the first 8 results next to the Big Top Result card!
+        let bentoCompanionCount = (isPadWide && promoted != nil) ? min(ordered.count, 8) : 0
+        let bentoRows = bentoCompanionCount > 0 ? Array(ordered.prefix(bentoCompanionCount)) : []
+        let twoColGrid = [
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+        ]
+
         return LazyVStack(alignment: .leading, spacing: 0) {
             if let top = promoted {
-                TopResultCard(song: top, isCurrent: current == 0) { playSong(top) } onPlaylist: {
-                    history.record(SearchHistoryEntity(song: top))
-                    model.router.present(.playlistPicker([top]))
-                } onMenu: {
-                    model.router.present(.songActions(top))
+                if isPadWide && !bentoRows.isEmpty {
+                    Text(LanguageBundle.locale.language.languageCode?.identifier == "ar" ? "أبرز النتائج" : "Top Results")
+                        .font(BrowseFont.headline)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, BrowseMetrics.gutter)
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
+
+                    HStack(alignment: .top, spacing: 16) {
+                        TopResultCard(song: top, isCurrent: current == 0) { playSong(top) } onPlaylist: {
+                            history.record(SearchHistoryEntity(song: top))
+                            model.router.present(.playlistPicker([top]))
+                        } onMenu: {
+                            model.router.present(.songActions(top))
+                        }
+                        .frame(width: 310)
+
+                        LazyVGrid(columns: twoColGrid, spacing: 2) {
+                            ForEach(Array(bentoRows.enumerated()), id: \.element.id) { idx, row in
+                                compactBentoRow(row, isCurrent: current == offset + idx, librarySongs: librarySongs)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, BrowseMetrics.gutter)
+                    .padding(.bottom, 12)
+                } else {
+                    TopResultCard(song: top, isCurrent: current == 0) { playSong(top) } onPlaylist: {
+                        history.record(SearchHistoryEntity(song: top))
+                        model.router.present(.playlistPicker([top]))
+                    } onMenu: {
+                        model.router.present(.songActions(top))
+                    }
                 }
             }
             ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIndex, section in
-                if let title = section.title {
-                    Text(title)
-                        .font(BrowseFont.titleSmall)
-                        .foregroundStyle(.primary)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.horizontal, BrowseMetrics.gutter)
-                        .padding(.top, 16)
-                        .padding(.bottom, 6)
-                }
                 let before = sections[..<sectionIndex].reduce(0) { $0 + $1.rows.count }
-                ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
-                    resultRow(row, isCurrent: current == offset + before + index, librarySongs: librarySongs)
-                        .onAppear { search.rowAppeared(at: before + index, of: total) }
-                        .prefetchingCovers(after: before + index, in: ordered, covers: Self.cover)
-                    if index < section.rows.count - 1 {
-                        Divider().padding(.leading, BrowseMetrics.rowDividerInset)
+                let visibleRows: [(offset: Int, row: SearchResult)] = section.rows.enumerated().compactMap { idx, row in
+                    let globalIdx = before + idx
+                    if globalIdx < bentoCompanionCount { return nil }
+                    return (offset: globalIdx, row: row)
+                }
+                if !visibleRows.isEmpty {
+                    if let title = section.title {
+                        Text(title)
+                            .font(BrowseFont.titleSmall)
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, BrowseMetrics.gutter)
+                            .padding(.top, 16)
+                            .padding(.bottom, 6)
+                    }
+                    if isPadWide {
+                        LazyVGrid(columns: twoColGrid, spacing: 2) {
+                            ForEach(visibleRows, id: \.row.id) { entry in
+                                resultRow(entry.row, isCurrent: current == offset + entry.offset, librarySongs: librarySongs)
+                                    .onAppear { search.rowAppeared(at: entry.offset, of: total) }
+                                    .prefetchingCovers(after: entry.offset, in: ordered, covers: Self.cover)
+                            }
+                        }
+                        .padding(.horizontal, BrowseMetrics.gutter)
+                    } else {
+                        ForEach(Array(visibleRows.enumerated()), id: \.element.row.id) { localIdx, entry in
+                            resultRow(entry.row, isCurrent: current == offset + entry.offset, librarySongs: librarySongs)
+                                .onAppear { search.rowAppeared(at: entry.offset, of: total) }
+                                .prefetchingCovers(after: entry.offset, in: ordered, covers: Self.cover)
+                            if localIdx < visibleRows.count - 1 {
+                                Divider().padding(.leading, BrowseMetrics.rowDividerInset)
+                            }
+                        }
                     }
                 }
             }
             if search.loadingMore {
                 ForEach(0..<3, id: \.self) { BrowseRowSkeleton(index: $0, circular: search.filter == .artists) }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func compactBentoRow(_ row: SearchResult, isCurrent: Bool, librarySongs: [Song]) -> some View {
+        switch row {
+        case .topTrack(let song), .track(let song):
+            Button {
+                let inLibrary = search.searchSource == .library || search.scope == .library
+                if inLibrary, let start = librarySongs.firstIndex(where: { $0.videoId == song.videoId }) {
+                    playLibrarySongs(librarySongs, startAt: start)
+                } else {
+                    playSong(song)
+                }
+            } label: {
+                HStack(spacing: 11) {
+                    ArtworkImage(song.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: 8)
+                        .frame(width: 48, height: 48)
+                        .playingOverlay(isCurrent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isCurrent ? Color.accentColor : .primary)
+                            .lineLimit(1)
+                        Text(song.artist)
+                            .font(.caption)
+                            .foregroundStyle(Color.primary.opacity(0.68))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let d = song.durationText, !d.isEmpty {
+                        Text(d)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button { model.router.present(.songActions(song)) } label: {
+                    Label(L10n.more, systemImage: AppSymbol.more)
+                }
+            }
+        case .browse(let item):
+            Button { openBrowse(item) } label: {
+                HStack(spacing: 11) {
+                    ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: item.type == .artist ? 24 : 8)
+                        .frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(item.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(Color.primary.opacity(0.68))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 

@@ -1424,6 +1424,21 @@ struct LocalMusicView: View {
                     }
                     .padding(.horizontal, AppTheme.gutter)
                     .padding(.bottom, 8)
+                } else if UIDevice.current.userInterfaceIdiom == .pad {
+                    let cols = [
+                        GridItem(.flexible(), spacing: 18, alignment: .top),
+                        GridItem(.flexible(), spacing: 18, alignment: .top)
+                    ]
+                    LazyVGrid(columns: cols, spacing: 0) {
+                        ForEach(IndexedSong.list(displaySongs)) { row in
+                            let index = row.index, song = row.song
+                            VStack(spacing: 0) {
+                                songRow(song, in: displaySongs, at: index, number: index + 1, current: current == index, fromDrillDown: true)
+                                LocalRowDivider()
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 6)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(IndexedSong.list(displaySongs)) { row in
@@ -1700,22 +1715,89 @@ private struct LocalRowDivider: View {
     }
 }
 
-/// DrillDownHeader: back, the release's ⋯, a large cover (or the person glyph for an artist), the
-/// name and the track count.
+/// DrillDownHeader: full-width hero image that melts smoothly into the active theme backdrop,
+/// keeping our exact theme colors (layout/fade only, inspired by apple-music-rust).
 private struct DrillDownHeader: View {
     let drill: LocalMusicState.DrillDown
     let onBack: () -> Void
     let onMore: () -> Void
 
+    private var heroArtwork: String? {
+        drill.artworkUrl ?? drill.songs.lazy.compactMap(\.thumbnailUrl).first
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
+            if let artwork = heroArtwork, !artwork.isEmpty {
+                ZStack {
+                    ArtworkImage(artwork, pixels: ArtworkSize.player, cornerRadius: 0)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 310)
+                        .clipped()
+                        .blur(radius: 14)
+                        .scaleEffect(1.08)
+                        .opacity(0.62)
+                    ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 22)
+                        .frame(width: 196, height: 196)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .shadow(color: .black.opacity(0.26), radius: 18, y: 10)
+                        .offset(y: -18)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 310)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.16),
+                            .init(color: .black, location: 0.62),
+                            .init(color: .black.opacity(0.45), location: 0.84),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            } else {
+                ZStack {
+                    LinearGradient(
+                        colors: [Color.primary.opacity(0.12), Color.clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    Image(systemName: placeholder)
+                        .font(.system(size: 64, weight: .light))
+                        .foregroundStyle(.secondary.opacity(0.75))
+                        .offset(y: -16)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 220)
+            }
+
+            VStack(spacing: 4) {
+                Text(drill.label)
+                    .font(.system(size: 32, weight: .bold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppTheme.gutter)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("downloads.drillDown.title")
+                Text(subtitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) {
             HStack {
                 Button(action: onBack) {
                     Image(systemName: "arrow.backward")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                        .frame(width: 40, height: 40)
+                        .background(.ultraThinMaterial, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.back)
@@ -1724,46 +1806,20 @@ private struct DrillDownHeader: View {
                 if !drill.isLikedMusic {
                     Button(action: onMore) {
                         Image(systemName: AppSymbol.more)
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 40, height: 40)
+                            .background(.ultraThinMaterial, in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.more)
                     .accessibilityIdentifier("downloads.drillDown.more")
                 }
             }
-            .padding(.leading, 6)
-            .padding(.trailing, AppTheme.gutter)
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
-                Image(systemName: placeholder)
-                    .font(.system(size: 56))
-                    .foregroundStyle(.secondary)
-                if let artwork = drill.artworkUrl {
-                    ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
-                }
-            }
-            .frame(width: 188, height: 188)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
-            Text(drill.label)
-                .font(.title.bold())
-                .lineLimit(1)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, AppTheme.gutter)
-                .padding(.top, 14)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("downloads.drillDown.title")
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            .padding(.horizontal, AppTheme.gutter)
+            .padding(.top, 8)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 6)
-        .padding(.bottom, 12)
+        .padding(.bottom, 6)
     }
 
     private var placeholder: String {
