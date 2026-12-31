@@ -29,9 +29,17 @@ struct PlaylistPickerSheet: View {
     @State private var searchQuery = ""
     @State private var saveFailed = false
 
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var colorScheme
+
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
-    private var sheetBackground: Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+    private var sheetBackground: some View {
+        ZStack {
+            HomeBackdropView(pose: .forStage(.home))
+                .ignoresSafeArea()
+            (colorScheme == .dark ? Color.black.opacity(0.26) : Color.white.opacity(0.18))
+                .ignoresSafeArea()
+        }
     }
 
     init(songs: [Song]) {
@@ -93,8 +101,9 @@ struct PlaylistPickerSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(sheetBackground.ignoresSafeArea())
-        .presentationDragIndicator(.hidden)
+        .background { sheetBackground }
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
         .task(id: deviceOnly) {
             if deviceOnly {
                 let library = await DownloadsContext.shared(for: model).service.songs(in: .localMusic)
@@ -166,7 +175,8 @@ struct PlaylistPickerSheet: View {
                     if !deviceOnly && store.playlistsLoading && available.isEmpty {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     } else if available.isEmpty {
-                        Text(L10n.noPlaylistsYet)
+                        let isAr = LanguageBundle.locale.language.languageCode?.identifier == "ar"
+                        Text(isAr ? "لا توجد قوائم تشغيل بعد. استخدم الزر بالأسفل لإنشاء واحدة." : "No playlists yet. Use the button below to create one.")
                             .font(CollectionsType.bodySmall)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -697,14 +707,20 @@ struct NewPlaylistForm: View {
                 }
             }
 
+            let songCount = previewSongs.count
+            let createLabel: String = {
+                if songCount == 0 { return L10n.createPlaylist }
+                if songCount == 1 { return isArabic ? "إنشاء مع أغنية واحدة" : "Create with 1 Song" }
+                return isArabic ? "إنشاء مع \(songCount) أغانٍ" : "Create with \(songCount) Songs"
+            }()
             Button(action: submit) {
-                Label(L10n.createPlaylist, systemImage: AppSymbol.plus)
+                Label(createLabel, systemImage: AppSymbol.plus)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(canCreate ? Color.primary : Color.secondary)
                     .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 260 : .infinity)
                     .padding(.vertical, 13)
                     .background(
-                        (canCreate ? Color.accentColor.opacity(0.26) : Color.primary.opacity(0.08)),
+                        (canCreate ? Color.accentColor.opacity(0.28) : Color.primary.opacity(0.08)),
                         in: Capsule()
                     )
                     .overlay(

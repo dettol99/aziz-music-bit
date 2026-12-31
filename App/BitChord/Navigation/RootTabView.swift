@@ -846,7 +846,6 @@ struct RootTabView: View {
                     sidebarRow(tab: .podcasts, title: arabic ? "البودكاست" : "Podcasts", systemImage: "mic", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
                     sidebarRow(tab: .songs, title: L10n.songs, systemImage: AppSymbol.musicNote, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
                     sidebarRow(tab: .downloads, title: L10n.downloads, systemImage: "arrow.down", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
-                    sidebarRow(tab: .localMusic, title: L10n.localMusic, systemImage: "folder", palette: palette, isDark: isDark, reduceMotion: reduceMotion)
                     sidebarRow(tab: .history, title: L10n.history, systemImage: AppSymbol.history, palette: palette, isDark: isDark, reduceMotion: reduceMotion)
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1262,7 +1261,7 @@ private struct SidebarLibraryStack: View {
         case .pinnedPlaylist(let browseId, _):
             AlbumPlaylistScreen(browseId: browseId, seed: nil)
         case .playlists:
-            DownloadsScreen(folder: .localMusic, initialTab: .playlists, showsBackdrop: false)
+            LocalPlaylistsHubScreen()
         }
     }
 }

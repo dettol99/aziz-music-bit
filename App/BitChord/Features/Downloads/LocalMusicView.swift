@@ -411,7 +411,7 @@ struct LocalMusicView: View {
                 FolderBackdrop()
             }
         }
-        .navigationTitle(showNavTitle || state.isSelecting || state.inDrillDown ? title : "")
+        .navigationTitle(UIDevice.current.userInterfaceIdiom == .pad ? "" : (showNavTitle || state.isSelecting || state.inDrillDown ? title : ""))
         .onAppear {
             if state.isDownloads {
                 collageSessionSeed = UInt64.random(in: 1...UInt64.max)
@@ -1424,7 +1424,7 @@ struct LocalMusicView: View {
                     }
                     .padding(.horizontal, AppTheme.gutter)
                     .padding(.bottom, 8)
-                } else if UIDevice.current.userInterfaceIdiom == .pad {
+                } else if UIDevice.current.userInterfaceIdiom == .pad && displaySongs.count >= 4 {
                     let cols = [
                         GridItem(.flexible(), spacing: 18, alignment: .top),
                         GridItem(.flexible(), spacing: 18, alignment: .top)
@@ -1715,8 +1715,9 @@ private struct LocalRowDivider: View {
     }
 }
 
-/// DrillDownHeader: full-width hero image that melts smoothly into the active theme backdrop,
-/// keeping our exact theme colors (layout/fade only, inspired by apple-music-rust).
+/// DrillDownHeader: clean `square_head` layout matching apple-music-rust's `album/square.rs` on iPad
+/// (crisp rounded cover with soft shadow beside bold title and metadata — zero blurry smear bar),
+/// while staying compact and centered on iPhone and keeping our exact active theme backdrop.
 private struct DrillDownHeader: View {
     let drill: LocalMusicState.DrillDown
     let onBack: () -> Void
@@ -1725,72 +1726,12 @@ private struct DrillDownHeader: View {
     private var heroArtwork: String? {
         drill.artworkUrl ?? drill.songs.lazy.compactMap(\.thumbnailUrl).first
     }
+    private var isPad: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            if let artwork = heroArtwork, !artwork.isEmpty {
-                ZStack {
-                    ArtworkImage(artwork, pixels: ArtworkSize.player, cornerRadius: 0)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 310)
-                        .clipped()
-                        .blur(radius: 14)
-                        .scaleEffect(1.08)
-                        .opacity(0.62)
-                    ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 22)
-                        .frame(width: 196, height: 196)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .shadow(color: .black.opacity(0.26), radius: 18, y: 10)
-                        .offset(y: -18)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 310)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: .black, location: 0.16),
-                            .init(color: .black, location: 0.62),
-                            .init(color: .black.opacity(0.45), location: 0.84),
-                            .init(color: .clear, location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            } else {
-                ZStack {
-                    LinearGradient(
-                        colors: [Color.primary.opacity(0.12), Color.clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    Image(systemName: placeholder)
-                        .font(.system(size: 64, weight: .light))
-                        .foregroundStyle(.secondary.opacity(0.75))
-                        .offset(y: -16)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 220)
-            }
-
-            VStack(spacing: 4) {
-                Text(drill.label)
-                    .font(.system(size: 32, weight: .bold))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, AppTheme.gutter)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("downloads.drillDown.title")
-                Text(subtitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.bottom, 8)
-        }
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .top) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Button(action: onBack) {
                     Image(systemName: "arrow.backward")
@@ -1817,9 +1758,71 @@ private struct DrillDownHeader: View {
                 }
             }
             .padding(.horizontal, AppTheme.gutter)
-            .padding(.top, 8)
+            .padding(.top, isPad ? 64 : 8)
+
+            if isPad {
+                HStack(alignment: .center, spacing: 26) {
+                    coverView(size: 210, corner: 18)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(drill.label)
+                            .font(.system(size: 36, weight: .bold))
+                            .lineLimit(2)
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("downloads.drillDown.title")
+                        Text(subtitle)
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, AppTheme.gutter)
+                .padding(.bottom, 8)
+            } else {
+                VStack(spacing: 12) {
+                    coverView(size: 188, corner: 16)
+                    VStack(spacing: 4) {
+                        Text(drill.label)
+                            .font(.title.bold())
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("downloads.drillDown.title")
+                        Text(subtitle)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, AppTheme.gutter)
+                .padding(.bottom, 8)
+            }
         }
-        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func coverView(size: CGFloat, corner: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color.primary.opacity(0.08))
+            if let artwork = heroArtwork, !artwork.isEmpty {
+                ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: corner)
+            } else {
+                Image(systemName: placeholder)
+                    .font(.system(size: size * 0.30, weight: .light))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
+        )
+        .shadow(color: .black.opacity(0.20), radius: 14, y: 6)
+        .accessibilityHidden(true)
     }
 
     private var placeholder: String {
