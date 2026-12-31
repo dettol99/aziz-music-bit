@@ -379,10 +379,16 @@ struct SearchScreen: View {
         let librarySongs = inLibrary ? rows.compactMap(\.song) : []
         let isPadWide = UIDevice.current.userInterfaceIdiom == .pad
 
-        // On iPad All filter, promote the first 8 results next to the Big Top Result card!
-        let bentoCompanionCount = (isPadWide && promoted != nil) ? min(ordered.count, 8) : 0
+        // On iPad All filter, promote the first 6 results (2x3) next to the Big Top Result card.
+        let bentoCompanionCount = (isPadWide && promoted != nil) ? min(ordered.count, 6) : 0
         let bentoRows = bentoCompanionCount > 0 ? Array(ordered.prefix(bentoCompanionCount)) : []
         let twoColGrid = [
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+        ]
+        let fourColCards = [
+            GridItem(.flexible(), spacing: 14, alignment: .top),
+            GridItem(.flexible(), spacing: 14, alignment: .top),
             GridItem(.flexible(), spacing: 14, alignment: .top),
             GridItem(.flexible(), spacing: 14, alignment: .top),
         ]
@@ -406,7 +412,7 @@ struct SearchScreen: View {
                         }
                         .frame(width: 310)
 
-                        LazyVGrid(columns: twoColGrid, spacing: 2) {
+                        LazyVGrid(columns: twoColGrid, spacing: 6) {
                             ForEach(Array(bentoRows.enumerated()), id: \.element.id) { idx, row in
                                 compactBentoRow(row, isCurrent: current == offset + idx, librarySongs: librarySongs)
                             }
@@ -414,7 +420,7 @@ struct SearchScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, BrowseMetrics.gutter)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 14)
                 } else {
                     TopResultCard(song: top, isCurrent: current == 0) { playSong(top) } onPlaylist: {
                         history.record(SearchHistoryEntity(song: top))
@@ -432,16 +438,40 @@ struct SearchScreen: View {
                     return (offset: globalIdx, row: row)
                 }
                 if !visibleRows.isEmpty {
-                    if let title = section.title {
-                        Text(title)
-                            .font(BrowseFont.titleSmall)
-                            .foregroundStyle(.primary)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, BrowseMetrics.gutter)
-                            .padding(.top, 16)
-                            .padding(.bottom, 6)
+                    let browseItems = visibleRows.compactMap { entry -> BrowseItem? in
+                        if case .browse(let item) = entry.row { return item } else { return nil }
                     }
-                    if isPadWide {
+                    let isAlbumCardSection = isPadWide
+                        && browseItems.count == visibleRows.count
+                        && browseItems.contains { $0.type == .album || $0.type == .playlist }
+
+                    if let title = section.title {
+                        HStack(spacing: 6) {
+                            Text(title)
+                                .font(BrowseFont.headline)
+                                .foregroundStyle(.primary)
+                            Image(systemName: "chevron.forward")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                        }
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, BrowseMetrics.gutter)
+                        .padding(.top, 18)
+                        .padding(.bottom, 8)
+                    }
+                    if isAlbumCardSection {
+                        LazyVGrid(columns: fourColCards, spacing: 16) {
+                            ForEach(visibleRows, id: \.row.id) { entry in
+                                if case .browse(let item) = entry.row {
+                                    albumBrowseCard(item)
+                                        .onAppear { search.rowAppeared(at: entry.offset, of: total) }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, BrowseMetrics.gutter)
+                        .padding(.bottom, 8)
+                    } else if isPadWide {
                         LazyVGrid(columns: twoColGrid, spacing: 2) {
                             ForEach(visibleRows, id: \.row.id) { entry in
                                 resultRow(entry.row, isCurrent: current == offset + entry.offset, librarySongs: librarySongs)
@@ -464,6 +494,38 @@ struct SearchScreen: View {
             }
             if search.loadingMore {
                 ForEach(0..<3, id: \.self) { BrowseRowSkeleton(index: $0, circular: search.filter == .artists) }
+            }
+        }
+    }
+
+    private func albumBrowseCard(_ item: BrowseItem) -> some View {
+        Button { openBrowse(item) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.card, cornerRadius: 12)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    )
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Color.primary.opacity(0.68))
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button { model.router.present(.browseActions(item)) } label: {
+                Label(L10n.more, systemImage: AppSymbol.more)
             }
         }
     }

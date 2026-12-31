@@ -163,12 +163,7 @@ struct PlaylistPickerSheet: View {
                         text: (deviceOnly ? L10n.localMusic : (songs.isEmpty ? L10n.yourPlaylists : L10n.addToPlaylist))
                             .uppercased(with: LanguageBundle.locale)
                     )
-                    SheetActionRow(symbol: AppSymbol.plus, label: L10n.newPlaylist, identifier: "picker.newPlaylist") {
-                        creating = true
-                    }
                     if !deviceOnly && store.playlistsLoading && available.isEmpty {
-                        // Only while there is nothing to show: a refetch under a list already up
-                        // would swap it for a spinner for no gain.
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     } else if available.isEmpty {
                         Text(L10n.noPlaylistsYet)
@@ -176,9 +171,15 @@ struct PlaylistPickerSheet: View {
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 22)
-                            .padding(.vertical, 18)
+                            .padding(.top, 12)
+                            .padding(.bottom, 6)
+                        SheetActionRow(symbol: AppSymbol.plus, label: L10n.newPlaylist, identifier: "picker.newPlaylist") {
+                            creating = true
+                        }
                     } else {
-                        PlaylistSearchField(text: $searchQuery)
+                        if available.count > 4 {
+                            PlaylistSearchField(text: $searchQuery)
+                        }
                         if displayed.isEmpty {
                             Text(L10n.noPlaylistsMatch(trimmedQuery))
                                 .font(CollectionsType.bodySmall)
@@ -193,6 +194,10 @@ struct PlaylistPickerSheet: View {
                                     selection.toggle(playlist.playlistId)
                                 }
                             }
+                        }
+                        SheetDivider(color: Color.primary.opacity(0.10))
+                        SheetActionRow(symbol: AppSymbol.plus, label: L10n.newPlaylist, identifier: "picker.newPlaylist") {
+                            creating = true
                         }
                     }
                 }
@@ -212,7 +217,18 @@ struct PlaylistPickerSheet: View {
                 return UserPlaylist(playlistId: playlist.id, title: playlist.displayTitle, subtitle: subtitle ?? "", thumbnailUrl: nil)
             }
         }
-        return store.playlists.filter { store.playlistOwned[$0.browseId] != false }
+        let localItems = store.service.localPlaylists.map { playlist in
+            UserPlaylist(
+                playlistId: playlist.browseId,
+                title: playlist.title,
+                subtitle: L10n.songCountPlural(playlist.songs.count),
+                thumbnailUrl: playlist.thumbnailUrl ?? playlist.songs.first?.thumbnailUrl
+            )
+        }
+        let accountItems = store.service.isSignedIn
+            ? store.playlists.filter { store.playlistOwned[$0.browseId] != false }
+            : []
+        return localItems + accountItems
     }
 
     private func filteredPlaylists(from available: [UserPlaylist]) -> [UserPlaylist] {
@@ -237,13 +253,42 @@ struct PlaylistPickerSheet: View {
         }
         let activeStore = store
         let adding = songs
+        guard !adding.isEmpty, !picked.isEmpty else {
+            close()
+            return
+        }
+        let localPicked = picked.filter { $0.playlistId.hasPrefix(LocalBrowseID.playlistPrefix) }
+        let accountPicked = picked.filter { !$0.playlistId.hasPrefix(LocalBrowseID.playlistPrefix) }
+
+        var localAdded = 0
+        var localAlready = 0
+        var localFailed = 0
+        for item in localPicked {
+            do {
+                let count = try model.localPlaylists.appendSongs(adding, to: item.playlistId)
+                if count > 0 { localAdded += 1 } else { localAlready += 1 }
+            } catch {
+                localFailed += 1
+            }
+        }
+
         close()
-        guard !adding.isEmpty else { return }
+        if accountPicked.isEmpty {
+            let message = PlaylistBatchNotice.text(added: localAdded, alreadyThere: localAlready, failed: localFailed)
+            model.player.notice = QueueNotice(
+                message: message,
+                symbol: localFailed > 0 && localAdded == 0 ? AppSymbol.error : AppSymbol.playlistAdd
+            )
+            return
+        }
         Task {
-            guard let result = await activeStore.addToPlaylists(picked, songs: adding) else { return }
+            guard let result = await activeStore.addToPlaylists(accountPicked, songs: adding) else { return }
+            let added = result.added + localAdded
+            let already = result.alreadyThere + localAlready
+            let failed = result.failed + localFailed
             activeStore.notify(
-                PlaylistBatchNotice.text(added: result.added, alreadyThere: result.alreadyThere, failed: result.failed),
-                result.failed > 0 && result.added == 0 ? AppSymbol.error : AppSymbol.playlistAdd
+                PlaylistBatchNotice.text(added: added, alreadyThere: already, failed: failed),
+                failed > 0 && added == 0 ? AppSymbol.error : AppSymbol.playlistAdd
             )
         }
     }
@@ -550,46 +595,21 @@ struct NewPlaylistForm: View {
             SheetDivider(color: Color.primary.opacity(0.12))
 
             ScrollView {
-                VStack(spacing: 18) {
-                    coverStudioSection
-
-                    VStack(spacing: 10) {
-                        PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, verticalPadding: 4, onSubmit: submit)
-                        TextField(
-                            isArabic ? "الوصف (اختياري)" : "Description (optional)",
-                            text: $descriptionText,
-                            axis: .vertical
-                        )
-                        .font(CollectionsType.body)
-                        .lineLimit(2...4)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 22) {
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        HStack(alignment: .top, spacing: 24) {
+                            coverStudioSection
+                                .frame(width: 210)
+                            formFieldsColumn
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         .padding(.horizontal, 22)
-                        .accessibilityIdentifier("playlist.description")
-                    }
-
-                    if !deviceOnly {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SheetHeading(text: (isArabic ? "مكان الحفظ" : "Save On").uppercased(with: LanguageBundle.locale))
-                            PillSegmentedControl(
-                                options: [
-                                    PillSegmentedOption(value: true, title: isArabic ? "على هذا الجهاز فقط" : "Only on This Device"),
-                                    PillSegmentedOption(value: false, title: isArabic ? "جميع الأجهزة" : "All Devices")
-                                ],
-                                selection: localOnly
-                            ) { next in
-                                localOnly = next
-                            }
-                            .padding(.horizontal, 22)
+                    } else {
+                        VStack(spacing: 18) {
+                            coverStudioSection
+                            formFieldsColumn
                         }
-
-                        if !localOnly {
-                            VStack(alignment: .leading, spacing: 0) {
-                                SheetHeading(text: L10n.whoCanSeeIt.uppercased(with: LanguageBundle.locale))
-                                PlaylistPrivacyOptions(selection: privacy) { privacy = $0 }
-                            }
-                        }
+                        .padding(.horizontal, 22)
                     }
 
                     if !deviceOnly {
@@ -613,11 +633,131 @@ struct NewPlaylistForm: View {
         .accessibilityIdentifier("sheet.newPlaylist")
     }
 
+    private var formFieldsColumn: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isArabic ? "الاسم" : "Name")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextField(L10n.playlistName, text: $name)
+                    .font(CollectionsType.body)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(submit)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6)
+                    )
+                    .accessibilityIdentifier("playlist.nameField")
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isArabic ? "الوصف" : "Description")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextField(isArabic ? "اختياري" : "Optional", text: $descriptionText)
+                    .font(CollectionsType.body)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6)
+                    )
+                    .accessibilityIdentifier("playlist.description")
+            }
+
+            if !deviceOnly {
+                HStack(spacing: 10) {
+                    scopeCard(
+                        title: isArabic ? "جميع الأجهزة" : "All Devices",
+                        subtitle: isArabic ? "حساب يوتيوب ميوزيك" : "On YouTube Music",
+                        symbol: "square.and.arrow.up",
+                        selected: !localOnly
+                    ) {
+                        localOnly = false
+                    }
+                    scopeCard(
+                        title: isArabic ? "هذا الجهاز فقط" : "Only on This Device",
+                        subtitle: isArabic ? "محفوظ محليًا هنا" : "Saved locally here",
+                        symbol: "ipad",
+                        selected: localOnly
+                    ) {
+                        localOnly = true
+                    }
+                }
+                .padding(.top, 2)
+
+                if !localOnly {
+                    PlaylistPrivacyOptions(selection: privacy) { privacy = $0 }
+                        .padding(.horizontal, -22)
+                }
+            }
+
+            Button(action: submit) {
+                Label(L10n.createPlaylist, systemImage: AppSymbol.plus)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(canCreate ? Color.primary : Color.secondary)
+                    .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 260 : .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        (canCreate ? Color.accentColor.opacity(0.26) : Color.primary.opacity(0.08)),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(canCreate ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.10), lineWidth: 0.8)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canCreate)
+            .padding(.top, 4)
+        }
+    }
+
+    private func scopeCard(title: String, subtitle: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.primary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(selected ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(selected ? 0.42 : 0.12), lineWidth: selected ? 1.1 : 0.6)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private var coverStudioSection: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.primary.opacity(0.08))
+                    .fill(Color.primary.opacity(0.07))
                 if let customCover {
                     Image(uiImage: customCover)
                         .resizable()
@@ -636,18 +776,26 @@ struct NewPlaylistForm: View {
                 } else if let first = mosaicURLs.first {
                     ArtworkImage(first, pixels: ArtworkSize.card, cornerRadius: 0)
                 } else {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 54, weight: .light))
-                        .foregroundStyle(.secondary)
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 36, weight: .light))
+                            .foregroundStyle(.secondary)
+                        Text(isArabic ? "اختر غلافًا" : "Choose Cover")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(isArabic ? "أو الصق صورة" : "or paste a picture")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            .frame(width: 200, height: 200)
+            .frame(width: 204, height: 204)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8)
             )
-            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
 
             HStack(spacing: 10) {
                 Button {
@@ -656,12 +804,9 @@ struct NewPlaylistForm: View {
                         Haptics.shared.play(.tap)
                     }
                 } label: {
-                    Label(isArabic ? "لصق من الحافظة" : "Paste from clipboard", systemImage: "doc.on.clipboard")
+                    Text(isArabic ? "لصق من الحافظة" : "Paste from clipboard")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color.primary.opacity(0.10), in: Capsule())
+                        .foregroundStyle(.primary.opacity(0.88))
                 }
                 .buttonStyle(.plain)
 
@@ -669,18 +814,15 @@ struct NewPlaylistForm: View {
                     Button {
                         customCover = nil
                     } label: {
-                        Label(isArabic ? "إزالة الغلاف" : "Remove cover", systemImage: "trash")
+                        Text(isArabic ? "إزالة" : "Remove")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.red)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color.red.opacity(0.12), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.leading, 4)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var addSongsSection: some View {

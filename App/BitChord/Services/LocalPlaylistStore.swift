@@ -172,6 +172,27 @@ final class LocalPlaylistStore {
         try commitImports(updated)
     }
 
+    @discardableResult
+    func appendSongs(_ songs: [Song], to browseId: String) throws -> Int {
+        guard let index = playlists.firstIndex(where: { $0.browseId == browseId || $0.id == browseId }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        var updated = playlists
+        var existing = Set(updated[index].songs.map(\.videoId))
+        var addedCount = 0
+        for song in songs where existing.insert(song.videoId).inserted {
+            updated[index].songs.append(song)
+            addedCount += 1
+        }
+        if addedCount > 0 {
+            if updated[index].thumbnailUrl == nil {
+                updated[index].thumbnailUrl = updated[index].songs.lazy.compactMap(\.thumbnailUrl).first
+            }
+            try commitImports(updated)
+        }
+        return addedCount
+    }
+
     func deletePlaylist(_ idOrBrowseId: String) throws {
         let cleanId = stripPrefix(idOrBrowseId)
         let next = playlists.filter { $0.id != cleanId && $0.id != idOrBrowseId && $0.browseId != idOrBrowseId }

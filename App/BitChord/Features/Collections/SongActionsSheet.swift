@@ -322,7 +322,8 @@ struct SongActionsSheet: View {
         )
         let offersVersion = fromPlayer && !player.isInParty && !isOffline
         let hasVersionGroup = quality != nil || offersVersion
-        let canAdd = canRate || LocalPlaylistStore.isDeviceSong(song)
+        // Always allow adding any song (streamed or device) to a local or account playlist.
+        let canAdd = true
         let hasAccountGroup = canAdd || editablePlaylist != nil
 
         if hasQuickActions {
