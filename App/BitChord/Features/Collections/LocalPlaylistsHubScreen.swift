@@ -81,7 +81,9 @@ struct LocalPlaylistsHubScreen: View {
             if let target = playlistToDelete {
                 Button(L10n.delete, role: .destructive) {
                     try? model.localPlaylists.deletePlaylist(target.browseId)
-                    settings.pinnedPlaylists.removeAll { $0 == target.browseId }
+                    if settings.pinnedPlaylists.contains(target.browseId) {
+                        _ = settings.togglePinnedPlaylist(target.browseId)
+                    }
                     playlistToDelete = nil
                 }
             }
@@ -196,10 +198,9 @@ struct LocalPlaylistsHubScreen: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button {
-                if isPinned {
-                    settings.pinnedPlaylists.removeAll { $0 == playlist.browseId }
-                } else if !settings.pinnedPlaylists.contains(playlist.browseId) {
-                    settings.pinnedPlaylists.append(playlist.browseId)
+                let nowPinned = settings.togglePinnedPlaylist(playlist.browseId)
+                if !nowPinned && !isPinned {
+                    model.player.notice = QueueNotice(message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
                 }
             } label: {
                 Label(
