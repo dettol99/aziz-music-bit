@@ -490,10 +490,8 @@ struct NewPlaylistForm: View {
         self.seedSongs = seedSongs
         self.onCreate = onCreate
         self.onCreateStudio = onCreateStudio
-        _localOnly = State(initialValue: deviceOnly || !modelIsSignedInFallback)
+        _localOnly = State(initialValue: deviceOnly)
     }
-
-    private static var modelIsSignedInFallback: Bool { false }
 
     private var isArabic: Bool {
         LanguageBundle.locale.language.languageCode?.identifier == "ar"
