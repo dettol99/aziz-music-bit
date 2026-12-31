@@ -1,0 +1,20 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-31 17:23:05.397 E  BitChord[59858:268c8] [com.music.bitchord:Keychain] Keychain unavailable for com.music.bitchord (unexpectedStatus(-34018)); using fallback store
+2026-12-31 17:23:32.084 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:23:40.405 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:23:40.502 E  BitChord[59858:26bc5] [com.music.bitchord:StreamResolution] resolve failed for Rt9tW3cMLhI: visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:23:40.503 E  BitChord[59858:26bc5] [com.music.bitchord:StreamResolution] YouTube: no client could play it (21706ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:23:40.504 E  BitChord[59858:26bc5] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-31 17:23:43.180 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken warm-up failed: The operation couldn’t be completed. (StreamResolution.StreamTimeoutError error 1.)
+2026-12-31 17:23:50.018 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:23:58.269 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:23:58.369 E  BitChord[59858:26f3c] [com.music.bitchord:StreamResolution] resolve failed for Rt9tW3cMLhI: visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:23:58.370 E  BitChord[59858:26f3c] [com.music.bitchord:StreamResolution] YouTube: no client could play it (17858ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:23:58.370 E  BitChord[59858:26f3c] [com.music.bitchord:Player] visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:24:07.939 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:24:16.168 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:24:16.268 E  BitChord[59858:268ea] [com.music.bitchord:StreamResolution] resolve failed for P7VgXIZSN_w: visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:24:16.268 E  BitChord[59858:268ea] [com.music.bitchord:StreamResolution] YouTube: no client could play it (17392ms): visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check
+2026-12-31 17:24:16.269 E  BitChord[59858:268ea] [com.music.bitchord:Player] first walk exhausted (visionos: bot check; visionos: bot check; web_embedded: bot check; android_vr: bot check; web_remix: bot check; tv_simply: bot check; mweb: bot check); retrying with a fresh session
+2026-12-31 17:24:25.345 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
+2026-12-31 17:24:33.638 E  BitChord[59858:268c8] [com.music.bitchord:StreamResolution] PoToken generation timed out after 8.000000s
