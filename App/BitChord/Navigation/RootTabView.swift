@@ -578,7 +578,7 @@ struct RootTabView: View {
 
             activeIPadStack
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaPadding(.top, 46)
+                .padding(.top, 48)
 
             if ipadSidebarOpen {
                 Color.clear

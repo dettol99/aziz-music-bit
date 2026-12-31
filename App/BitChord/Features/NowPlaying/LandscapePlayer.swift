@@ -112,7 +112,7 @@ struct LandscapePlayer: View {
         // Lower deck sits BELOW the fixed sleeve: at rest the sleeve keeps its full original size and
         // controls sit in their natural spot. Dragging the drawer up shrinks the sleeve smoothly 1:1.
         let leftColumnWidth = min(max(size.width * 0.44, 360), 620)
-        let restControlsReserve: CGFloat = compact ? 255 : 335
+        let restControlsReserve: CGFloat = compact ? 295 : 390
         let restSleeveMax = max(leftColumnWidth - gutter * 2, 220)
         let restSleeveHeight = min(max(size.height - insets.top - insets.bottom - restControlsReserve, 220), restSleeveMax)
         let openSleeveHeight = min(restSleeveHeight, min(max(size.height * (compact ? 0.34 : 0.40), 190), 340))

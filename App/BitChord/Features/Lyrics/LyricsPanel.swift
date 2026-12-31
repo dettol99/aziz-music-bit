@@ -245,7 +245,7 @@ struct LyricsPanelContent: View {
             }
             LyricsTranslationDiscs(translation: translation, hasLyrics: !lines.isEmpty,
                                    shown: chrome.active && chrome.controlsOpen && !picking && spicyCredit == nil)
-                .padding(.bottom, 4)
+                .padding(.bottom, 18)
             // The bar arrives and leaves without a transition of its own: it is an instruction over
             // the words, and one that has to be legible the instant it is on.
             if let share, share.picking {
